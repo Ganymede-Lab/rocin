@@ -19,6 +19,14 @@ from rocin.core.frontmatter import (
     render_template,
     sanitize_tag,
 )
+from rocin.core.icloud import (
+    exists_or_evicted,
+    find_evicted_markdown,
+    icloud_placeholder_for,
+    is_icloud_evicted,
+    materialize_icloud_file,
+    path_from_icloud_placeholder,
+)
 
 try:
     import yaml  # type: ignore
@@ -206,6 +214,8 @@ def load_config(root_dir: Path | None = None) -> dict[str, Any]:
     root = root_dir or get_root_dir()
     cfg_path = root / "config.yaml"
     config = dict(DEFAULT_CONFIG)
+    if is_icloud_evicted(cfg_path):
+        materialize_icloud_file(cfg_path, timeout=2.0)
     if not cfg_path.exists():
         return config
     raw = cfg_path.read_text(encoding="utf-8", errors="replace")
@@ -223,6 +233,9 @@ def save_config(config: dict[str, Any], root_dir: Path | None = None) -> Path:
     root = root_dir or get_root_dir()
     root.mkdir(parents=True, exist_ok=True)
     cfg_path = root / "config.yaml"
+    if is_icloud_evicted(cfg_path) and not materialize_icloud_file(cfg_path, timeout=2.0):
+        # Avoid creating a conflicting local file alongside an offloaded config.yaml
+        return cfg_path
     if yaml is not None:
         dumped = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
     else:
@@ -243,6 +256,7 @@ class Note:
     content: str
     mtime: float
     word_count: int
+    evicted: bool = False
 
 
 class Workspace:
@@ -293,12 +307,12 @@ class Workspace:
         return self.base_dir / ("draft" if self.is_project else "entries")
 
     def init(self) -> None:
-        """Ensure root templates and workspace directories exist."""
+        """Ensure root templates and workspace directories exist without clobbering .icloud stubs."""
         self.root_dir.mkdir(parents=True, exist_ok=True)
         self.global_templates_dir.mkdir(parents=True, exist_ok=True)
         for name, content in DEFAULT_TEMPLATES.items():
             tpl_path = self.global_templates_dir / name
-            if not tpl_path.exists():
+            if not exists_or_evicted(tpl_path):
                 tpl_path.write_text(content, encoding="utf-8")
 
         self.base_dir.mkdir(parents=True, exist_ok=True)
@@ -306,13 +320,13 @@ class Workspace:
             for dirname in ("draft", "characters", "timelines"):
                 (self.base_dir / dirname).mkdir(parents=True, exist_ok=True)
             scene_tpl = self.global_templates_dir / "scene.md"
-            if not scene_tpl.exists():
+            if not exists_or_evicted(scene_tpl):
                 scene_tpl.write_text(DEFAULT_SCENE_TEMPLATE, encoding="utf-8")
         else:
             for dirname in BUILTIN_DIRS.values():
                 (self.base_dir / dirname).mkdir(parents=True, exist_ok=True)
 
-        if not self.scratchpad.exists():
+        if not exists_or_evicted(self.scratchpad):
             self.scratchpad.write_text("# Scratchpad\n\n", encoding="utf-8")
 
     def ensure_inside_workspace(self, path: Path) -> Path:
@@ -333,7 +347,7 @@ class Workspace:
         return target
 
     def discover_templates(self) -> dict[str, Path]:
-        """Discover templates from global templates/ plus project overrides."""
+        """Discover templates from global templates/ plus project overrides (including .icloud stubs)."""
         templates: dict[str, Path] = {}
         search_dirs = [self.global_templates_dir]
         if self.is_project and self.templates_dir.exists():
@@ -349,6 +363,11 @@ class Workspace:
                 if not NAME_RE.match(name) or name in RESERVED_TEMPLATE_NAMES:
                     continue
                 templates[name] = path
+            for logical in find_evicted_markdown(directory, recursive=False):
+                name = logical.stem.lower()
+                if not NAME_RE.match(name) or name in RESERVED_TEMPLATE_NAMES:
+                    continue
+                templates.setdefault(name, logical)
         return templates
 
     def iter_note_dirs(self) -> list[tuple[str, Path]]:
@@ -366,10 +385,6 @@ class Workspace:
         return found
 
     def load_note(self, path: Path, kind: str | None = None) -> Note:
-        content = path.read_text(encoding="utf-8", errors="replace")
-        meta, body, _ = parse_document(content)
-        tags = extract_tags(content, meta=meta)
-        title = extract_title(meta, body, path.stem)
         resolved = path.resolve()
         try:
             rel_obj = resolved.relative_to(self.base_dir.resolve())
@@ -380,6 +395,27 @@ class Workspace:
         if resolved_kind is None:
             top = rel_obj.parts[0] if len(rel_obj.parts) > 1 else "note"
             resolved_kind = DIR_TO_KIND.get(top, top)
+
+        if is_icloud_evicted(path):
+            stub = icloud_placeholder_for(path)
+            return Note(
+                kind=resolved_kind,
+                path=path,
+                rel_path=rel,
+                title=path.stem,
+                tags=[],
+                meta={},
+                body="",
+                content="",
+                mtime=stub.stat().st_mtime,
+                word_count=0,
+                evicted=True,
+            )
+
+        content = path.read_text(encoding="utf-8", errors="replace")
+        meta, body, _ = parse_document(content)
+        tags = extract_tags(content, meta=meta)
+        title = extract_title(meta, body, path.stem)
         return Note(
             kind=resolved_kind,
             path=path,
@@ -391,23 +427,29 @@ class Workspace:
             content=content,
             mtime=path.stat().st_mtime,
             word_count=count_words(body),
+            evicted=False,
         )
 
     def iter_notes(self) -> list[Note]:
         notes: list[Note] = []
         for kind, directory in self.iter_note_dirs():
+            seen: set[Path] = set()
             for path in sorted(directory.rglob("*.md")):
                 if path.is_symlink() or not path.is_file():
                     continue
                 if any(part.startswith(".") for part in path.relative_to(directory).parts):
                     continue
+                seen.add(path.resolve())
                 notes.append(self.load_note(path, kind=kind))
+            for logical in find_evicted_markdown(directory, recursive=True):
+                if logical.resolve() not in seen:
+                    notes.append(self.load_note(logical, kind=kind))
         return notes
 
     def unique_target_path(self, directory: Path, stem: str) -> Path:
         candidate = directory / f"{stem}.md"
         counter = 2
-        while candidate.exists():
+        while exists_or_evicted(candidate):
             candidate = directory / f"{stem}-{counter}.md"
             counter += 1
         return candidate
@@ -432,7 +474,13 @@ class Workspace:
             available = ", ".join(sorted(templates)) or "(none)"
             raise KeyError(f"Unknown template '{raw_kind}'. Available templates: {available}.")
 
-        template_text = templates[kind].read_text(encoding="utf-8")
+        tpl_path = templates[kind]
+        if is_icloud_evicted(tpl_path) and not materialize_icloud_file(tpl_path):
+            raise RuntimeError(
+                f"Template '{kind}' is offloaded in iCloud ({icloud_placeholder_for(tpl_path).name}). "
+                "Download it in Finder or connect to iCloud and try again."
+            )
+        template_text = tpl_path.read_text(encoding="utf-8")
         now = datetime.now()
         today = now.strftime("%Y-%m-%d")
         stamp = now.strftime("%Y%m%d-%H%M")
@@ -468,6 +516,10 @@ class Workspace:
         return self.load_note(resolved)
 
     def append_quick(self, note_text: str, tags: list[str] | None = None) -> Path:
+        if is_icloud_evicted(self.scratchpad) and not materialize_icloud_file(self.scratchpad):
+            raise RuntimeError(
+                f"{self.scratchpad.name} is offloaded in iCloud. Download it before appending."
+            )
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         clean_tags = [t for t in (sanitize_tag(raw) for raw in (tags or [])) if t]
         tags_str = " ".join(clean_tags)

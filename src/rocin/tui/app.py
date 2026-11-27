@@ -23,8 +23,10 @@ from rocin.core import (
     create_project,
     create_snapshot,
     get_workspace,
+    is_icloud_evicted,
     list_projects,
     load_config,
+    materialize_icloud_file,
     save_config,
 )
 from rocin.tui.chords import CHORD_ACTION_MAP, CHORD_PREFIXES, render_help_ribbon
@@ -188,8 +190,9 @@ class RocinApp(App[None]):
                     add_binder_nodes(branch, bnode.children)
                 elif bnode.path:
                     full = self.workspace.base_dir / bnode.path
+                    bullet = "☁" if is_icloud_evicted(full) else "•"
                     parent.add_leaf(
-                        f"• {bnode.title}",
+                        f"{bullet} {bnode.title}",
                         data={"kind": "draft_file", "id": bnode.id, "path": full},
                     )
 
@@ -199,29 +202,55 @@ class RocinApp(App[None]):
             sec_branch = root.add(section_label, data={"kind": "ref_section"}, expand=False)
             for fpath in files:
                 note = self.workspace.load_note(fpath)
+                bullet = "☁" if note.evicted else "•"
                 sec_branch.add_leaf(
-                    f"• {note.title}",
+                    f"{bullet} {note.title}",
                     data={"kind": "ref_file", "path": fpath},
                 )
 
+        scratch_bullet = "☁" if is_icloud_evicted(self.workspace.scratchpad) else "•"
         root.add_leaf(
-            "• Scratchpad",
+            f"{scratch_bullet} Scratchpad",
             data={"kind": "scratchpad", "path": self.workspace.scratchpad},
         )
         root.expand()
 
     def _open_initial_document(self) -> None:
-        flat = [p for _, _, p in self.binder.flatten_draft_for_compile() if p is not None]
+        flat = [p for _, _, p in self.binder.flatten_draft_for_compile() if p is not None and p.exists()]
         if flat:
             self._open_in_main(flat[0])
             return
-        notes = sorted(self.workspace.iter_notes(), key=lambda n: n.mtime, reverse=True)
+        notes = sorted(
+            (n for n in self.workspace.iter_notes() if not n.evicted),
+            key=lambda n: n.mtime,
+            reverse=True,
+        )
         if notes:
             self._open_in_main(notes[0].path)
             return
-        self._open_in_main(self.workspace.scratchpad)
+        if self.workspace.scratchpad.exists() or materialize_icloud_file(self.workspace.scratchpad, timeout=2.0):
+            self._open_in_main(self.workspace.scratchpad)
+        else:
+            self._set_message("Notes are currently offloaded in iCloud. Download in Finder to edit.")
+
+    def _ensure_local_file(self, path: Path) -> bool:
+        if path.exists():
+            return True
+        if is_icloud_evicted(path):
+            self._set_message(f"Downloading {path.name} from iCloud...")
+            if materialize_icloud_file(path):
+                self._rebuild_binder_tree()
+                return True
+            self._set_message(
+                f"'{path.name}' is offloaded in iCloud (offline). Download in Finder to edit."
+            )
+            return False
+        self._set_message(f"File not found: {path.name}")
+        return False
 
     def _open_in_main(self, path: Path) -> None:
+        if not self._ensure_local_file(path):
+            return
         editor = self.query_one("#main-editor", RocinEditor)
         if editor.dirty and editor.file_path is not None:
             self._save_editor(editor)
@@ -229,6 +258,8 @@ class RocinApp(App[None]):
         self._refresh_chrome()
 
     def _open_in_reference(self, path: Path) -> None:
+        if not self._ensure_local_file(path):
+            return
         ref = self.query_one("#reference-editor", RocinEditor)
         if ref.dirty and ref.file_path is not None:
             self._save_editor(ref)
@@ -271,10 +302,11 @@ class RocinApp(App[None]):
         data = event.node.data or {}
         self._selected_binder_node_id = data.get("id")
         path = data.get("path")
-        if isinstance(path, Path) and path.exists():
+        if isinstance(path, Path) and (path.exists() or is_icloud_evicted(path)):
             self._open_in_main(path)
-            self.query_one("#main-editor", RocinEditor).focus()
-            self._set_message(f"Opened {path.name}")
+            if path.exists():
+                self.query_one("#main-editor", RocinEditor).focus()
+                self._set_message(f"Opened {path.name}")
 
     def on_text_area_changed(self, event: RocinEditor.Changed) -> None:
         self._refresh_chrome()

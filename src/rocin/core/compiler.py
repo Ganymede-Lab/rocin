@@ -11,6 +11,7 @@ from pathlib import Path
 
 from rocin.core.binder import Binder
 from rocin.core.frontmatter import parse_document
+from rocin.core.icloud import is_icloud_evicted, materialize_icloud_file
 from rocin.core.workspace import Workspace, atomic_write_text, slugify
 
 
@@ -41,6 +42,18 @@ def build_compiled_markdown(
     parts: list[str] = [f"# {doc_title}\n"]
     if author:
         parts.append(f"*{author}*\n")
+
+    missing_cloud: list[str] = []
+    for _, heading, file_path in items:
+        if file_path is not None and is_icloud_evicted(file_path):
+            if not materialize_icloud_file(file_path):
+                missing_cloud.append(f"{heading} ({file_path.name})")
+    if missing_cloud:
+        listed = ", ".join(missing_cloud)
+        raise RuntimeError(
+            f"Cannot compile: scene(s) still offloaded in iCloud: {listed}. "
+            "Download them in Finder or connect to iCloud and retry."
+        )
 
     prev_was_scene = False
     for depth, heading, file_path in items:

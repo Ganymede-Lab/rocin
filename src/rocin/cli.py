@@ -19,10 +19,13 @@ from rocin.core import (
     create_project,
     create_snapshot,
     default_custom_template,
+    exists_or_evicted,
     get_workspace,
+    is_icloud_evicted,
     list_projects,
     list_snapshots,
     load_config,
+    materialize_icloud_file,
     matches_where,
     normalize_template_name,
     sanitize_tag,
@@ -69,6 +72,12 @@ def get_editor_cmd() -> list[str]:
 
 def open_in_editor(ws: Workspace, filepath: Path) -> None:
     resolved = ws.ensure_inside_workspace(filepath)
+    if is_icloud_evicted(resolved) and not materialize_icloud_file(resolved):
+        print(
+            f"Error: '{resolved.name}' is offloaded in iCloud and could not be downloaded right now.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     try:
         cmd = get_editor_cmd() + [str(resolved)]
     except RuntimeError as exc:
@@ -122,7 +131,7 @@ def cmd_new(args: argparse.Namespace) -> None:
             extra_meta=extra_meta or None,
             extra_vars=extra_meta or None,
         )
-    except (ValueError, KeyError) as exc:
+    except (ValueError, KeyError, RuntimeError) as exc:
         print(str(exc), file=sys.stderr)
         sys.exit(1)
 
@@ -193,7 +202,11 @@ def cmd_open(args: argparse.Namespace) -> None:
 
 def cmd_quick(args: argparse.Namespace) -> None:
     ws = _resolve_workspace(args)
-    target = ws.append_quick(args.note, args.tags)
+    try:
+        target = ws.append_quick(args.note, args.tags)
+    except RuntimeError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
     print(f"Logged to {target.name}")
 
 
@@ -231,7 +244,8 @@ def cmd_list(args: argparse.Namespace) -> None:
     for n in notes:
         dt = datetime.fromtimestamp(n.mtime).strftime("%Y-%m-%d %H:%M")
         tags_str = " ".join(n.tags)
-        print(f"[{n.kind:{kind_width}}] {dt}  {n.title}  {tags_str}  ({n.path.name})")
+        cloud_tag = " [iCloud]" if n.evicted else ""
+        print(f"[{n.kind:{kind_width}}] {dt}  {n.title}{cloud_tag}  {tags_str}  ({n.path.name})")
 
 
 def cmd_find(args: argparse.Namespace) -> None:
@@ -290,7 +304,7 @@ def cmd_templates_new(args: argparse.Namespace) -> None:
     target_dir = ws.templates_dir if ws.is_project else ws.global_templates_dir
     target_dir.mkdir(parents=True, exist_ok=True)
     tpl_path = target_dir / f"{name}.md"
-    if tpl_path.exists():
+    if exists_or_evicted(tpl_path):
         print(
             f"Template '{name}' already exists ({tpl_path}). "
             f"Use 'scribe templates edit {name}' to edit it.",

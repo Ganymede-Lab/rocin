@@ -7,6 +7,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from rocin.core.icloud import (
+    find_evicted_markdown,
+    is_icloud_evicted,
+    materialize_icloud_file,
+)
 from rocin.core.workspace import Workspace, atomic_write_text
 
 try:
@@ -64,6 +69,8 @@ class Binder:
 
     def load(self) -> None:
         self.draft = []
+        if is_icloud_evicted(self.workspace.binder_path):
+            materialize_icloud_file(self.workspace.binder_path, timeout=2.0)
         if self.workspace.binder_path.exists() and yaml is not None:
             raw = self.workspace.binder_path.read_text(encoding="utf-8", errors="replace")
             try:
@@ -86,6 +93,9 @@ class Binder:
             if node.node_type == "file" and node.path:
                 full = self.workspace.base_dir / node.path
                 if not full.exists():
+                    if is_icloud_evicted(full):
+                        # Preserve evicted iCloud scenes in their exact Binder position
+                        kept.append(node)
                     continue
                 note = self.workspace.load_note(full)
                 node.title = note.title
@@ -125,8 +135,25 @@ class Binder:
                     )
                 )
                 tracked.add(rel)
+        for logical in find_evicted_markdown(draft_dir, recursive=True):
+            rel = logical.resolve().relative_to(self.workspace.base_dir.resolve()).as_posix()
+            if rel not in tracked:
+                self.draft.append(
+                    BinderNode(
+                        id=uuid.uuid4().hex[:8],
+                        title=logical.stem,
+                        node_type="file",
+                        path=rel,
+                    )
+                )
+                tracked.add(rel)
 
     def save(self) -> None:
+        if is_icloud_evicted(self.workspace.binder_path) and not materialize_icloud_file(
+            self.workspace.binder_path, timeout=2.0
+        ):
+            # Refuse to overwrite an offloaded binder.yaml with a conflicting local file
+            return
         payload = {
             "version": 1,
             "draft": [node.to_dict() for node in self.draft],
@@ -274,7 +301,7 @@ class Binder:
                     walk(node.children, depth + 1)
                 elif node.path:
                     full = self.workspace.base_dir / node.path
-                    if full.exists():
+                    if full.exists() or is_icloud_evicted(full):
                         output.append((depth, node.title, full))
 
         walk(self.draft, 1)
@@ -287,11 +314,16 @@ class Binder:
         for kind, directory in self.workspace.iter_note_dirs():
             if directory.resolve() == draft_dir_resolved:
                 continue
-            files = [
+            local_files = [
                 p
                 for p in sorted(directory.rglob("*.md"))
                 if not p.is_symlink() and p.is_file()
             ]
+            seen = {p.resolve() for p in local_files}
+            evicted_files = [
+                p for p in find_evicted_markdown(directory, recursive=True) if p.resolve() not in seen
+            ]
+            files = sorted(local_files + evicted_files, key=lambda p: p.name.lower())
             label = directory.name.replace("-", " ").replace("_", " ").title()
             sections.append((label, files))
         return sections
