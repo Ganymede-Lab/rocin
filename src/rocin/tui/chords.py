@@ -17,8 +17,10 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("n", "New Note/Scene", "new_note"),
         ("f", "New Chapter", "new_folder"),
         ("r", "Rename Node", "rename_node"),
+        ("m", "Move to Folder", "move_to_folder"),
         ("u", "Move Up", "move_up"),
         ("j", "Move Down", "move_down"),
+        ("x", "Trash/Remove", "trash_node"),
         ("b", "Snapshot Scene", "create_snapshot"),
         ("h", "Snapshot History", "snapshot_history"),
         ("c", "Compile", "compile_dialog"),
@@ -79,8 +81,8 @@ def render_help_ribbon(help_level: int, pending_prefix: str | None = None) -> st
 
     # Help level 2: classic multi-row WordStar command summary
     rows = [
-        " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [U/J]Order [B]Snap [H]ist [C]ompile [P]roj",
-        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [P]QuickOpen [F]ind [S]cratch [K]RefOpen [R]Top [C]End",
+        " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [M]ove [U/J]Order [X]Trash [B]Snap [H]ist [C]ompile [P]roj",
+        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [P]QuickOpen [F]ind (^L Next) [S]cratch [K]RefOpen [R]Top [C]End",
         " ^O LAYOUT:     [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en   | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
     ]
     return "\n".join(rows)

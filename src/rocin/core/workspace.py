@@ -515,6 +515,60 @@ class Workspace:
         atomic_write_text(resolved, content)
         return self.load_note(resolved)
 
+    def rename_note_title(self, path: Path, new_title: str) -> Note:
+        """Update a note's YAML frontmatter title/name (and matching H1 heading) on disk."""
+        clean = " ".join(new_title.splitlines()).strip()
+        if not clean:
+            raise ValueError("Title cannot be empty.")
+        resolved = self.ensure_inside_workspace(path)
+        if is_icloud_evicted(resolved) and not materialize_icloud_file(resolved):
+            raise RuntimeError(f"'{resolved.name}' is offloaded in iCloud and cannot be renamed offline.")
+
+        raw = resolved.read_text(encoding="utf-8", errors="replace")
+        meta, body, has_fm = parse_document(raw)
+        old_title = extract_title(meta, body, resolved.stem)
+
+        if "name" in meta and "title" not in meta:
+            meta["name"] = clean
+        else:
+            meta["title"] = clean
+
+        # If the first non-empty line in the body matches `# <old_title>`, update it too
+        lines = body.splitlines(keepends=True)
+        for idx, line in enumerate(lines):
+            if not line.strip():
+                continue
+            if line.strip() == f"# {old_title}":
+                newline = "\n" if line.endswith("\n") else ""
+                lines[idx] = f"# {clean}{newline}"
+            break
+        new_body = "".join(lines)
+
+        updated = dump_document(meta, new_body, include_empty_frontmatter=has_fm or True)
+        atomic_write_text(resolved, updated)
+        return self.load_note(resolved)
+
+    def trash_note(self, path: Path) -> Path:
+        """Safely archive a note into .trash/ inside the workspace instead of permanently deleting."""
+        resolved = self.ensure_inside_workspace(path)
+        if resolved == self.scratchpad.resolve():
+            raise ValueError("Scratchpad cannot be trashed.")
+        trash_dir = self.base_dir / ".trash"
+        trash_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        src = resolved
+        if is_icloud_evicted(resolved):
+            src = icloud_placeholder_for(resolved)
+        if not src.exists():
+            raise FileNotFoundError(f"File not found: {resolved}")
+        dest = trash_dir / f"{stamp}-{src.name}"
+        counter = 2
+        while dest.exists():
+            dest = trash_dir / f"{stamp}-{counter}-{src.name}"
+            counter += 1
+        os.replace(src, dest)
+        return dest
+
     def append_quick(self, note_text: str, tags: list[str] | None = None) -> Path:
         if is_icloud_evicted(self.scratchpad) and not materialize_icloud_file(self.scratchpad):
             raise RuntimeError(

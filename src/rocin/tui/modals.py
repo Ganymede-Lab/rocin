@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import shlex
 from pathlib import Path
 from typing import Any
 
+from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import ModalScreen
@@ -40,7 +42,13 @@ class PromptModal(_ThemedModal):
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, title: str, placeholder: str = "", initial: str = "", hint: str = "Enter to confirm · Esc to cancel") -> None:
+    def __init__(
+        self,
+        title: str,
+        placeholder: str = "",
+        initial: str = "",
+        hint: str = "Enter to confirm · Esc to cancel",
+    ) -> None:
         super().__init__()
         self._title = title
         self._placeholder = placeholder
@@ -77,7 +85,7 @@ class NewNoteModal(_ThemedModal):
     def compose(self) -> ComposeResult:
         tpl_list = ", ".join(self._templates)
         with Vertical(classes="modal-box"):
-            yield Label("New Note / Scene", classes="modal-title")
+            yield Label("New Note / Scene", classes="modal-title", markup=False)
             yield Input(placeholder="Title (required)", id="nn-title")
             yield Input(
                 value=self._default_template,
@@ -86,10 +94,14 @@ class NewNoteModal(_ThemedModal):
             )
             yield Input(placeholder="Tags (optional, e.g. :scene :draft)", id="nn-tags")
             yield Input(
-                placeholder="Custom YAML fields (optional, e.g. pov=Kaelen status=draft)",
+                placeholder='Custom YAML fields (optional, e.g. pov="Kaelen Vance" status=draft)',
                 id="nn-yaml",
             )
-            yield Static("Tab between fields · Enter to create · Esc to cancel", classes="modal-hint")
+            yield Static(
+                "Tab between fields · Enter to create · Esc to cancel",
+                classes="modal-hint",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self._apply_active_theme()
@@ -105,7 +117,11 @@ class NewNoteModal(_ThemedModal):
         raw_yaml = self.query_one("#nn-yaml", Input).value.strip()
         extra_meta: dict[str, str] = {}
         if raw_yaml:
-            for token in raw_yaml.split():
+            try:
+                tokens = shlex.split(raw_yaml)
+            except ValueError:
+                tokens = raw_yaml.split()
+            for token in tokens:
                 if "=" in token:
                     k, v = token.split("=", 1)
                     if k.strip():
@@ -136,13 +152,13 @@ class QuickOpenModal(_ThemedModal):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
-            yield Label(self._title, classes="modal-title")
+            yield Label(self._title, classes="modal-title", markup=False)
             yield Input(
                 placeholder="Filter by title, :tag, text, or YAML key=val (e.g. pov=Kaelen)",
                 id="qo-input",
             )
             yield ListView(id="qo-list", classes="modal-list")
-            yield Static("↑/↓ select · Enter open · Esc cancel", classes="modal-hint")
+            yield Static("↑/↓ select · Enter open · Esc cancel", classes="modal-hint", markup=False)
 
     def on_mount(self) -> None:
         self._apply_active_theme()
@@ -154,8 +170,22 @@ class QuickOpenModal(_ThemedModal):
         lv.clear()
         for note in self._filtered[:60]:
             tags = " ".join(note.tags)
-            label = f"[{note.kind}] {note.title}  {tags}  ({note.word_count}w)"
+            cloud = " [iCloud]" if note.evicted else ""
+            label = f"[{note.kind}] {note.title}{cloud}  {tags}  ({note.word_count}w)"
             lv.append(ListItem(Label(label, markup=False)))
+        if self._filtered:
+            lv.index = 0
+
+    def on_key(self, event: events.Key) -> None:
+        inp = self.query_one("#qo-input", Input)
+        if inp.has_focus and event.key in ("up", "down"):
+            lv = self.query_one("#qo-list", ListView)
+            if event.key == "down":
+                lv.action_cursor_down()
+            else:
+                lv.action_cursor_up()
+            event.prevent_default()
+            event.stop()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         raw = event.value.strip()
@@ -166,7 +196,11 @@ class QuickOpenModal(_ThemedModal):
 
         where_tokens: list[str] = []
         text_tokens: list[str] = []
-        for token in raw.split():
+        try:
+            split_tokens = shlex.split(raw)
+        except ValueError:
+            split_tokens = raw.split()
+        for token in split_tokens:
             if "=" in token and not token.startswith("="):
                 where_tokens.append(token)
             else:
@@ -292,10 +326,12 @@ class CompileModal(_ThemedModal):
             extra.append("pdf (typst)")
         if backends["pandoc"]:
             extra.append("docx/epub/pdf (pandoc)")
-        avail = "markdown, html" + (f", {', '.join(extra)}" if extra else " (install pandoc/typst for pdf/docx/epub)")
+        avail = "markdown, html" + (
+            f", {', '.join(extra)}" if extra else " (install pandoc/typst for pdf/docx/epub)"
+        )
         with Vertical(classes="modal-box"):
-            yield Label(f"Compile Manuscript — {self._ws.name}", classes="modal-title")
-            yield Static(f"Available formats: {avail}")
+            yield Label(f"Compile Manuscript — {self._ws.name}", classes="modal-title", markup=False)
+            yield Static(f"Available formats: {avail}", markup=False)
             yield Input(value="markdown", placeholder="Format: markdown | html | pdf | docx | epub", id="cmp-fmt")
             yield Input(value=self._ws.name.replace("-", " ").title(), placeholder="Manuscript Title", id="cmp-title")
             yield Input(placeholder="Author Name (optional)", id="cmp-author")
@@ -333,11 +369,15 @@ class ProjectModal(_ThemedModal):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
-            yield Label("Projects — Switch or Create", classes="modal-title")
+            yield Label("Projects — Switch or Create", classes="modal-title", markup=False)
             yield ListView(id="proj-list", classes="modal-list")
             yield Input(placeholder="Or type a new project name and press Enter (e.g. winter-crown)", id="proj-new")
             yield Static("", id="proj-error", markup=False)
-            yield Static("↑/↓ + Enter select existing · Type name + Enter create new · Esc cancel", classes="modal-hint", markup=False)
+            yield Static(
+                "↑/↓ + Enter select existing · Tab + type name + Enter create new · Esc cancel",
+                classes="modal-hint",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self._apply_active_theme()
@@ -345,7 +385,7 @@ class ProjectModal(_ThemedModal):
         for idx, name in enumerate(self._choices):
             is_cur = (name == "global" and self._active is None) or (name == self._active)
             marker = "  (active)" if is_cur else ""
-            lv.append(ListItem(Label(f"{name}{marker}")))
+            lv.append(ListItem(Label(f"{name}{marker}", markup=False)))
             if is_cur:
                 lv.index = idx
         lv.focus()
@@ -368,3 +408,71 @@ class ProjectModal(_ThemedModal):
 
     def action_cancel(self) -> None:
         self.dismiss(None)
+
+
+class MoveToFolderModal(_ThemedModal):
+    """Choose a destination Binder folder (or Draft Root) for a Binder node."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, node_title: str, folders: list[tuple[str, str]]) -> None:
+        super().__init__()
+        self._node_title = node_title
+        self._options: list[tuple[str | None, str]] = [(None, "(Draft Root)"), *folders]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label(f"Move '{self._node_title}' to Folder", classes="modal-title", markup=False)
+            yield ListView(id="move-list", classes="modal-list")
+            yield Static(
+                "↑/↓ select destination · Enter move · Esc cancel",
+                classes="modal-hint",
+                markup=False,
+            )
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+        lv = self.query_one("#move-list", ListView)
+        for _, label in self._options:
+            lv.append(ListItem(Label(label, markup=False)))
+        lv.index = 0
+        lv.focus()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        lv = self.query_one("#move-list", ListView)
+        if lv.index is not None and 0 <= lv.index < len(self._options):
+            self.dismiss({"target_id": self._options[lv.index][0]})
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ConfirmModal(_ThemedModal):
+    """Keyboard-only Y/N confirmation modal."""
+
+    BINDINGS = [
+        ("escape", "cancel", "Cancel"),
+        ("n", "cancel", "No"),
+        ("y", "confirm", "Yes"),
+        ("enter", "confirm", "Confirm"),
+    ]
+
+    def __init__(self, title: str, message: str) -> None:
+        super().__init__()
+        self._title = title
+        self._message = message
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label(self._title, classes="modal-title", markup=False)
+            yield Static(self._message, markup=False)
+            yield Static("[Y / Enter] Confirm · [N / Esc] Cancel", classes="modal-hint", markup=False)
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+
+    def action_confirm(self) -> None:
+        self.dismiss(True)
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)

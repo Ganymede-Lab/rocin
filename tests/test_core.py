@@ -109,6 +109,26 @@ Cold wind swept the battlements.
         self.assertTrue(s1.path.exists() and s2.path.exists())
         self.assertNotEqual(first_scene_id, second_scene_id)
 
+        # Renaming a scene persists to YAML frontmatter & H1 across reloads
+        self.assertTrue(reloaded.rename_node(second_scene_id, "The Northern Watch"))
+        reloaded2 = Binder(ws)
+        renamed_note = ws.load_note(s2.path)
+        self.assertEqual(renamed_note.title, "The Northern Watch")
+        self.assertIn("# The Northern Watch", renamed_note.body)
+        self.assertEqual(reloaded2.draft[0].children[0].title, "The Northern Watch")
+
+        # Removing a folder with promote_children preserves all child scenes
+        folder_id = reloaded2.draft[0].id
+        self.assertEqual(len(reloaded2.list_folders(exclude_subtree_of=folder_id)), 0)
+        self.assertTrue(reloaded2.remove_node(folder_id, promote_children=True))
+        self.assertEqual(len(reloaded2.draft), 2)
+
+        # Safe trashing moves file to .trash/ instead of deleting permanently
+        archived = ws.trash_note(s1.path)
+        self.assertFalse(s1.path.exists())
+        self.assertTrue(archived.exists())
+        self.assertEqual(archived.parent.name, ".trash")
+
     def test_snapshots_diff_and_nondestructive_restore(self) -> None:
         ws = create_project("snap-book", root_dir=self.root)
         note = ws.create_note("Opening", template="scene")

@@ -180,6 +180,28 @@ class RocinEditor(TextArea):
         last_col = len(self.document.get_line(last_row))
         self.move_cursor((last_row, last_col))
 
+    def move_cursor_to_body(self) -> None:
+        """Position cursor on the prose line below a leading # Title heading."""
+        lines = self.text.splitlines()
+        if not lines:
+            self.move_cursor((0, 0))
+            return
+        if len(lines) == 1 and lines[0].lstrip().startswith("#"):
+            self.insert("\n\n", location=(0, len(lines[0])))
+            self.dirty = False
+            self.move_cursor((2, 0))
+            return
+        # Jump to the first empty/prose line after the heading block
+        target_row = len(lines) - 1
+        for idx, line in enumerate(lines):
+            if idx == 0 and line.lstrip().startswith("#"):
+                continue
+            if idx > 0 and not line.strip():
+                target_row = min(idx + 1, self.document.line_count - 1)
+                break
+        target_col = len(self.document.get_line(target_row))
+        self.move_cursor((target_row, target_col))
+
     def find_next(self, needle: str) -> bool:
         if not needle:
             return False

@@ -117,6 +117,45 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.press("ctrl+q", "e")
             self.assertTrue(editor.has_focus)
 
+            # Ctrl-L repeats search across multiple occurrences
+            editor.load_text("# Scene\n\nwolf howling.\nAnother wolf appears.\n")
+            editor.move_cursor((0, 0))
+            app.last_search = "wolf"
+            await pilot.press("ctrl+l")
+            first_sel = editor.selection
+            await pilot.press("ctrl+l")
+            second_sel = editor.selection
+            self.assertNotEqual(first_sel, second_sel)
+
+            # move_cursor_to_body lands below leading # Heading
+            editor.load_text("# Dawning Era\n\n")
+            editor.move_cursor((0, 0))
+            editor.move_cursor_to_body()
+            self.assertGreaterEqual(editor.cursor_location[0], 1)
+
+            # QuickOpenModal forwards Down arrow from search input to ListView
+            self.ws.create_note("Second Note", template="scene")
+            await pilot.press("ctrl+q", "p")
+            await pilot.pause()
+            modal = app.screen
+            lv = modal.query_one("#qo-list")
+            self.assertEqual(lv.index, 0)
+            await pilot.press("down")
+            self.assertEqual(lv.index, 1)
+            await pilot.press("escape")
+
+            # NewNoteModal parses quoted YAML values (pov="Kaelen Vance")
+            await pilot.press("ctrl+k", "n")
+            await pilot.pause()
+            nn = app.screen
+            nn.query_one("#nn-title").value = "Quoted POV Scene"
+            nn.query_one("#nn-yaml").value = 'pov="Kaelen Vance" status=revised'
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertEqual(editor.meta.get("pov"), "Kaelen Vance")
+            self.assertEqual(editor.meta.get("status"), "revised")
+            self.assertGreaterEqual(editor.cursor_location[0], 1)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

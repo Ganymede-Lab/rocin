@@ -610,6 +610,16 @@ Screen.theme-dark-mono #reference-header {
     background: #20242c;
     color: #d0d5dd;
 }
+Screen.theme-dark-mono #binder-pane:focus-within #binder-header,
+Screen.theme-dark-mono #reference-pane:focus-within #reference-header {
+    background: #e4e7ec;
+    color: #15171c;
+}
+Screen.theme-dark-mono #binder-tree > .tree--cursor {
+    background: #2b303b;
+    color: #f8fafc;
+    text-style: bold;
+}
 Screen.theme-dark-mono #binder-tree,
 Screen.theme-dark-mono #main-editor,
 Screen.theme-dark-mono #reference-editor {
@@ -628,6 +638,48 @@ Screen.theme-dark-mono .modal-box {
     background: #1b1e25;
     color: #e4e7ec;
     border: double #667085;
+}
+Screen.theme-dark-mono Input {
+    background: #15171c;
+    color: #f8fafc;
+    border: solid #343b48;
+    background-tint: transparent;
+}
+Screen.theme-dark-mono Input:focus {
+    border: solid #98a2b3;
+    background-tint: transparent;
+}
+Screen.theme-dark-mono Input > .input--placeholder {
+    color: #667085;
+}
+Screen.theme-dark-mono Input > .input--cursor {
+    background: #e4e7ec;
+    color: #15171c;
+}
+Screen.theme-dark-mono ListView {
+    background: #15171c;
+    color: #e4e7ec;
+    border: solid #343b48;
+    background-tint: transparent;
+}
+Screen.theme-dark-mono ListView > ListItem {
+    color: #e4e7ec;
+    padding: 0 1;
+}
+Screen.theme-dark-mono ListView > ListItem.-highlight {
+    background: #2b303b;
+    color: #f8fafc;
+    text-style: bold;
+}
+Screen.theme-dark-mono ListView:focus > ListItem.-highlight {
+    background: #e4e7ec;
+    color: #15171c;
+    text-style: bold;
+}
+Screen.theme-dark-mono .diff-view {
+    background: #15171c;
+    color: #e4e7ec;
+    border: solid #343b48;
 }
 
 /* ---- Theme: Amber CRT ---- */
@@ -656,6 +708,16 @@ Screen.theme-amber-crt #reference-header {
     background: #241b0c;
     color: #ffd166;
 }
+Screen.theme-amber-crt #binder-pane:focus-within #binder-header,
+Screen.theme-amber-crt #reference-pane:focus-within #reference-header {
+    background: #ffb000;
+    color: #141008;
+}
+Screen.theme-amber-crt #binder-tree > .tree--cursor {
+    background: #33250c;
+    color: #ffe08a;
+    text-style: bold;
+}
 Screen.theme-amber-crt #binder-tree,
 Screen.theme-amber-crt #main-editor,
 Screen.theme-amber-crt #reference-editor {
@@ -674,6 +736,48 @@ Screen.theme-amber-crt .modal-box {
     background: #1c150a;
     color: #ffb000;
     border: double #ffb000;
+}
+Screen.theme-amber-crt Input {
+    background: #141008;
+    color: #ffd166;
+    border: solid #996500;
+    background-tint: transparent;
+}
+Screen.theme-amber-crt Input:focus {
+    border: solid #ffb000;
+    background-tint: transparent;
+}
+Screen.theme-amber-crt Input > .input--placeholder {
+    color: #8c6200;
+}
+Screen.theme-amber-crt Input > .input--cursor {
+    background: #ffb000;
+    color: #141008;
+}
+Screen.theme-amber-crt ListView {
+    background: #141008;
+    color: #ffb000;
+    border: solid #996500;
+    background-tint: transparent;
+}
+Screen.theme-amber-crt ListView > ListItem {
+    color: #ffb000;
+    padding: 0 1;
+}
+Screen.theme-amber-crt ListView > ListItem.-highlight {
+    background: #33250c;
+    color: #ffe08a;
+    text-style: bold;
+}
+Screen.theme-amber-crt ListView:focus > ListItem.-highlight {
+    background: #ffb000;
+    color: #141008;
+    text-style: bold;
+}
+Screen.theme-amber-crt .diff-view {
+    background: #141008;
+    color: #ffb000;
+    border: solid #996500;
 }
 
 /* ---- Theme: Phosphor Green ---- */
@@ -702,6 +806,16 @@ Screen.theme-phosphor-green #reference-header {
     background: #0e2615;
     color: #99ffb3;
 }
+Screen.theme-phosphor-green #binder-pane:focus-within #binder-header,
+Screen.theme-phosphor-green #reference-pane:focus-within #reference-header {
+    background: #33ff66;
+    color: #07130a;
+}
+Screen.theme-phosphor-green #binder-tree > .tree--cursor {
+    background: #14381e;
+    color: #b3ffc6;
+    text-style: bold;
+}
 Screen.theme-phosphor-green #binder-tree,
 Screen.theme-phosphor-green #main-editor,
 Screen.theme-phosphor-green #reference-editor {
@@ -720,6 +834,48 @@ Screen.theme-phosphor-green .modal-box {
     background: #0b1c10;
     color: #33ff66;
     border: double #33ff66;
+}
+Screen.theme-phosphor-green Input {
+    background: #07130a;
+    color: #99ffb3;
+    border: solid #1c8c3a;
+    background-tint: transparent;
+}
+Screen.theme-phosphor-green Input:focus {
+    border: solid #33ff66;
+    background-tint: transparent;
+}
+Screen.theme-phosphor-green Input > .input--placeholder {
+    color: #1c8c3a;
+}
+Screen.theme-phosphor-green Input > .input--cursor {
+    background: #33ff66;
+    color: #07130a;
+}
+Screen.theme-phosphor-green ListView {
+    background: #07130a;
+    color: #33ff66;
+    border: solid #1c8c3a;
+    background-tint: transparent;
+}
+Screen.theme-phosphor-green ListView > ListItem {
+    color: #33ff66;
+    padding: 0 1;
+}
+Screen.theme-phosphor-green ListView > ListItem.-highlight {
+    background: #14381e;
+    color: #b3ffc6;
+    text-style: bold;
+}
+Screen.theme-phosphor-green ListView:focus > ListItem.-highlight {
+    background: #33ff66;
+    color: #07130a;
+    text-style: bold;
+}
+Screen.theme-phosphor-green .diff-view {
+    background: #07130a;
+    color: #33ff66;
+    border: solid #1c8c3a;
 }
 
 /* ---- Theme: WordStar Classic Blue ---- */
@@ -748,6 +904,16 @@ Screen.theme-wordstar-blue #reference-header {
     background: #000050;
     color: #55ffff;
 }
+Screen.theme-wordstar-blue #binder-pane:focus-within #binder-header,
+Screen.theme-wordstar-blue #reference-pane:focus-within #reference-header {
+    background: #ffff55;
+    color: #000040;
+}
+Screen.theme-wordstar-blue #binder-tree > .tree--cursor {
+    background: #0055aa;
+    color: #ffff55;
+    text-style: bold;
+}
 Screen.theme-wordstar-blue #binder-tree,
 Screen.theme-wordstar-blue #main-editor,
 Screen.theme-wordstar-blue #reference-editor {
@@ -766,5 +932,47 @@ Screen.theme-wordstar-blue .modal-box {
     background: #00006e;
     color: #f4f7ff;
     border: double #55ffff;
+}
+Screen.theme-wordstar-blue Input {
+    background: #000050;
+    color: #ffffff;
+    border: solid #00a8a8;
+    background-tint: transparent;
+}
+Screen.theme-wordstar-blue Input:focus {
+    border: solid #ffff55;
+    background-tint: transparent;
+}
+Screen.theme-wordstar-blue Input > .input--placeholder {
+    color: #7799cc;
+}
+Screen.theme-wordstar-blue Input > .input--cursor {
+    background: #ffff55;
+    color: #000040;
+}
+Screen.theme-wordstar-blue ListView {
+    background: #000050;
+    color: #f4f7ff;
+    border: solid #00a8a8;
+    background-tint: transparent;
+}
+Screen.theme-wordstar-blue ListView > ListItem {
+    color: #f4f7ff;
+    padding: 0 1;
+}
+Screen.theme-wordstar-blue ListView > ListItem.-highlight {
+    background: #0055aa;
+    color: #ffff55;
+    text-style: bold;
+}
+Screen.theme-wordstar-blue ListView:focus > ListItem.-highlight {
+    background: #00a8a8;
+    color: #000040;
+    text-style: bold;
+}
+Screen.theme-wordstar-blue .diff-view {
+    background: #000050;
+    color: #f4f7ff;
+    border: solid #00a8a8;
 }
 """

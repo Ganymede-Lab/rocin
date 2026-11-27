@@ -34,6 +34,8 @@ from rocin.tui.chords import CHORD_ACTION_MAP, CHORD_PREFIXES, render_help_ribbo
 from rocin.tui.editor import RocinEditor
 from rocin.tui.modals import (
     CompileModal,
+    ConfirmModal,
+    MoveToFolderModal,
     NewNoteModal,
     ProjectModal,
     PromptModal,
@@ -93,6 +95,7 @@ class RocinApp(App[None]):
         self.pending_prefix: str | None = None
         self.last_search: str = ""
         self._selected_binder_node_id: str | None = None
+        self._selected_binder_path: Path | None = None
 
     def compose(self) -> ComposeResult:
         yield Static("", id="status-bar", markup=False)
@@ -186,9 +189,12 @@ class RocinApp(App[None]):
         self.query_one("#reference-header", Static).update(f"REF ▸ {ref_title}{ref_mod}")
 
     # --- Binder Tree ---
-    def _rebuild_binder_tree(self) -> None:
+    def _rebuild_binder_tree(self, select_node_id: str | None = None) -> None:
         self.binder.load()
         tree = self.query_one("#binder-tree", Tree)
+        target_id = select_node_id if select_node_id is not None else self._selected_binder_node_id
+        target_tree_node: TreeNode[Any] | None = None
+
         tree.clear()
         tree.show_root = False
         root = tree.root
@@ -197,6 +203,7 @@ class RocinApp(App[None]):
         draft_branch = root.add(draft_label, data={"kind": "draft_root"}, expand=True)
 
         def add_binder_nodes(parent: TreeNode[Any], nodes: list[BinderNode]) -> None:
+            nonlocal target_tree_node
             for bnode in nodes:
                 if bnode.node_type == "folder":
                     branch = parent.add(
@@ -204,14 +211,18 @@ class RocinApp(App[None]):
                         data={"kind": "folder", "id": bnode.id},
                         expand=True,
                     )
+                    if target_id and bnode.id == target_id:
+                        target_tree_node = branch
                     add_binder_nodes(branch, bnode.children)
                 elif bnode.path:
                     full = self.workspace.base_dir / bnode.path
                     bullet = "☁" if is_icloud_evicted(full) else "•"
-                    parent.add_leaf(
+                    leaf = parent.add_leaf(
                         Text(f"{bullet} {bnode.title}"),
                         data={"kind": "draft_file", "id": bnode.id, "path": full},
                     )
+                    if target_id and bnode.id == target_id:
+                        target_tree_node = leaf
 
         add_binder_nodes(draft_branch, self.binder.draft)
 
@@ -227,10 +238,14 @@ class RocinApp(App[None]):
 
         scratch_bullet = "☁" if is_icloud_evicted(self.workspace.scratchpad) else "•"
         root.add_leaf(
-            f"{scratch_bullet} Scratchpad",
+            Text(f"{scratch_bullet} Scratchpad"),
             data={"kind": "scratchpad", "path": self.workspace.scratchpad},
         )
         root.expand()
+
+        if target_tree_node is not None:
+            self._selected_binder_node_id = target_id
+            tree.move_cursor(target_tree_node)
 
     def _open_initial_document(self) -> None:
         flat = [p for _, _, p in self.binder.flatten_draft_for_compile() if p is not None and p.exists()]
@@ -314,11 +329,14 @@ class RocinApp(App[None]):
     def on_tree_node_highlighted(self, event: Tree.NodeHighlighted[Any]) -> None:
         data = event.node.data or {}
         self._selected_binder_node_id = data.get("id")
+        path = data.get("path")
+        self._selected_binder_path = path if isinstance(path, Path) else None
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[Any]) -> None:
         data = event.node.data or {}
         self._selected_binder_node_id = data.get("id")
         path = data.get("path")
+        self._selected_binder_path = path if isinstance(path, Path) else None
         if isinstance(path, Path) and (path.exists() or is_icloud_evicted(path)):
             self._open_in_main(path)
             if path.exists():
@@ -354,6 +372,13 @@ class RocinApp(App[None]):
                 self.cmd_focus_editor()
             else:
                 self.cmd_focus_reference()
+            return True
+
+        # Classic WordStar Ctrl-L: Find Next match in active editor
+        if self.pending_prefix is None and key == "ctrl+l":
+            event.prevent_default()
+            event.stop()
+            self.cmd_find_next()
             return True
 
         # Escape from Binder or Reference pane jumps straight back to the main editor
@@ -466,16 +491,21 @@ class RocinApp(App[None]):
                 self._set_message(f"Error: {exc}")
                 return
 
+            new_node_id: str | None = None
             if note.path.parent.resolve() == self.workspace.draft_dir.resolve():
                 parent_id = None
                 if self._selected_binder_node_id:
                     sel = self.binder.find_node(self._selected_binder_node_id)
                     if sel and sel.node_type == "folder":
                         parent_id = sel.id
-                self.binder.add_file(note.path, title=note.title, parent_id=parent_id)
-            self._rebuild_binder_tree()
+                added = self.binder.add_file(note.path, title=note.title, parent_id=parent_id)
+                new_node_id = added.id
+            self._rebuild_binder_tree(select_node_id=new_node_id)
             self._open_in_main(note.path)
-            self.query_one("#main-editor", RocinEditor).focus()
+            main_ed = self.query_one("#main-editor", RocinEditor)
+            main_ed.move_cursor_to_body()
+            main_ed.focus()
+            self._refresh_chrome()
             self._set_message(f"Created {note.rel_path}")
 
         self.push_screen(NewNoteModal(templates, default_tpl), on_done)
@@ -489,40 +519,161 @@ class RocinApp(App[None]):
                 sel = self.binder.find_node(self._selected_binder_node_id)
                 if sel and sel.node_type == "folder":
                     parent_id = sel.id
-            self.binder.add_folder(title, parent_id=parent_id)
-            self._rebuild_binder_tree()
+            created = self.binder.add_folder(title, parent_id=parent_id)
+            self._rebuild_binder_tree(select_node_id=created.id)
             self._set_message(f"Added Binder folder: {title}")
 
         self.push_screen(PromptModal("New Chapter / Part Folder", placeholder="e.g. Chapter 1: Winter"), on_done)
 
+    def _reload_if_open(self, path: Path) -> None:
+        target = path.resolve()
+        for ed_id in ("#main-editor", "#reference-editor"):
+            ed = self.query_one(ed_id, RocinEditor)
+            if ed.file_path is not None and ed.file_path.resolve() == target:
+                if target.exists():
+                    ed.load_file(target, show_frontmatter=ed.show_frontmatter)
+                else:
+                    ed.clear_document()
+
     def cmd_rename_node(self) -> None:
-        if not self._selected_binder_node_id:
-            self._set_message("Highlight a Draft Binder item first to rename it.")
+        node = self.binder.find_node(self._selected_binder_node_id) if self._selected_binder_node_id else None
+        ref_path = self._selected_binder_path
+
+        if node is None and (ref_path is None or ref_path.resolve() == self.workspace.scratchpad.resolve()):
+            self._set_message("Highlight a Binder folder or note first to rename it.")
             return
-        node = self.binder.find_node(self._selected_binder_node_id)
-        if node is None:
-            self._set_message("Selected item is not a Draft Binder node.")
-            return
+
+        current_title = node.title if node is not None else self.workspace.load_note(ref_path).title
 
         def on_done(new_title: str | None) -> None:
             if not new_title:
                 return
-            self.binder.rename_node(node.id, new_title)
-            self._rebuild_binder_tree()
+            self._autosave_tick()
+            try:
+                if node is not None:
+                    self.binder.rename_node(node.id, new_title)
+                    if node.node_type == "file" and node.path:
+                        self._reload_if_open(self.workspace.base_dir / node.path)
+                    self._rebuild_binder_tree(select_node_id=node.id)
+                elif ref_path is not None:
+                    self.workspace.rename_note_title(ref_path, new_title)
+                    self._reload_if_open(ref_path)
+                    self._rebuild_binder_tree()
+            except (ValueError, RuntimeError) as exc:
+                self._set_message(f"Rename failed: {exc}")
+                return
+            self._refresh_chrome()
             self._set_message(f"Renamed to '{new_title}'")
 
-        self.push_screen(PromptModal("Rename Binder Node", initial=node.title), on_done)
+        self.push_screen(PromptModal("Rename Binder Item", initial=current_title), on_done)
+
+    def cmd_move_to_folder(self) -> None:
+        if not self._selected_binder_node_id:
+            self._set_message("Highlight a Draft Binder item first (Ctrl-Q B), then press Ctrl-K M.")
+            return
+        node = self.binder.find_node(self._selected_binder_node_id)
+        if node is None:
+            self._set_message("Only Draft Binder items can be moved between folders.")
+            return
+        folders = self.binder.list_folders(exclude_subtree_of=node.id)
+
+        def on_done(result: dict[str, Any] | None) -> None:
+            if result is None:
+                return
+            target_id = result["target_id"]
+            if self.binder.move_into_folder(node.id, target_id):
+                self._rebuild_binder_tree(select_node_id=node.id)
+                self._set_message(f"Moved '{node.title}'.")
+            else:
+                self._set_message("Could not move item to that destination.")
+
+        self.push_screen(MoveToFolderModal(node.title, folders), on_done)
+
+    def cmd_trash_node(self) -> None:
+        node = self.binder.find_node(self._selected_binder_node_id) if self._selected_binder_node_id else None
+        ref_path = self._selected_binder_path
+
+        if node is not None:
+            if node.node_type == "folder":
+                msg = (
+                    f"Remove folder '{node.title}' from the Binder?\n"
+                    "Any scenes inside it will be moved up to the parent level (nothing deleted)."
+                )
+            else:
+                msg = (
+                    f"Move '{node.title}' to .trash/ inside this project?\n"
+                    "(You can recover it anytime from .trash/.)"
+                )
+
+            def on_confirm(confirmed: bool | None) -> None:
+                if not confirmed:
+                    return
+                self._autosave_tick()
+                if node.node_type == "folder":
+                    self.binder.remove_node(node.id, promote_children=True)
+                    self._rebuild_binder_tree()
+                    self._set_message(f"Removed folder '{node.title}' (children preserved).")
+                    return
+                if node.path:
+                    full = self.workspace.base_dir / node.path
+                    try:
+                        archived = self.workspace.trash_note(full)
+                    except (ValueError, FileNotFoundError) as exc:
+                        self._set_message(f"Trash failed: {exc}")
+                        return
+                    self.binder.remove_node(node.id)
+                    self._reload_if_open(full)
+                    self._rebuild_binder_tree()
+                    if self.query_one("#main-editor", RocinEditor).file_path is None:
+                        self._open_initial_document()
+                    self._refresh_chrome()
+                    self._set_message(f"Archived to .trash/{archived.name}")
+
+            self.push_screen(ConfirmModal("Trash / Remove Binder Item", msg), on_confirm)
+            return
+
+        if ref_path is not None and ref_path.resolve() != self.workspace.scratchpad.resolve():
+            title = self.workspace.load_note(ref_path).title
+
+            def on_confirm_ref(confirmed: bool | None) -> None:
+                if not confirmed:
+                    return
+                self._autosave_tick()
+                try:
+                    archived = self.workspace.trash_note(ref_path)
+                except (ValueError, FileNotFoundError) as exc:
+                    self._set_message(f"Trash failed: {exc}")
+                    return
+                self._reload_if_open(ref_path)
+                self._rebuild_binder_tree()
+                if self.query_one("#main-editor", RocinEditor).file_path is None:
+                    self._open_initial_document()
+                self._refresh_chrome()
+                self._set_message(f"Archived to .trash/{archived.name}")
+
+            self.push_screen(
+                ConfirmModal(
+                    "Trash Reference Note",
+                    f"Move '{title}' to .trash/ inside this project?\n(Recoverable anytime from .trash/.)",
+                ),
+                on_confirm_ref,
+            )
+            return
+
+        self._set_message("Highlight a note or folder in the Binder first to trash/remove it.")
 
     def cmd_move_up(self) -> None:
-        if self._selected_binder_node_id and self.binder.move_node(self._selected_binder_node_id, "up"):
-            self._rebuild_binder_tree()
+        node_id = self._selected_binder_node_id
+        if node_id and self.binder.move_node(node_id, "up"):
+            self._rebuild_binder_tree(select_node_id=node_id)
             self._set_message("Moved Binder item up.")
         else:
             self._set_message("Highlight a Draft Binder item to reorder (Ctrl-K U / Ctrl-K J).")
 
     def cmd_move_down(self) -> None:
-        if self._selected_binder_node_id and self.binder.move_node(self._selected_binder_node_id, "down"):
-            self._rebuild_binder_tree()
+        node_id = self._selected_binder_node_id
+        if node_id and self.binder.move_node(node_id, "down"):
+            self._rebuild_binder_tree(select_node_id=node_id)
             self._set_message("Moved Binder item down.")
         else:
             self._set_message("Highlight a Draft Binder item to reorder (Ctrl-K U / Ctrl-K J).")
@@ -629,11 +780,21 @@ class RocinApp(App[None]):
                 return
             self.last_search = term
             if ed.find_next(term):
-                self._set_message(f"Found '{term}'")
+                self._set_message(f"Found '{term}' (Ctrl-L for next)")
             else:
                 self._set_message(f"No match for '{term}'")
 
         self.push_screen(PromptModal("Find in Scene", placeholder="Search text", initial=self.last_search), on_done)
+
+    def cmd_find_next(self) -> None:
+        if not self.last_search:
+            self.cmd_find_in_scene()
+            return
+        ed = self._active_editor()
+        if ed.find_next(self.last_search):
+            self._set_message(f"Next match for '{self.last_search}'")
+        else:
+            self._set_message(f"No match for '{self.last_search}'")
 
     def cmd_quick_open(self) -> None:
         notes = self.workspace.iter_notes()

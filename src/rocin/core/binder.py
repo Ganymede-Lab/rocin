@@ -223,11 +223,32 @@ class Binder:
 
     def rename_node(self, node_id: str, new_title: str) -> bool:
         node = self.find_node(node_id)
-        if node is None or not new_title.strip():
+        clean = " ".join(new_title.splitlines()).strip()
+        if node is None or not clean:
             return False
-        node.title = new_title.strip()
+        if node.node_type == "file" and node.path:
+            full = self.workspace.base_dir / node.path
+            if full.exists():
+                self.workspace.rename_note_title(full, clean)
+        node.title = clean
         self.save()
         return True
+
+    def list_folders(self, exclude_subtree_of: str | None = None) -> list[tuple[str, str]]:
+        """Return [(folder_id, indented_title), ...] for valid move destinations."""
+        folders: list[tuple[str, str]] = []
+
+        def walk(nodes: list[BinderNode], depth: int) -> None:
+            for node in nodes:
+                if node.id == exclude_subtree_of:
+                    continue
+                if node.node_type == "folder":
+                    prefix = "  " * depth
+                    folders.append((node.id, f"{prefix}▸ {node.title}"))
+                    walk(node.children, depth + 1)
+
+        walk(self.draft, 0)
+        return folders
 
     def move_node(self, node_id: str, direction: Literal["up", "down"]) -> bool:
         parent, idx = self._find_parent_list(node_id, self.draft)
@@ -270,11 +291,14 @@ class Binder:
         self.save()
         return True
 
-    def remove_node(self, node_id: str) -> bool:
+    def remove_node(self, node_id: str, promote_children: bool = False) -> bool:
         parent, idx = self._find_parent_list(node_id, self.draft)
         if parent is None:
             return False
-        parent.pop(idx)
+        node = parent.pop(idx)
+        if promote_children and node.node_type == "folder" and node.children:
+            for offset, child in enumerate(node.children):
+                parent.insert(idx + offset, child)
         self.save()
         return True
 
