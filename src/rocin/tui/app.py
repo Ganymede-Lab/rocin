@@ -344,6 +344,18 @@ class RocinApp(App[None]):
             self._cycle_help_level()
             return True
 
+        # Direct single-key pane focus shortcuts (F2 Binder, F3 Editor, F4 Reference)
+        if self.pending_prefix is None and key in ("f2", "f3", "f4"):
+            event.prevent_default()
+            event.stop()
+            if key == "f2":
+                self.cmd_focus_binder()
+            elif key == "f3":
+                self.cmd_focus_editor()
+            else:
+                self.cmd_focus_reference()
+            return True
+
         # Escape from Binder or Reference pane jumps straight back to the main editor
         if key == "escape" and self.pending_prefix is None:
             main_ed = self.query_one("#main-editor", RocinEditor)
@@ -583,7 +595,10 @@ class RocinApp(App[None]):
             self._apply_layout_visibility()
             self._save_preferences()
             self._refresh_chrome()
-        self.query_one("#binder-tree", RocinTree).focus()
+        tree = self.query_one("#binder-tree", RocinTree)
+        tree.focus()
+        if tree.cursor_line < 0:
+            tree.action_cursor_down()
         self._set_message("Binder focused (↑/↓ move · Space expand · Enter open · Esc editor)")
 
     def cmd_focus_editor(self) -> None:
@@ -667,6 +682,15 @@ class RocinApp(App[None]):
         self._apply_layout_visibility()
         self._save_preferences()
         self._refresh_chrome()
+        if self.show_binder:
+            tree = self.query_one("#binder-tree", RocinTree)
+            tree.focus()
+            if tree.cursor_line < 0:
+                tree.action_cursor_down()
+            self._set_message("Binder opened & focused (↑/↓ move · Enter open · Esc editor)")
+        else:
+            self.query_one("#main-editor", RocinEditor).focus()
+            self._set_message("Binder hidden.")
 
     def cmd_toggle_reference(self) -> None:
         self.show_reference = not self.show_reference
@@ -677,6 +701,12 @@ class RocinApp(App[None]):
         self._apply_layout_visibility()
         self._save_preferences()
         self._refresh_chrome()
+        if self.show_reference:
+            ref.focus()
+            self._set_message("Reference pane opened & focused (Ctrl-Q K open note · Esc editor)")
+        else:
+            self.query_one("#main-editor", RocinEditor).focus()
+            self._set_message("Reference pane hidden.")
 
     def cmd_toggle_frontmatter(self) -> None:
         self.show_frontmatter = not self.show_frontmatter

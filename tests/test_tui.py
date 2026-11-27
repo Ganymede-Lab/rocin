@@ -105,11 +105,13 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(editor.show_frontmatter)
             self.assertIn("pov: Kaelen Vance", editor.text)
 
-            # Direct pane focus chords: Ctrl-Q B (Binder), Esc (back to Editor), Ctrl-Q V (Ref Split)
+            # Direct pane focus chords: Ctrl-Q B (Binder), Esc (back to Editor), Ctrl-Q V (Ref Split), F2
             await pilot.press("ctrl+q", "b")
             self.assertTrue(app.query_one("#binder-tree").has_focus)
             await pilot.press("escape")
             self.assertTrue(editor.has_focus)
+            await pilot.press("f2")
+            self.assertTrue(app.query_one("#binder-tree").has_focus)
             await pilot.press("ctrl+q", "v")
             self.assertTrue(app.query_one("#reference-editor").has_focus)
             await pilot.press("ctrl+q", "e")

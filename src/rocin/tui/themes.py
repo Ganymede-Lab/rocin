@@ -359,6 +359,11 @@ Screen.theme-paper #reference-header {
     background: #d9d0b8;
     color: #3d372f;
 }
+Screen.theme-paper #binder-pane:focus-within #binder-header,
+Screen.theme-paper #reference-pane:focus-within #reference-header {
+    background: #2a2621;
+    color: #eae2cc;
+}
 Screen.theme-paper #binder-tree {
     background: #e2dac4;
     color: #322d27;
@@ -441,6 +446,11 @@ Screen.theme-sepia-night #binder-header,
 Screen.theme-sepia-night #reference-header {
     background: #2a251e;
     color: #c7bba5;
+}
+Screen.theme-sepia-night #binder-pane:focus-within #binder-header,
+Screen.theme-sepia-night #reference-pane:focus-within #reference-header {
+    background: #d8cebc;
+    color: #1e1b17;
 }
 Screen.theme-sepia-night #binder-tree {
     background: #231f1a;
