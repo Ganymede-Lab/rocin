@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rocin"
+version = "0.3.0"
+description = "WordStar-inspired terminal word processor with Scrivener-style Binder and Scribe CLI"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "textual>=1.0.0",
+    "PyYAML>=6.0",
+]
+
+[project.scripts]
+rocin = "rocin.tui.app:main"
+scribe = "rocin.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]

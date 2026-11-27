@@ -1,0 +1,352 @@
+"""Keyboard-driven modal dialogs for Rocin."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from textual.app import ComposeResult
+from textual.containers import Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Input, Label, ListItem, ListView, Static
+
+from rocin.core import (
+    Note,
+    Snapshot,
+    Workspace,
+    compile_manuscript,
+    create_project,
+    create_snapshot,
+    detect_compile_backends,
+    diff_snapshot,
+    list_projects,
+    list_snapshots,
+    matches_where,
+    restore_snapshot,
+)
+from rocin.core.frontmatter import parse_where_clauses
+
+
+class PromptModal(ModalScreen[str | None]):
+    """Simple keyboard-driven text prompt modal."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, title: str, placeholder: str = "", initial: str = "", hint: str = "Enter to confirm · Esc to cancel") -> None:
+        super().__init__()
+        self._title = title
+        self._placeholder = placeholder
+        self._initial = initial
+        self._hint = hint
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label(self._title, classes="modal-title")
+            yield Input(value=self._initial, placeholder=self._placeholder, id="prompt-input")
+            yield Static(self._hint, classes="modal-hint")
+
+    def on_mount(self) -> None:
+        self.query_one("#prompt-input", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        self.dismiss(event.value.strip())
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class NewNoteModal(ModalScreen[dict[str, Any] | None]):
+    """Create a note/scene with template, tags, and optional custom YAML key=val fields."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, templates: list[str], default_template: str) -> None:
+        super().__init__()
+        self._templates = templates
+        self._default_template = default_template
+
+    def compose(self) -> ComposeResult:
+        tpl_list = ", ".join(self._templates)
+        with Vertical(classes="modal-box"):
+            yield Label("New Note / Scene", classes="modal-title")
+            yield Input(placeholder="Title (required)", id="nn-title")
+            yield Input(
+                value=self._default_template,
+                placeholder=f"Template ({tpl_list})",
+                id="nn-template",
+            )
+            yield Input(placeholder="Tags (optional, e.g. :scene :draft)", id="nn-tags")
+            yield Input(
+                placeholder="Custom YAML fields (optional, e.g. pov=Kaelen status=draft)",
+                id="nn-yaml",
+            )
+            yield Static("Tab between fields · Enter to create · Esc to cancel", classes="modal-hint")
+
+    def on_mount(self) -> None:
+        self.query_one("#nn-title", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        title = self.query_one("#nn-title", Input).value.strip()
+        if not title:
+            self.query_one("#nn-title", Input).focus()
+            return
+        template = self.query_one("#nn-template", Input).value.strip() or self._default_template
+        tags = self.query_one("#nn-tags", Input).value.strip().split()
+        raw_yaml = self.query_one("#nn-yaml", Input).value.strip()
+        extra_meta: dict[str, str] = {}
+        if raw_yaml:
+            for token in raw_yaml.split():
+                if "=" in token:
+                    k, v = token.split("=", 1)
+                    if k.strip():
+                        extra_meta[k.strip()] = v.strip()
+        self.dismiss(
+            {
+                "title": title,
+                "template": template,
+                "tags": tags,
+                "extra_meta": extra_meta,
+            }
+        )
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class QuickOpenModal(ModalScreen[Path | None]):
+    """Fuzzy search + extensible YAML key=val filter modal for jumping to any note."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, notes: list[Note], title: str = "Quick Open / Search") -> None:
+        super().__init__()
+        self._all_notes = sorted(notes, key=lambda n: n.mtime, reverse=True)
+        self._filtered: list[Note] = list(self._all_notes)
+        self._title = title
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label(self._title, classes="modal-title")
+            yield Input(
+                placeholder="Filter by title, :tag, text, or YAML key=val (e.g. pov=Kaelen)",
+                id="qo-input",
+            )
+            yield ListView(id="qo-list", classes="modal-list")
+            yield Static("↑/↓ select · Enter open · Esc cancel", classes="modal-hint")
+
+    def on_mount(self) -> None:
+        self._populate_list()
+        self.query_one("#qo-input", Input).focus()
+
+    def _populate_list(self) -> None:
+        lv = self.query_one("#qo-list", ListView)
+        lv.clear()
+        for note in self._filtered[:60]:
+            tags = " ".join(note.tags)
+            label = f"[{note.kind}] {note.title}  {tags}  ({note.word_count}w)"
+            lv.append(ListItem(Label(label)))
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        raw = event.value.strip()
+        if not raw:
+            self._filtered = list(self._all_notes)
+            self._populate_list()
+            return
+
+        where_tokens: list[str] = []
+        text_tokens: list[str] = []
+        for token in raw.split():
+            if "=" in token and not token.startswith("="):
+                where_tokens.append(token)
+            else:
+                text_tokens.append(token.lower())
+
+        try:
+            where_filters = parse_where_clauses(where_tokens) if where_tokens else []
+        except ValueError:
+            where_filters = []
+
+        results: list[Note] = []
+        for note in self._all_notes:
+            if where_filters and not matches_where(note.meta, where_filters):
+                continue
+            haystack = f"{note.title} {note.rel_path} {' '.join(note.tags)} {note.body}".lower()
+            if all(tok in haystack for tok in text_tokens):
+                results.append(note)
+        self._filtered = results
+        self._populate_list()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if self._filtered:
+            lv = self.query_one("#qo-list", ListView)
+            idx = lv.index if lv.index is not None and 0 <= lv.index < len(self._filtered) else 0
+            self.dismiss(self._filtered[idx].path)
+        else:
+            self.dismiss(None)
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        lv = self.query_one("#qo-list", ListView)
+        if lv.index is not None and 0 <= lv.index < len(self._filtered):
+            self.dismiss(self._filtered[lv.index].path)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class SnapshotModal(ModalScreen[str | None]):
+    """Inspect, diff, create, or restore plain-file snapshots for the active note."""
+
+    BINDINGS = [
+        ("escape", "cancel", "Close"),
+        ("r", "restore", "Restore Selected"),
+        ("n", "new_snap", "Take Snapshot"),
+    ]
+
+    def __init__(self, workspace: Workspace, note_path: Path) -> None:
+        super().__init__()
+        self._ws = workspace
+        self._note_path = note_path
+        self._snapshots: list[Snapshot] = []
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label(f"Snapshots — {self._note_path.name}", classes="modal-title")
+            yield ListView(id="snap-list", classes="modal-list")
+            yield Static("Select a snapshot to view diff.", id="snap-diff", classes="diff-view")
+            yield Static("[N] Take snapshot now · [R] Restore selected (auto-backups current) · [Esc] Close", classes="modal-hint")
+
+    def on_mount(self) -> None:
+        self._reload()
+
+    def _reload(self) -> None:
+        self._snapshots = list_snapshots(self._ws, self._note_path)
+        lv = self.query_one("#snap-list", ListView)
+        lv.clear()
+        if not self._snapshots:
+            self.query_one("#snap-diff", Static).update("No snapshots yet. Press [N] to take one.")
+            return
+        for snap in self._snapshots:
+            lv.append(ListItem(Label(f"{snap.display_name}  ({snap.size} B)")))
+        lv.index = 0
+        self._show_diff(0)
+        lv.focus()
+
+    def _show_diff(self, index: int) -> None:
+        if 0 <= index < len(self._snapshots):
+            diff_text = diff_snapshot(self._snapshots[index], self._note_path)
+            if not diff_text.strip():
+                diff_text = "(Identical to current draft)"
+            self.query_one("#snap-diff", Static).update(diff_text)
+
+    def on_list_view_highlighted(self, event: ListView.Highlighted) -> None:
+        lv = self.query_one("#snap-list", ListView)
+        if lv.index is not None:
+            self._show_diff(lv.index)
+
+    def action_new_snap(self) -> None:
+        snap = create_snapshot(self._ws, self._note_path, label="manual")
+        self._reload()
+        self.query_one("#snap-diff", Static).update(f"Created snapshot: {snap.path.name}")
+
+    def action_restore(self) -> None:
+        lv = self.query_one("#snap-list", ListView)
+        if lv.index is None or not (0 <= lv.index < len(self._snapshots)):
+            return
+        snap = self._snapshots[lv.index]
+        backup = restore_snapshot(self._ws, snap, self._note_path)
+        self.dismiss(f"Restored {snap.path.name} (backup saved as {backup.path.name})")
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class CompileModal(ModalScreen[str | None]):
+    """Compile ordered Draft Binder to Markdown, SMF HTML, or Pandoc/Typst outputs."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, workspace: Workspace) -> None:
+        super().__init__()
+        self._ws = workspace
+
+    def compose(self) -> ComposeResult:
+        backends = detect_compile_backends()
+        extra = []
+        if backends["typst"]:
+            extra.append("pdf (typst)")
+        if backends["pandoc"]:
+            extra.append("docx/epub/pdf (pandoc)")
+        avail = "markdown, html" + (f", {', '.join(extra)}" if extra else " (install pandoc/typst for pdf/docx/epub)")
+        with Vertical(classes="modal-box"):
+            yield Label(f"Compile Manuscript — {self._ws.name}", classes="modal-title")
+            yield Static(f"Available formats: {avail}")
+            yield Input(value="markdown", placeholder="Format: markdown | html | pdf | docx | epub", id="cmp-fmt")
+            yield Input(value=self._ws.name.replace("-", " ").title(), placeholder="Manuscript Title", id="cmp-title")
+            yield Input(placeholder="Author Name (optional)", id="cmp-author")
+            yield Static("", id="cmp-error")
+            yield Static("Enter to compile · Esc to cancel", classes="modal-hint")
+
+    def on_mount(self) -> None:
+        self.query_one("#cmp-fmt", Input).focus()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        fmt = self.query_one("#cmp-fmt", Input).value.strip() or "markdown"
+        title = self.query_one("#cmp-title", Input).value.strip() or None
+        author = self.query_one("#cmp-author", Input).value.strip()
+        try:
+            out = compile_manuscript(self._ws, fmt=fmt, title=title, author=author)
+        except (ValueError, RuntimeError) as exc:
+            self.query_one("#cmp-error", Static).update(f"Error: {exc}")
+            return
+        self.dismiss(f"Compiled ({fmt}) -> {out}")
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class ProjectModal(ModalScreen[str | None]):
+    """Switch active Rocin project or create a new one."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    def __init__(self, active_project: str | None) -> None:
+        super().__init__()
+        self._active = active_project
+        self._choices: list[str] = ["global", *list_projects()]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label("Projects — Switch or Create", classes="modal-title")
+            yield ListView(id="proj-list", classes="modal-list")
+            yield Input(placeholder="Or type a new project name and press Enter (e.g. winter-crown)", id="proj-new")
+            yield Static("", id="proj-error")
+            yield Static("↑/↓ + Enter select existing · Type name + Enter create new · Esc cancel", classes="modal-hint")
+
+    def on_mount(self) -> None:
+        lv = self.query_one("#proj-list", ListView)
+        for idx, name in enumerate(self._choices):
+            is_cur = (name == "global" and self._active is None) or (name == self._active)
+            marker = "  (active)" if is_cur else ""
+            lv.append(ListItem(Label(f"{name}{marker}")))
+            if is_cur:
+                lv.index = idx
+        lv.focus()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        lv = self.query_one("#proj-list", ListView)
+        if lv.index is not None and 0 <= lv.index < len(self._choices):
+            self.dismiss(self._choices[lv.index])
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        raw = event.value.strip()
+        if not raw:
+            return
+        try:
+            ws = create_project(raw)
+        except (ValueError, FileExistsError) as exc:
+            self.query_one("#proj-error", Static).update(str(exc))
+            return
+        self.dismiss(ws.project)
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)

@@ -1,0 +1,114 @@
+"""Plain-file iCloud-safe scene snapshots, diffing, and non-destructive restore."""
+
+from __future__ import annotations
+
+import difflib
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from rocin.core.workspace import Workspace, atomic_write_text, slugify
+
+
+@dataclass
+class Snapshot:
+    path: Path
+    scene_key: str
+    timestamp: str
+    label: str
+    size: int
+
+    @property
+    def display_name(self) -> str:
+        if self.label:
+            return f"{self.timestamp}  {self.label}"
+        return self.timestamp
+
+
+def _scene_snapshot_dir(workspace: Workspace, note_path: Path) -> tuple[str, Path]:
+    rel = note_path.resolve().relative_to(workspace.base_dir.resolve()).as_posix()
+    key = slugify(rel.removesuffix(".md").replace("/", "__"))
+    return key, workspace.snapshots_dir / key
+
+
+def create_snapshot(workspace: Workspace, note_path: Path, label: str = "") -> Snapshot:
+    resolved = workspace.ensure_inside_workspace(note_path)
+    if not resolved.exists():
+        raise FileNotFoundError(f"Cannot snapshot missing file: {resolved}")
+
+    scene_key, snap_dir = _scene_snapshot_dir(workspace, resolved)
+    snap_dir.mkdir(parents=True, exist_ok=True)
+
+    now = datetime.now()
+    ts = now.strftime("%Y%m%d-%H%M%S")
+    clean_label = slugify(label) if label.strip() else ""
+    stem = f"{ts}-{clean_label}" if clean_label else ts
+
+    candidate = snap_dir / f"{stem}.md"
+    counter = 2
+    while candidate.exists():
+        candidate = snap_dir / f"{stem}-{counter}.md"
+        counter += 1
+
+    content = resolved.read_text(encoding="utf-8", errors="replace")
+    atomic_write_text(candidate, content)
+
+    return Snapshot(
+        path=candidate,
+        scene_key=scene_key,
+        timestamp=ts,
+        label=clean_label,
+        size=candidate.stat().st_size,
+    )
+
+
+def list_snapshots(workspace: Workspace, note_path: Path) -> list[Snapshot]:
+    resolved = workspace.ensure_inside_workspace(note_path)
+    scene_key, snap_dir = _scene_snapshot_dir(workspace, resolved)
+    if not snap_dir.exists():
+        return []
+
+    snapshots: list[Snapshot] = []
+    for path in sorted(snap_dir.glob("*.md"), reverse=True):
+        if path.is_symlink() or not path.is_file():
+            continue
+        stem = path.stem
+        parts = stem.split("-", 2)
+        if len(parts) >= 2 and len(parts[0]) == 8 and len(parts[1]) == 6:
+            ts = f"{parts[0]}-{parts[1]}"
+            label = parts[2] if len(parts) == 3 else ""
+        else:
+            ts = stem
+            label = ""
+        snapshots.append(
+            Snapshot(
+                path=path,
+                scene_key=scene_key,
+                timestamp=ts,
+                label=label,
+                size=path.stat().st_size,
+            )
+        )
+    return snapshots
+
+
+def diff_snapshot(snapshot: Snapshot, current_path: Path) -> str:
+    snap_lines = snapshot.path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    curr_lines = current_path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
+    diff = difflib.unified_diff(
+        snap_lines,
+        curr_lines,
+        fromfile=f"snapshot/{snapshot.path.name}",
+        tofile=f"current/{current_path.name}",
+        lineterm="\n",
+    )
+    return "".join(diff)
+
+
+def restore_snapshot(workspace: Workspace, snapshot: Snapshot, target_path: Path) -> Snapshot:
+    """Restore a snapshot safely by auto-snapshotting the current draft first."""
+    resolved = workspace.ensure_inside_workspace(target_path)
+    backup = create_snapshot(workspace, resolved, label="pre-restore")
+    snap_content = snapshot.path.read_text(encoding="utf-8", errors="replace")
+    atomic_write_text(resolved, snap_content)
+    return backup

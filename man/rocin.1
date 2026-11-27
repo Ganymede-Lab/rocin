@@ -1,0 +1,156 @@
+.TH ROCIN 1 "2026-11-27" "rocin 0.3" "User Commands"
+.SH NAME
+rocin \- WordStar\-inspired terminal word processor with Scrivener Binder
+.SH SYNOPSIS
+.B rocin
+.RI [ project ]
+.RI [ \-\-new\-project
+.IR name ]
+.RI [ \-\-theme
+.IR theme ]
+.SH DESCRIPTION
+.B rocin
+(from Spanish
+.IR roc\('in ,
+workhorse) is a distraction\-free, keyboard\-first terminal word processor
+combining WordStar 4.0 chord ergonomics with a Scrivener\-style hierarchical
+Binder.
+All manuscripts, character sheets, timelines, and custom templates live as
+plain\-text Markdown files with extensible YAML frontmatter inside iCloud
+Drive, shared seamlessly with the
+.BR scribe (1)
+CLI tool.
+.SH OPTIONS
+.TP
+.I project
+Open a specific project under
+.I projects/<project>/
+(or
+.B global
+for the top\-level workspace).
+When omitted,
+.B rocin
+reopens the last active project.
+.TP
+.BI \-\-new\-project " name"
+Create a new project with its own Draft Binder, Characters, Timelines,
+Scratchpad, and Snapshots, then launch directly into it.
+.TP
+.BI \-\-theme " theme"
+Override the startup color theme.
+Available themes:
+.BR wordstar\-blue ,
+.BR amber\-crt ,
+.BR phosphor\-green ,
+.BR dark\-mono ,
+and
+.BR light\-paper .
+.SH KEYBOARD CHORDS
+.B rocin
+uses modeless typing paired with two\-key WordStar\-style control chords:
+.TP
+.B Ctrl\-J / F1
+Cycle WordStar Help Levels:
+.B 0
+(pure prose),
+.B 1
+(compact one\-line chord ribbon), or
+.B 2
+(classic multi\-row WordStar command summary).
+.TP
+.B Ctrl\-K
+File, Binder, Snapshot, and Project menu:
+.B S
+(save),
+.B D
+(save & quit),
+.B Q
+(quit),
+.B N
+(new note/scene),
+.B F
+(new chapter folder),
+.B R
+(rename Binder node),
+.B U/J
+(move node up/down in Binder),
+.B B
+(snapshot scene),
+.B H
+(snapshot history/diff/restore),
+.B C
+(compile manuscript),
+.B P
+(switch/create project).
+.TP
+.B Ctrl\-Q
+Quick jumps and search:
+.B P/G
+(quick open & YAML
+.I key=val
+filter),
+.B F
+(find in scene),
+.B K
+(open note in Reference Split),
+.B S
+(quick capture to scratchpad),
+.B R
+(top of scene),
+.B C
+(end of scene).
+.TP
+.B Ctrl\-O
+Layout and view toggles:
+.B B
+(toggle Binder),
+.B R
+(toggle Split Reference Pane),
+.B F
+(toggle raw YAML frontmatter vs. Clean Prose View),
+.B W
+(toggle typewriter scrolling),
+.B T
+(cycle theme),
+.B Z
+(Zen mode).
+.TP
+.B Ctrl\-P
+Inline Markdown formatting:
+.B B
+(**bold**),
+.B S
+(*italic*),
+.B H
+(cycle heading),
+.B Q
+(blockquote),
+.B D
+(scene break
+.IR "* * *" ).
+.SH FILES
+.TP
+.I ~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/
+Default iCloud Drive root containing
+.IR projects/<name>/ ,
+shared global
+.IR templates/ ,
+and
+.IR config.yaml .
+.TP
+.I projects/<name>/binder.yaml
+Stores hierarchical Parts, Chapters, and Scene ordering without renaming files
+on disk.
+.TP
+.I projects/<name>/.snapshots/
+Plain\-file timestamped scene snapshots (iCloud\-safe, diffable, and
+non\-destructively restorable).
+.SH ENVIRONMENT
+.TP
+.B ROCIN_DIR
+Overrides the default iCloud Drive root directory (falls back to
+.BR SCRIBE_DIR ).
+.SH SEE ALSO
+.BR scribe (1)
+.SH AUTHOR
+Kevin Kennedy

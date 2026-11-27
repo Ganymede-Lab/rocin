@@ -1,0 +1,698 @@
+"""Rocin TUI application: WordStar 4.0 keyboard focus + Scrivener Binder."""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import termios
+from pathlib import Path
+from typing import Any
+
+from textual import events
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.widgets import Static, Tree
+from textual.widgets.tree import TreeNode
+
+from rocin import __version__
+from rocin.core import (
+    Binder,
+    BinderNode,
+    Workspace,
+    create_project,
+    create_snapshot,
+    get_workspace,
+    list_projects,
+    load_config,
+    save_config,
+)
+from rocin.tui.chords import CHORD_ACTION_MAP, CHORD_PREFIXES, render_help_ribbon
+from rocin.tui.editor import RocinEditor
+from rocin.tui.modals import (
+    CompileModal,
+    NewNoteModal,
+    ProjectModal,
+    PromptModal,
+    QuickOpenModal,
+    SnapshotModal,
+)
+from rocin.tui.themes import ROCIN_CSS, THEME_LABELS, THEME_ORDER, next_theme
+
+
+class RocinTree(Tree[Any]):
+    """Binder tree that yields WordStar chord keys to RocinApp before handling them."""
+
+    async def _on_key(self, event: events.Key) -> None:
+        interceptor = getattr(self.app, "intercept_chord_key", None)
+        if interceptor is not None and interceptor(event):
+            return
+        await super()._on_key(event)
+
+
+class RocinApp(App[None]):
+    """WordStar 4.0-inspired distraction-free TUI word processor with Scrivener Binder."""
+
+    CSS = ROCIN_CSS
+    TITLE = "Rocin"
+    ENABLE_COMMAND_PALETTE = False
+    BINDINGS = [
+        Binding("ctrl+q", "chord_ctrl_q", show=False, priority=True),
+    ]
+
+    def __init__(self, project: str | None = None, theme_override: str | None = None) -> None:
+        super().__init__()
+        self.config = load_config()
+        chosen_project = project if project is not None else self.config.get("active_project")
+        if chosen_project and chosen_project not in list_projects():
+            chosen_project = None
+        self.workspace: Workspace = get_workspace(project=chosen_project)
+        self.workspace.init()
+        self.binder: Binder = Binder(self.workspace)
+
+        self.active_theme: str = theme_override or str(self.config.get("theme") or THEME_ORDER[0])
+        if self.active_theme not in THEME_ORDER:
+            self.active_theme = THEME_ORDER[0]
+        self.help_level: int = int(self.config.get("help_level", 1))
+        self.show_binder: bool = bool(self.config.get("show_binder", True))
+        self.show_reference: bool = bool(self.config.get("show_reference", False))
+        self.show_frontmatter: bool = bool(self.config.get("show_frontmatter", False))
+        self.typewriter_scroll: bool = bool(self.config.get("typewriter_scroll", False))
+        self.zen_mode: bool = False
+        self._pre_zen_state: tuple[bool, bool, int] = (True, False, 1)
+
+        self.pending_prefix: str | None = None
+        self.last_search: str = ""
+        self._selected_binder_node_id: str | None = None
+
+    def compose(self) -> ComposeResult:
+        yield Static("", id="status-bar")
+        yield Static("", id="help-bar")
+        with Horizontal(id="workspace-row"):
+            with Vertical(id="binder-pane"):
+                yield Static("", id="binder-header")
+                yield RocinTree("Binder", id="binder-tree")
+            with Vertical(id="editor-shell"):
+                with Vertical(id="editor-column"):
+                    yield RocinEditor(id="main-editor")
+            with Vertical(id="reference-pane"):
+                yield Static("Reference Split (Ctrl-Q K to open note)", id="reference-header")
+                yield RocinEditor(id="reference-editor")
+        yield Static("Ready. Press Ctrl-J or F1 to cycle WordStar Help Levels.", id="message-bar")
+
+    def on_mount(self) -> None:
+        self._apply_theme()
+        self._apply_layout_visibility()
+        self._rebuild_binder_tree()
+        self._open_initial_document()
+        self._refresh_chrome()
+        self.set_interval(5.0, self._autosave_tick)
+        self.query_one("#main-editor", RocinEditor).focus()
+
+    # --- State & Visual Refresh ---
+    def _save_preferences(self) -> None:
+        self.config["active_project"] = self.workspace.project
+        self.config["theme"] = self.active_theme
+        self.config["help_level"] = self.help_level
+        self.config["show_binder"] = self.show_binder
+        self.config["show_reference"] = self.show_reference
+        self.config["show_frontmatter"] = self.show_frontmatter
+        self.config["typewriter_scroll"] = self.typewriter_scroll
+        save_config(self.config, root_dir=self.workspace.root_dir)
+
+    def _apply_theme(self) -> None:
+        for name in THEME_ORDER:
+            self.screen.remove_class(f"theme-{name}")
+        self.screen.add_class(f"theme-{self.active_theme}")
+
+    def _apply_layout_visibility(self) -> None:
+        binder_pane = self.query_one("#binder-pane")
+        ref_pane = self.query_one("#reference-pane")
+        help_bar = self.query_one("#help-bar", Static)
+
+        binder_pane.set_class(not self.show_binder, "hidden")
+        ref_pane.set_class(not self.show_reference, "hidden")
+        hide_help = (self.help_level <= 0) and (self.pending_prefix is None)
+        help_bar.set_class(hide_help, "hidden")
+
+        editor = self.query_one("#main-editor", RocinEditor)
+        editor.typewriter_scroll = self.typewriter_scroll
+
+    def _set_message(self, text: str) -> None:
+        self.query_one("#message-bar", Static).update(text)
+
+    def _refresh_chrome(self) -> None:
+        editor = self.query_one("#main-editor", RocinEditor)
+        row, col = editor.cursor_location
+        mod = " *MOD" if editor.dirty else ""
+        status = f" [{editor.doc_status}]" if editor.doc_status else ""
+        fm_tag = " [YAML]" if editor.show_frontmatter else ""
+        tw_tag = " [TW]" if editor.typewriter_scroll else ""
+        proj_label = self.workspace.name
+        bar = (
+            f" ROCIN  {proj_label} ▸ {editor.doc_title}{status}{fm_tag}{tw_tag}   "
+            f"Ln {row + 1}  Col {col + 1}   {editor.word_count:,}w{mod}"
+        )
+        self.query_one("#status-bar", Static).update(bar)
+
+        help_text = render_help_ribbon(self.help_level, self.pending_prefix)
+        help_bar = self.query_one("#help-bar", Static)
+        help_bar.update(help_text)
+        help_bar.set_class(not bool(help_text), "hidden")
+
+        self.query_one("#binder-header", Static).update(f"BINDER · {proj_label}")
+        ref = self.query_one("#reference-editor", RocinEditor)
+        ref_mod = " *MOD" if ref.dirty else ""
+        ref_title = ref.doc_title if ref.file_path else "Empty (Ctrl-Q K to open)"
+        self.query_one("#reference-header", Static).update(f"REF ▸ {ref_title}{ref_mod}")
+
+    # --- Binder Tree ---
+    def _rebuild_binder_tree(self) -> None:
+        self.binder.load()
+        tree = self.query_one("#binder-tree", Tree)
+        tree.clear()
+        tree.show_root = False
+        root = tree.root
+
+        draft_label = "Draft" if self.workspace.is_project else "Entries"
+        draft_branch = root.add(draft_label, data={"kind": "draft_root"}, expand=True)
+
+        def add_binder_nodes(parent: TreeNode[Any], nodes: list[BinderNode]) -> None:
+            for bnode in nodes:
+                if bnode.node_type == "folder":
+                    branch = parent.add(
+                        f"▸ {bnode.title}",
+                        data={"kind": "folder", "id": bnode.id},
+                        expand=True,
+                    )
+                    add_binder_nodes(branch, bnode.children)
+                elif bnode.path:
+                    full = self.workspace.base_dir / bnode.path
+                    parent.add_leaf(
+                        f"• {bnode.title}",
+                        data={"kind": "draft_file", "id": bnode.id, "path": full},
+                    )
+
+        add_binder_nodes(draft_branch, self.binder.draft)
+
+        for section_label, files in self.binder.reference_sections():
+            sec_branch = root.add(section_label, data={"kind": "ref_section"}, expand=False)
+            for fpath in files:
+                note = self.workspace.load_note(fpath)
+                sec_branch.add_leaf(
+                    f"• {note.title}",
+                    data={"kind": "ref_file", "path": fpath},
+                )
+
+        root.add_leaf(
+            "• Scratchpad",
+            data={"kind": "scratchpad", "path": self.workspace.scratchpad},
+        )
+        root.expand()
+
+    def _open_initial_document(self) -> None:
+        flat = [p for _, _, p in self.binder.flatten_draft_for_compile() if p is not None]
+        if flat:
+            self._open_in_main(flat[0])
+            return
+        notes = sorted(self.workspace.iter_notes(), key=lambda n: n.mtime, reverse=True)
+        if notes:
+            self._open_in_main(notes[0].path)
+            return
+        self._open_in_main(self.workspace.scratchpad)
+
+    def _open_in_main(self, path: Path) -> None:
+        editor = self.query_one("#main-editor", RocinEditor)
+        if editor.dirty and editor.file_path is not None:
+            self._save_editor(editor)
+        editor.load_file(path, show_frontmatter=self.show_frontmatter)
+        self._refresh_chrome()
+
+    def _open_in_reference(self, path: Path) -> None:
+        ref = self.query_one("#reference-editor", RocinEditor)
+        if ref.dirty and ref.file_path is not None:
+            self._save_editor(ref)
+        ref.load_file(path, show_frontmatter=False)
+        self.show_reference = True
+        self._apply_layout_visibility()
+        self._refresh_chrome()
+
+    def _save_editor(self, editor: RocinEditor) -> bool:
+        if editor.file_path is None:
+            return False
+        content = editor.serialize_full_text()
+        self.workspace.save_note_text(editor.file_path, content)
+        editor.dirty = False
+        return True
+
+    def _autosave_tick(self) -> None:
+        saved = False
+        main_ed = self.query_one("#main-editor", RocinEditor)
+        ref_ed = self.query_one("#reference-editor", RocinEditor)
+        if main_ed.dirty and main_ed.file_path is not None:
+            saved = self._save_editor(main_ed) or saved
+        if ref_ed.dirty and ref_ed.file_path is not None:
+            saved = self._save_editor(ref_ed) or saved
+        if saved:
+            self._refresh_chrome()
+
+    def _active_editor(self) -> RocinEditor:
+        ref_ed = self.query_one("#reference-editor", RocinEditor)
+        if ref_ed.has_focus and ref_ed.file_path is not None:
+            return ref_ed
+        return self.query_one("#main-editor", RocinEditor)
+
+    # --- Event Handlers ---
+    def on_tree_node_highlighted(self, event: Tree.NodeHighlighted[Any]) -> None:
+        data = event.node.data or {}
+        self._selected_binder_node_id = data.get("id")
+
+    def on_tree_node_selected(self, event: Tree.NodeSelected[Any]) -> None:
+        data = event.node.data or {}
+        self._selected_binder_node_id = data.get("id")
+        path = data.get("path")
+        if isinstance(path, Path) and path.exists():
+            self._open_in_main(path)
+            self.query_one("#main-editor", RocinEditor).focus()
+            self._set_message(f"Opened {path.name}")
+
+    def on_text_area_changed(self, event: RocinEditor.Changed) -> None:
+        self._refresh_chrome()
+
+    def on_text_area_selection_changed(self, event: RocinEditor.SelectionChanged) -> None:
+        self._refresh_chrome()
+
+    def intercept_chord_key(self, event: events.Key) -> bool:
+        """Intercept WordStar chord keys before TextArea/Tree consume them."""
+        if len(self.screen_stack) > 1:
+            return False
+
+        key = event.key.lower()
+
+        if key in ("ctrl+j", "f1") and self.pending_prefix is None:
+            event.prevent_default()
+            event.stop()
+            self._cycle_help_level()
+            return True
+
+        if self.pending_prefix is not None:
+            event.prevent_default()
+            event.stop()
+            prefix = self.pending_prefix
+            self.pending_prefix = None
+            if key == "escape":
+                self._refresh_chrome()
+                self._set_message("Chord cancelled.")
+                return True
+            second = key.removeprefix("ctrl+")
+            action_name = CHORD_ACTION_MAP.get((prefix, second))
+            self._refresh_chrome()
+            if action_name:
+                self._dispatch_chord_action(action_name)
+            else:
+                self._set_message(f"Unknown chord: {CHORD_PREFIXES[prefix]} {second.upper()}")
+            return True
+
+        if key in CHORD_PREFIXES:
+            event.prevent_default()
+            event.stop()
+            self.pending_prefix = key
+            self._refresh_chrome()
+            self._set_message(f"{CHORD_PREFIXES[key]} — press command key (or Esc to cancel)")
+            return True
+
+        return False
+
+    def action_chord_ctrl_q(self) -> None:
+        """Override Textual's default Ctrl-Q quit binding so WordStar ^Q chords work."""
+        if len(self.screen_stack) > 1:
+            return
+        if self.pending_prefix is not None:
+            prefix = self.pending_prefix
+            self.pending_prefix = None
+            action_name = CHORD_ACTION_MAP.get((prefix, "q"))
+            self._refresh_chrome()
+            if action_name:
+                self._dispatch_chord_action(action_name)
+            else:
+                self._set_message(f"Unknown chord: {CHORD_PREFIXES[prefix]} Q")
+            return
+        self.pending_prefix = "ctrl+q"
+        self._refresh_chrome()
+        self._set_message("^Q — press command key (or Esc to cancel)")
+
+    def on_key(self, event: events.Key) -> None:
+        self.intercept_chord_key(event)
+
+    def _dispatch_chord_action(self, action_name: str) -> None:
+        handler = getattr(self, f"cmd_{action_name}", None)
+        if handler is not None:
+            handler()
+
+    # --- WordStar Chord Commands ---
+    def _cycle_help_level(self) -> None:
+        self.help_level = (self.help_level + 1) % 3
+        self._apply_layout_visibility()
+        self._save_preferences()
+        self._refresh_chrome()
+        self._set_message(f"WordStar Help Level: {self.help_level}")
+
+    def cmd_save_active(self) -> None:
+        ed = self._active_editor()
+        if self._save_editor(ed):
+            self._rebuild_binder_tree()
+            self._refresh_chrome()
+            self._set_message(f"Saved {ed.file_path.name if ed.file_path else ''}")
+        else:
+            self._set_message("Nothing to save.")
+
+    def cmd_save_and_quit(self) -> None:
+        self._autosave_tick()
+        self._save_preferences()
+        self.exit()
+
+    def cmd_quit_app(self) -> None:
+        self._autosave_tick()
+        self._save_preferences()
+        self.exit()
+
+    def cmd_new_note(self) -> None:
+        templates = sorted(self.workspace.discover_templates().keys())
+        default_tpl = "scene" if (self.workspace.is_project and "scene" in templates) else "entry"
+
+        def on_done(result: dict[str, Any] | None) -> None:
+            if not result:
+                return
+            try:
+                note = self.workspace.create_note(
+                    title=result["title"],
+                    template=result["template"],
+                    tags=result["tags"],
+                    extra_meta=result["extra_meta"] or None,
+                    extra_vars=result["extra_meta"] or None,
+                )
+            except (ValueError, KeyError) as exc:
+                self._set_message(f"Error: {exc}")
+                return
+
+            if note.path.parent.resolve() == self.workspace.draft_dir.resolve():
+                parent_id = None
+                if self._selected_binder_node_id:
+                    sel = self.binder.find_node(self._selected_binder_node_id)
+                    if sel and sel.node_type == "folder":
+                        parent_id = sel.id
+                self.binder.add_file(note.path, title=note.title, parent_id=parent_id)
+            self._rebuild_binder_tree()
+            self._open_in_main(note.path)
+            self.query_one("#main-editor", RocinEditor).focus()
+            self._set_message(f"Created {note.rel_path}")
+
+        self.push_screen(NewNoteModal(templates, default_tpl), on_done)
+
+    def cmd_new_folder(self) -> None:
+        def on_done(title: str | None) -> None:
+            if not title:
+                return
+            parent_id = None
+            if self._selected_binder_node_id:
+                sel = self.binder.find_node(self._selected_binder_node_id)
+                if sel and sel.node_type == "folder":
+                    parent_id = sel.id
+            self.binder.add_folder(title, parent_id=parent_id)
+            self._rebuild_binder_tree()
+            self._set_message(f"Added Binder folder: {title}")
+
+        self.push_screen(PromptModal("New Chapter / Part Folder", placeholder="e.g. Chapter 1: Winter"), on_done)
+
+    def cmd_rename_node(self) -> None:
+        if not self._selected_binder_node_id:
+            self._set_message("Highlight a Draft Binder item first to rename it.")
+            return
+        node = self.binder.find_node(self._selected_binder_node_id)
+        if node is None:
+            self._set_message("Selected item is not a Draft Binder node.")
+            return
+
+        def on_done(new_title: str | None) -> None:
+            if not new_title:
+                return
+            self.binder.rename_node(node.id, new_title)
+            self._rebuild_binder_tree()
+            self._set_message(f"Renamed to '{new_title}'")
+
+        self.push_screen(PromptModal("Rename Binder Node", initial=node.title), on_done)
+
+    def cmd_move_up(self) -> None:
+        if self._selected_binder_node_id and self.binder.move_node(self._selected_binder_node_id, "up"):
+            self._rebuild_binder_tree()
+            self._set_message("Moved Binder item up.")
+        else:
+            self._set_message("Highlight a Draft Binder item to reorder (Ctrl-K U / Ctrl-K J).")
+
+    def cmd_move_down(self) -> None:
+        if self._selected_binder_node_id and self.binder.move_node(self._selected_binder_node_id, "down"):
+            self._rebuild_binder_tree()
+            self._set_message("Moved Binder item down.")
+        else:
+            self._set_message("Highlight a Draft Binder item to reorder (Ctrl-K U / Ctrl-K J).")
+
+    def cmd_create_snapshot(self) -> None:
+        ed = self._active_editor()
+        if ed.file_path is None:
+            self._set_message("No active file to snapshot.")
+            return
+        self._save_editor(ed)
+
+        def on_done(label: str | None) -> None:
+            if label is None:
+                return
+            assert ed.file_path is not None
+            snap = create_snapshot(self.workspace, ed.file_path, label=label)
+            self._set_message(f"Snapshot saved: {snap.path.name}")
+
+        self.push_screen(
+            PromptModal("Snapshot Scene", placeholder="Optional label (e.g. before-rewrite)"),
+            on_done,
+        )
+
+    def cmd_snapshot_history(self) -> None:
+        ed = self._active_editor()
+        if ed.file_path is None:
+            self._set_message("No active file.")
+            return
+        self._save_editor(ed)
+
+        def on_done(msg: str | None) -> None:
+            if msg and ed.file_path is not None:
+                ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                self._refresh_chrome()
+                self._set_message(msg)
+
+        self.push_screen(SnapshotModal(self.workspace, ed.file_path), on_done)
+
+    def cmd_compile_dialog(self) -> None:
+        self._autosave_tick()
+
+        def on_done(msg: str | None) -> None:
+            if msg:
+                self._set_message(msg)
+
+        self.push_screen(CompileModal(self.workspace), on_done)
+
+    def cmd_project_dialog(self) -> None:
+        self._autosave_tick()
+
+        def on_done(choice: str | None) -> None:
+            if not choice:
+                return
+            proj = None if choice == "global" else choice
+            self.workspace = get_workspace(project=proj, root_dir=self.workspace.root_dir)
+            self.workspace.init()
+            self.binder = Binder(self.workspace)
+            self._save_preferences()
+            self._rebuild_binder_tree()
+            self._open_initial_document()
+            self._refresh_chrome()
+            self._set_message(f"Switched workspace to '{self.workspace.name}'")
+
+        self.push_screen(ProjectModal(self.workspace.project), on_done)
+
+    def cmd_find_in_scene(self) -> None:
+        ed = self._active_editor()
+
+        def on_done(term: str | None) -> None:
+            if not term:
+                return
+            self.last_search = term
+            if ed.find_next(term):
+                self._set_message(f"Found '{term}'")
+            else:
+                self._set_message(f"No match for '{term}'")
+
+        self.push_screen(PromptModal("Find in Scene", placeholder="Search text", initial=self.last_search), on_done)
+
+    def cmd_quick_open(self) -> None:
+        notes = self.workspace.iter_notes()
+
+        def on_done(path: Path | None) -> None:
+            if path is not None:
+                self._open_in_main(path)
+                self.query_one("#main-editor", RocinEditor).focus()
+                self._set_message(f"Opened {path.name}")
+
+        self.push_screen(QuickOpenModal(notes, title="Quick Open / YAML Filter"), on_done)
+
+    def cmd_open_in_reference(self) -> None:
+        notes = self.workspace.iter_notes()
+
+        def on_done(path: Path | None) -> None:
+            if path is not None:
+                self._open_in_reference(path)
+                self._set_message(f"Opened {path.name} in Reference Split")
+
+        self.push_screen(QuickOpenModal(notes, title="Open in Reference Split"), on_done)
+
+    def cmd_jump_top(self) -> None:
+        self._active_editor().jump_top()
+        self._refresh_chrome()
+
+    def cmd_jump_bottom(self) -> None:
+        self._active_editor().jump_bottom()
+        self._refresh_chrome()
+
+    def cmd_quick_scratch(self) -> None:
+        def on_done(text: str | None) -> None:
+            if not text:
+                return
+            self.workspace.append_quick(text)
+            ref = self.query_one("#reference-editor", RocinEditor)
+            if ref.file_path and ref.file_path.resolve() == self.workspace.scratchpad.resolve():
+                ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
+            self._set_message("Logged quick note to scratchpad.md")
+
+        self.push_screen(PromptModal("Quick Capture to Scratchpad", placeholder="Jot a fleeting idea..."), on_done)
+
+    def cmd_toggle_binder(self) -> None:
+        self.show_binder = not self.show_binder
+        self.zen_mode = False
+        self._apply_layout_visibility()
+        self._save_preferences()
+        self._refresh_chrome()
+
+    def cmd_toggle_reference(self) -> None:
+        self.show_reference = not self.show_reference
+        self.zen_mode = False
+        ref = self.query_one("#reference-editor", RocinEditor)
+        if self.show_reference and ref.file_path is None:
+            ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
+        self._apply_layout_visibility()
+        self._save_preferences()
+        self._refresh_chrome()
+
+    def cmd_toggle_frontmatter(self) -> None:
+        self.show_frontmatter = not self.show_frontmatter
+        ed = self.query_one("#main-editor", RocinEditor)
+        ed.set_frontmatter_visible(self.show_frontmatter)
+        self._save_preferences()
+        self._refresh_chrome()
+        mode = "Raw YAML visible" if self.show_frontmatter else "Clean Prose View"
+        self._set_message(f"Frontmatter mode: {mode}")
+
+    def cmd_toggle_typewriter(self) -> None:
+        self.typewriter_scroll = not self.typewriter_scroll
+        self._apply_layout_visibility()
+        self._save_preferences()
+        self._refresh_chrome()
+        self._set_message(f"Typewriter scroll: {'ON' if self.typewriter_scroll else 'OFF'}")
+
+    def cmd_cycle_theme(self) -> None:
+        self.active_theme = next_theme(self.active_theme)
+        self._apply_theme()
+        self._save_preferences()
+        self._set_message(f"Theme: {THEME_LABELS[self.active_theme]}")
+
+    def cmd_toggle_zen(self) -> None:
+        if not self.zen_mode:
+            self._pre_zen_state = (self.show_binder, self.show_reference, self.help_level)
+            self.show_binder = False
+            self.show_reference = False
+            self.help_level = 0
+            self.zen_mode = True
+            self._set_message("Zen Mode ON (Ctrl-O Z to restore)")
+        else:
+            self.show_binder, self.show_reference, self.help_level = self._pre_zen_state
+            self.zen_mode = False
+            self._set_message("Zen Mode OFF")
+        self._apply_layout_visibility()
+        self._refresh_chrome()
+
+    def cmd_format_bold(self) -> None:
+        self._active_editor().wrap_selection("**", "**")
+
+    def cmd_format_italic(self) -> None:
+        self._active_editor().wrap_selection("*", "*")
+
+    def cmd_format_heading(self) -> None:
+        self._active_editor().cycle_heading()
+
+    def cmd_format_quote(self) -> None:
+        self._active_editor().toggle_blockquote()
+
+    def cmd_format_scene_break(self) -> None:
+        self._active_editor().insert_scene_break()
+
+
+def _disable_ixon() -> list[Any] | None:
+    """Disable terminal XON/XOFF flow control so Ctrl-Q and Ctrl-S reach Rocin."""
+    if not sys.stdin.isatty():
+        return None
+    try:
+        fd = sys.stdin.fileno()
+        old_attrs = termios.tcgetattr(fd)
+        new_attrs = list(old_attrs)
+        new_attrs[0] = new_attrs[0] & ~termios.IXON
+        termios.tcsetattr(fd, termios.TCSANOW, new_attrs)
+        return old_attrs
+    except Exception:
+        return None
+
+
+def _restore_termios(old_attrs: list[Any] | None) -> None:
+    if old_attrs is None or not sys.stdin.isatty():
+        return
+    try:
+        termios.tcsetattr(sys.stdin.fileno(), termios.TCSANOW, old_attrs)
+    except Exception:
+        pass
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        prog="rocin",
+        description="Rocin: WordStar-inspired terminal word processor with Scrivener Binder.",
+    )
+    parser.add_argument("--version", action="version", version=f"rocin {__version__}")
+    parser.add_argument("project", nargs="?", help="Project name to open (or 'global')")
+    parser.add_argument("--new-project", metavar="NAME", help="Create and open a new project")
+    parser.add_argument("--theme", choices=THEME_ORDER, help="Override startup color theme")
+    args = parser.parse_args(argv)
+
+    project = args.project
+    if args.new_project:
+        try:
+            ws = create_project(args.new_project)
+            project = ws.project
+        except (ValueError, FileExistsError) as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
+
+    old_attrs = _disable_ixon()
+    try:
+        app = RocinApp(project=project, theme_override=args.theme)
+        app.run()
+    finally:
+        _restore_termios(old_attrs)
+
+
+if __name__ == "__main__":
+    main()

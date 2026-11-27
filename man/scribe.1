@@ -1,0 +1,79 @@
+.TH SCRIBE 1 "2026-11-27" "scribe 0.3" "User Commands"
+.SH NAME
+scribe \- lightweight iCloud\-backed Markdown CLI tool for Rocin
+.SH SYNOPSIS
+.B scribe
+.RI [ \-p
+.IR project ]
+.I command
+.RI [ options ]
+.RI [ arguments ]
+.SH DESCRIPTION
+.B scribe
+is the command\-line companion tool within
+.BR rocin (1)
+for creating, organizing, tagging, querying, snapshotting, and compiling
+plain\-text Markdown notes, scenes, character sheets, timelines, and custom
+note types stored in iCloud Drive.
+.SH GLOBAL OPTIONS
+.TP
+.BI \-p " project" ", \-\-project " project
+Target a specific Rocin project under
+.I projects/<project>/
+instead of the top\-level global workspace.
+.SH COMMANDS
+.TP
+.BI new " title " \fR[\fP\-t\ \fItemplate\fP\fR]\fP\ \fR[\fP\fI:tag\ ...\fP\fR]\fP\ \fR[\fP\-\-set\ \fIkey=val\fP\fR]\fP\ \fR[\fP\-\-no\-edit\fR]\fP
+Create a new Markdown note from any discovered template in \fItemplates/\fR.
+Deduplicates colon\-prefixed tags, injects optional custom YAML fields via
+repeatable \fB\-\-set key=val\fR flags, and opens the file in \fB$EDITOR\fP.
+.TP
+.BI open " \fR[\fPquery\fR]\fP " \fR[\fP\-\-last\fR]\fP
+Open an existing note matching \fIquery\fR by title, filename, or \fB:tag\fR.
+Passing \fB\-\-last\fR with a \fIquery\fR opens the most recently modified
+matching note; omitting \fIquery\fR opens the most recently modified note
+overall.
+.TP
+.BI quick " note " \fR[\fP\fI:tag\ ...\fP\fR]\fP
+Append a timestamped one\-line entry with optional tags to \fIscratchpad.md\fR
+without opening an editor.
+.TP
+.BI list " \fR[\fP:tag\fR]\fP " \fR[\fP\-k\ \fIkind\fP\fR]\fP\ \fR[\fP\-\-where\ \fIkey=val\fP\fR]\fP
+Display notes sorted by most recent modification time, optionally filtered by
+a case\-insensitive tag, template/kind name, or arbitrary YAML frontmatter
+fields via repeatable \fB\-\-where key=val\fR flags.
+.TP
+.BI find " query " \fR[\fP\-\-where\ \fIkey=val\fP\fR]\fP
+Search across all note titles and body text for a case\-insensitive keyword or
+tag, optionally narrowed by \fB\-\-where\fR YAML predicates.
+.TP
+.BR templates " [\fBlist\fP | \fBnew\fP \fIname\fP [\fB\-\-no\-edit\fP] | \fBedit\fP \fIname\fP]"
+List, scaffold, or edit auto\-discovered \fI*.md\fR templates.
+.TP
+.BR projects " [\fBlist\fP | \fBnew\fP \fIname\fP | \fBuse\fP \fIname\fP]"
+List Rocin projects, create a new project workspace, or set the default active
+project for \fBrocin\fR(1).
+.TP
+.BI snapshot " query " \fR[\fP\-l\ \fIlabel\fP\fR]\fP
+Create a plain\-file iCloud\-safe snapshot of the matching note in
+\fI.snapshots/\fR.
+.TP
+.BI snapshots " query"
+List available snapshots for the matching note.
+.TP
+.BI compile " " \fR[\fP\-f\ \fIformat\fP\fR]\fP\ \fR[\fP\-o\ \fIpath\fP\fR]\fP\ \fR[\fP\-\-title\ \fItitle\fP\fR]\fP\ \fR[\fP\-\-author\ \fIauthor\fP\fR]\fP
+Compile the ordered Draft Binder into \fBmarkdown\fR or Standard Manuscript
+Format \fBhtml\fR (built\-in), or \fBpdf\fR/\fBdocx\fR/\fBepub\fR when
+\fBtypst\fR or \fBpandoc\fR is installed.
+.SH ENVIRONMENT
+.TP
+.B EDITOR
+Determines which terminal editor opens notes and templates (falls back to
+\fBvim\fR, \fBnvim\fR, \fBmicro\fR, or \fBnano\fR).
+.TP
+.B ROCIN_DIR / SCRIBE_DIR
+Overrides the default iCloud workspace directory.
+.SH SEE ALSO
+.BR rocin (1)
+.SH AUTHOR
+Kevin Kennedy

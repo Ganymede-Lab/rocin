@@ -1,0 +1,534 @@
+"""Scribe CLI: fast terminal capture, query, template, snapshot, and compile tool for Rocin."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from rocin import __version__
+from rocin.core import (
+    BUILTIN_DIRS,
+    Workspace,
+    compile_manuscript,
+    create_project,
+    create_snapshot,
+    default_custom_template,
+    get_workspace,
+    list_projects,
+    list_snapshots,
+    load_config,
+    matches_where,
+    normalize_template_name,
+    sanitize_tag,
+    save_config,
+    validate_template_name,
+)
+from rocin.core.frontmatter import parse_where_clauses
+
+KNOWN_LONG_FLAGS = {
+    "template",
+    "no-edit",
+    "last",
+    "kind",
+    "help",
+    "project",
+    "where",
+    "set",
+    "format",
+    "output",
+    "title",
+    "author",
+    "label",
+    "version",
+}
+
+
+def get_editor_cmd() -> list[str]:
+    raw = os.environ.get("EDITOR", "").strip()
+    if raw:
+        try:
+            parts = shlex.split(raw)
+        except ValueError as exc:
+            print(f"Warning: ignoring invalid EDITOR value ({exc}).", file=sys.stderr)
+            parts = []
+        if parts and shutil.which(parts[0]):
+            return parts
+    for candidate in ("vim", "nvim", "micro", "nano"):
+        if shutil.which(candidate):
+            return [candidate]
+    raise RuntimeError(
+        "No supported editor found. Set $EDITOR or install vim, nvim, micro, or nano."
+    )
+
+
+def open_in_editor(ws: Workspace, filepath: Path) -> None:
+    resolved = ws.ensure_inside_workspace(filepath)
+    try:
+        cmd = get_editor_cmd() + [str(resolved)]
+    except RuntimeError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
+    subprocess.run(cmd, shell=False, check=False)
+
+
+def _resolve_workspace(args: argparse.Namespace) -> Workspace:
+    project = getattr(args, "project", None)
+    if project:
+        ws = get_workspace(project=project)
+        if ws.is_project and not ws.base_dir.exists():
+            available = ", ".join(list_projects()) or "(none)"
+            print(
+                f"Unknown project '{project}'. Available projects: {available}. "
+                f"Create it with 'scribe projects new {project}'.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        ws.init()
+        return ws
+    ws = get_workspace(project=None)
+    ws.init()
+    return ws
+
+
+def _parse_set_pairs(raw_pairs: list[str] | None) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for item in raw_pairs or []:
+        if "=" not in item:
+            print(f"Invalid --set value '{item}'. Expected key=value.", file=sys.stderr)
+            sys.exit(1)
+        key, val = item.split("=", 1)
+        key = key.strip()
+        if not key:
+            print(f"Invalid --set value '{item}'. Key cannot be empty.", file=sys.stderr)
+            sys.exit(1)
+        result[key] = val.strip()
+    return result
+
+
+def cmd_new(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    extra_meta = _parse_set_pairs(args.set_fields)
+    try:
+        note = ws.create_note(
+            title=args.title,
+            template=args.template,
+            tags=args.tags,
+            extra_meta=extra_meta or None,
+            extra_vars=extra_meta or None,
+        )
+    except (ValueError, KeyError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+
+    print(f"Created {note.path}")
+    if not args.no_edit:
+        open_in_editor(ws, note.path)
+
+
+def _find_matching_notes(ws: Workspace, query: str) -> list:
+    notes = sorted(ws.iter_notes(), key=lambda n: n.mtime, reverse=True)
+    q = query.strip().lower()
+    if not q:
+        return notes
+    normalized_tag = q if q.startswith(":") else f":{q}"
+    return [
+        n
+        for n in notes
+        if q in n.title.lower()
+        or q in n.path.name.lower()
+        or normalized_tag in [t.lower() for t in n.tags]
+    ]
+
+
+def cmd_open(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    notes = sorted(ws.iter_notes(), key=lambda n: n.mtime, reverse=True)
+    if not notes:
+        print("No notes found yet.")
+        return
+
+    q = (args.query or "").strip().lower()
+    if not q:
+        open_in_editor(ws, notes[0].path)
+        return
+
+    matches = _find_matching_notes(ws, q)
+    if not matches:
+        print(f"No notes matching '{args.query}'.")
+        return
+
+    if len(matches) == 1 or args.last:
+        open_in_editor(ws, matches[0].path)
+        return
+
+    kind_width = max(9, max(len(n.kind) for n in matches))
+    print(f"Multiple matches for '{args.query}':")
+    for idx, n in enumerate(matches, start=1):
+        tags_str = " ".join(n.tags)
+        print(f"  {idx}) [{n.kind:{kind_width}}] {n.title}  {tags_str}  ({n.path.name})")
+
+    try:
+        choice = input("Open number (or Enter to cancel): ").strip()
+    except (KeyboardInterrupt, EOFError):
+        print()
+        return
+
+    if not choice:
+        return
+    if not choice.isdigit():
+        print(f"Invalid selection: '{choice}'.")
+        return
+    pick = int(choice)
+    if 1 <= pick <= len(matches):
+        open_in_editor(ws, matches[pick - 1].path)
+    else:
+        print(f"Selection out of range (1-{len(matches)}).")
+
+
+def cmd_quick(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    target = ws.append_quick(args.note, args.tags)
+    print(f"Logged to {target.name}")
+
+
+def cmd_list(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    tag_filter = sanitize_tag(args.tag) if args.tag else None
+    if args.tag and not tag_filter:
+        print(f"Invalid tag filter '{args.tag}'.")
+        return
+
+    where_filters: list[tuple[str, str]] = []
+    if args.where:
+        try:
+            where_filters = parse_where_clauses(args.where)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
+
+    notes = ws.iter_notes()
+    if tag_filter:
+        target = tag_filter.lower()
+        notes = [n for n in notes if any(t.lower() == target for t in n.tags)]
+    if args.kind:
+        kind_filter = normalize_template_name(args.kind)
+        notes = [n for n in notes if n.kind.lower() == kind_filter]
+    if where_filters:
+        notes = [n for n in notes if matches_where(n.meta, where_filters)]
+
+    notes.sort(key=lambda n: n.mtime, reverse=True)
+    if not notes:
+        print("No matching notes found.")
+        return
+
+    kind_width = max(9, max(len(n.kind) for n in notes))
+    for n in notes:
+        dt = datetime.fromtimestamp(n.mtime).strftime("%Y-%m-%d %H:%M")
+        tags_str = " ".join(n.tags)
+        print(f"[{n.kind:{kind_width}}] {dt}  {n.title}  {tags_str}  ({n.path.name})")
+
+
+def cmd_find(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    where_filters: list[tuple[str, str]] = []
+    if args.where:
+        try:
+            where_filters = parse_where_clauses(args.where)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
+
+    query = args.query.lower()
+    matches = []
+    for n in ws.iter_notes():
+        if where_filters and not matches_where(n.meta, where_filters):
+            continue
+        if query in n.content.lower() or query in n.title.lower():
+            matches.append(n)
+    matches.sort(key=lambda n: n.mtime, reverse=True)
+    if not matches:
+        print(f"No matches for '{args.query}'.")
+        return
+
+    kind_width = max(9, max(len(n.kind) for n in matches))
+    for n in matches:
+        tags_str = " ".join(n.tags)
+        print(f"[{n.kind:{kind_width}}] {n.title}  {tags_str}  -> {n.path.name}")
+
+
+def cmd_templates_list(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    templates = ws.discover_templates()
+    if not templates:
+        print("No templates found.")
+        return
+    name_width = max(len(name) for name in templates)
+    for name, path in templates.items():
+        folder = f"{ws.get_kind_dir(name).name}/"
+        if ws.is_project and path.parent.resolve() == ws.templates_dir.resolve():
+            origin = "project"
+        elif name in BUILTIN_DIRS or name == "scene":
+            origin = "built-in"
+        else:
+            origin = "custom"
+        print(f"{name:{name_width}}  -> {folder:14} ({origin}, {path.name})")
+
+
+def cmd_templates_new(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    name, error = validate_template_name(args.name)
+    if error or name is None:
+        print(error, file=sys.stderr)
+        sys.exit(1)
+
+    target_dir = ws.templates_dir if ws.is_project else ws.global_templates_dir
+    target_dir.mkdir(parents=True, exist_ok=True)
+    tpl_path = target_dir / f"{name}.md"
+    if tpl_path.exists():
+        print(
+            f"Template '{name}' already exists ({tpl_path}). "
+            f"Use 'scribe templates edit {name}' to edit it.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    with tpl_path.open("x", encoding="utf-8") as handle:
+        handle.write(default_custom_template(name))
+
+    print(f"Created template {tpl_path}")
+    if not args.no_edit:
+        open_in_editor(ws, tpl_path)
+
+
+def cmd_templates_edit(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    templates = ws.discover_templates()
+    name = normalize_template_name(args.name)
+    if name not in templates:
+        available = ", ".join(sorted(templates)) or "(none)"
+        print(f"Unknown template '{args.name}'. Available templates: {available}.", file=sys.stderr)
+        sys.exit(1)
+    open_in_editor(ws, templates[name])
+
+
+def cmd_projects_list(args: argparse.Namespace) -> None:
+    projects = list_projects()
+    cfg = load_config()
+    active = cfg.get("active_project")
+    if not projects:
+        print("No projects yet. Create one with: scribe projects new <name>")
+        return
+    for name in projects:
+        marker = " *" if name == active else ""
+        print(f"{name}{marker}")
+
+
+def cmd_projects_new(args: argparse.Namespace) -> None:
+    try:
+        ws = create_project(args.name)
+    except (ValueError, FileExistsError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    cfg = load_config()
+    cfg["active_project"] = ws.project
+    save_config(cfg)
+    print(f"Created project '{ws.project}' at {ws.base_dir}")
+
+
+def cmd_projects_use(args: argparse.Namespace) -> None:
+    name = args.name.strip().lower()
+    cfg = load_config()
+    if name in {"global", "default", "none"}:
+        cfg["active_project"] = None
+        save_config(cfg)
+        print("Active project cleared (using global workspace).")
+        return
+    if name not in list_projects():
+        available = ", ".join(list_projects()) or "(none)"
+        print(f"Unknown project '{name}'. Available: {available}.", file=sys.stderr)
+        sys.exit(1)
+    cfg["active_project"] = name
+    save_config(cfg)
+    print(f"Active project set to '{name}'.")
+
+
+def cmd_snapshot(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    matches = _find_matching_notes(ws, args.query)
+    if not matches:
+        print(f"No notes matching '{args.query}'.", file=sys.stderr)
+        sys.exit(1)
+    target = matches[0]
+    snap = create_snapshot(ws, target.path, label=args.label or "")
+    print(f"Snapshot created: {snap.path}")
+
+
+def cmd_snapshots(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    matches = _find_matching_notes(ws, args.query)
+    if not matches:
+        print(f"No notes matching '{args.query}'.", file=sys.stderr)
+        sys.exit(1)
+    target = matches[0]
+    snaps = list_snapshots(ws, target.path)
+    if not snaps:
+        print(f"No snapshots for '{target.title}'.")
+        return
+    for snap in snaps:
+        print(f"{snap.display_name}  ({snap.size} bytes)  -> {snap.path.name}")
+
+
+def cmd_compile(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    out = Path(args.output) if args.output else None
+    try:
+        result = compile_manuscript(
+            ws,
+            fmt=args.format,
+            output_path=out,
+            title=args.title,
+            author=args.author or "",
+        )
+    except (ValueError, RuntimeError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    print(f"Compiled to {result}")
+
+
+def normalize_argv(argv: list[str]) -> list[str]:
+    normalized = []
+    for arg in argv:
+        if arg.startswith("—"):
+            flag_name = arg[1:].split("=", 1)[0]
+            if flag_name in KNOWN_LONG_FLAGS:
+                normalized.append("--" + arg[1:])
+                continue
+        normalized.append(arg)
+    return normalized
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="scribe",
+        description="Lightweight iCloud Markdown CLI tool for Rocin.",
+    )
+    parser.add_argument("--version", action="version", version=f"scribe (Rocin {__version__})")
+    parser.add_argument("-p", "--project", help="Target a specific Rocin project")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_new = sub.add_parser("new", help="Create a new note from any template")
+    p_new.add_argument("title", help="Title or character name")
+    p_new.add_argument("-t", "--template", help="Template name (see 'scribe templates')")
+    p_new.add_argument("tags", nargs="*", help="Optional tags like :scene :draft")
+    p_new.add_argument(
+        "--set",
+        dest="set_fields",
+        action="append",
+        metavar="KEY=VAL",
+        help="Set custom YAML frontmatter key/value (repeatable)",
+    )
+    p_new.add_argument("--no-edit", action="store_true", help="Create file without opening editor")
+    p_new.set_defaults(func=cmd_new)
+
+    p_open = sub.add_parser("open", help="Open an existing note by title, filename, or tag")
+    p_open.add_argument("query", nargs="?", help="Title fragment, filename, or :tag")
+    p_open.add_argument("--last", action="store_true", help="Open most recently modified matching note")
+    p_open.set_defaults(func=cmd_open)
+
+    p_quick = sub.add_parser("quick", help="Append a quick timestamped note to scratchpad.md")
+    p_quick.add_argument("note", help="Quick note text")
+    p_quick.add_argument("tags", nargs="*", help="Optional tags like :idea")
+    p_quick.set_defaults(func=cmd_quick)
+
+    p_list = sub.add_parser("list", help="List notes, optionally filtered by tag, kind, or YAML fields")
+    p_list.add_argument("tag", nargs="?", help="Optional tag filter, e.g. :character")
+    p_list.add_argument("-k", "--kind", help="Filter by template/kind name (e.g. entry, location)")
+    p_list.add_argument(
+        "--where",
+        action="append",
+        metavar="KEY=VAL",
+        help="Filter by custom YAML frontmatter field (repeatable)",
+    )
+    p_list.set_defaults(func=cmd_list)
+
+    p_find = sub.add_parser("find", help="Search notes by keyword, tag, or YAML fields")
+    p_find.add_argument("query", help="Search term")
+    p_find.add_argument(
+        "--where",
+        action="append",
+        metavar="KEY=VAL",
+        help="Filter by custom YAML frontmatter field (repeatable)",
+    )
+    p_find.set_defaults(func=cmd_find)
+
+    p_tpl = sub.add_parser("templates", help="List, create, or edit note templates")
+    p_tpl.set_defaults(func=cmd_templates_list)
+    tpl_sub = p_tpl.add_subparsers(dest="templates_command")
+
+    p_tpl_list = tpl_sub.add_parser("list", help="List available templates")
+    p_tpl_list.set_defaults(func=cmd_templates_list)
+
+    p_tpl_new = tpl_sub.add_parser("new", help="Create a new custom template")
+    p_tpl_new.add_argument("name", help="Template name (e.g. location, scene)")
+    p_tpl_new.add_argument("--no-edit", action="store_true", help="Create template without opening editor")
+    p_tpl_new.set_defaults(func=cmd_templates_new)
+
+    p_tpl_edit = tpl_sub.add_parser("edit", help="Edit an existing template")
+    p_tpl_edit.add_argument("name", help="Template name to edit")
+    p_tpl_edit.set_defaults(func=cmd_templates_edit)
+
+    p_proj = sub.add_parser("projects", help="Manage Rocin writing projects")
+    p_proj.set_defaults(func=cmd_projects_list)
+    proj_sub = p_proj.add_subparsers(dest="projects_command")
+
+    p_proj_list = proj_sub.add_parser("list", help="List Rocin projects")
+    p_proj_list.set_defaults(func=cmd_projects_list)
+
+    p_proj_new = proj_sub.add_parser("new", help="Create a new Rocin project")
+    p_proj_new.add_argument("name", help="Project name (e.g. winter-crown)")
+    p_proj_new.set_defaults(func=cmd_projects_new)
+
+    p_proj_use = proj_sub.add_parser("use", help="Set the active Rocin project")
+    p_proj_use.add_argument("name", help="Project name (or 'global')")
+    p_proj_use.set_defaults(func=cmd_projects_use)
+
+    p_snap = sub.add_parser("snapshot", help="Take a plain-file snapshot of a note")
+    p_snap.add_argument("query", help="Title fragment or filename")
+    p_snap.add_argument("-l", "--label", help="Optional snapshot label")
+    p_snap.set_defaults(func=cmd_snapshot)
+
+    p_snaps = sub.add_parser("snapshots", help="List snapshots for a note")
+    p_snaps.add_argument("query", help="Title fragment or filename")
+    p_snaps.set_defaults(func=cmd_snapshots)
+
+    p_comp = sub.add_parser("compile", help="Compile Draft binder into a manuscript")
+    p_comp.add_argument(
+        "-f",
+        "--format",
+        default="markdown",
+        choices=["markdown", "md", "html", "pdf", "docx", "epub"],
+        help="Output format (default: markdown)",
+    )
+    p_comp.add_argument("-o", "--output", help="Output file path")
+    p_comp.add_argument("--title", help="Override manuscript title")
+    p_comp.add_argument("--author", help="Author name")
+    p_comp.set_defaults(func=cmd_compile)
+
+    return parser
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = build_parser()
+    raw_argv = sys.argv[1:] if argv is None else argv
+    args = parser.parse_args(normalize_argv(raw_argv))
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

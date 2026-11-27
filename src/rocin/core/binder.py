@@ -1,0 +1,297 @@
+"""Hierarchical Scrivener-style Binder backed by binder.yaml."""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+
+from rocin.core.workspace import Workspace, atomic_write_text
+
+try:
+    import yaml  # type: ignore
+except ImportError:  # pragma: no cover
+    yaml = None
+
+
+@dataclass
+class BinderNode:
+    id: str
+    title: str
+    node_type: Literal["folder", "file"]
+    path: str | None = None
+    children: list[BinderNode] = field(default_factory=list)
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "id": self.id,
+            "type": self.node_type,
+            "title": self.title,
+        }
+        if self.path is not None:
+            data["path"] = self.path
+        if self.node_type == "folder":
+            data["children"] = [child.to_dict() for child in self.children]
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> BinderNode:
+        node_type: Literal["folder", "file"] = (
+            "folder" if data.get("type") == "folder" else "file"
+        )
+        children = [
+            cls.from_dict(child)
+            for child in data.get("children", [])
+            if isinstance(child, dict)
+        ]
+        return cls(
+            id=str(data.get("id") or uuid.uuid4().hex[:8]),
+            title=str(data.get("title") or "Untitled"),
+            node_type=node_type,
+            path=str(data["path"]) if data.get("path") else None,
+            children=children,
+        )
+
+
+class Binder:
+    """Manages ordered manuscript hierarchy and auto-discovers untracked files."""
+
+    def __init__(self, workspace: Workspace) -> None:
+        self.workspace = workspace
+        self.draft: list[BinderNode] = []
+        self.load()
+
+    def load(self) -> None:
+        self.draft = []
+        if self.workspace.binder_path.exists() and yaml is not None:
+            raw = self.workspace.binder_path.read_text(encoding="utf-8", errors="replace")
+            try:
+                data = yaml.safe_load(raw) or {}
+                if isinstance(data, dict) and isinstance(data.get("draft"), list):
+                    self.draft = [
+                        BinderNode.from_dict(item)
+                        for item in data["draft"]
+                        if isinstance(item, dict)
+                    ]
+            except Exception:
+                self.draft = []
+
+        self._prune_missing_files(self.draft)
+        self._sync_untracked_draft_files()
+
+    def _prune_missing_files(self, nodes: list[BinderNode]) -> None:
+        kept: list[BinderNode] = []
+        for node in nodes:
+            if node.node_type == "file" and node.path:
+                full = self.workspace.base_dir / node.path
+                if not full.exists():
+                    continue
+                note = self.workspace.load_note(full)
+                node.title = note.title
+            elif node.node_type == "folder":
+                self._prune_missing_files(node.children)
+            kept.append(node)
+        nodes[:] = kept
+
+    def _tracked_paths(self, nodes: list[BinderNode]) -> set[str]:
+        tracked: set[str] = set()
+        for node in nodes:
+            if node.node_type == "file" and node.path:
+                tracked.add(node.path)
+            elif node.node_type == "folder":
+                tracked.update(self._tracked_paths(node.children))
+        return tracked
+
+    def _sync_untracked_draft_files(self) -> None:
+        draft_dir = self.workspace.draft_dir
+        if not draft_dir.exists():
+            return
+        tracked = self._tracked_paths(self.draft)
+        for path in sorted(draft_dir.rglob("*.md")):
+            if path.is_symlink() or not path.is_file():
+                continue
+            if any(part.startswith(".") for part in path.relative_to(draft_dir).parts):
+                continue
+            rel = path.resolve().relative_to(self.workspace.base_dir.resolve()).as_posix()
+            if rel not in tracked:
+                note = self.workspace.load_note(path)
+                self.draft.append(
+                    BinderNode(
+                        id=uuid.uuid4().hex[:8],
+                        title=note.title,
+                        node_type="file",
+                        path=rel,
+                    )
+                )
+                tracked.add(rel)
+
+    def save(self) -> None:
+        payload = {
+            "version": 1,
+            "draft": [node.to_dict() for node in self.draft],
+        }
+        if yaml is not None:
+            dumped = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
+        else:
+            dumped = "version: 1\ndraft: []\n"
+        atomic_write_text(self.workspace.binder_path, dumped)
+
+    def _find_parent_list(
+        self, node_id: str, nodes: list[BinderNode]
+    ) -> tuple[list[BinderNode] | None, int]:
+        for idx, node in enumerate(nodes):
+            if node.id == node_id:
+                return nodes, idx
+            if node.node_type == "folder":
+                parent, child_idx = self._find_parent_list(node_id, node.children)
+                if parent is not None:
+                    return parent, child_idx
+        return None, -1
+
+    def find_node(self, node_id: str) -> BinderNode | None:
+        parent, idx = self._find_parent_list(node_id, self.draft)
+        if parent is None:
+            return None
+        return parent[idx]
+
+    def add_folder(self, title: str, parent_id: str | None = None) -> BinderNode:
+        clean = title.strip() or "Untitled Chapter"
+        node = BinderNode(id=uuid.uuid4().hex[:8], title=clean, node_type="folder")
+        if parent_id:
+            parent_node = self.find_node(parent_id)
+            if parent_node and parent_node.node_type == "folder":
+                parent_node.children.append(node)
+            else:
+                self.draft.append(node)
+        else:
+            self.draft.append(node)
+        self.save()
+        return node
+
+    def add_file(self, path: Path, title: str | None = None, parent_id: str | None = None) -> BinderNode:
+        rel = path.resolve().relative_to(self.workspace.base_dir.resolve()).as_posix()
+        # Avoid duplicate registration
+        for existing in self.iter_all_nodes():
+            if existing.node_type == "file" and existing.path == rel:
+                return existing
+
+        note = self.workspace.load_note(path)
+        node = BinderNode(
+            id=uuid.uuid4().hex[:8],
+            title=title or note.title,
+            node_type="file",
+            path=rel,
+        )
+        if parent_id:
+            parent_node = self.find_node(parent_id)
+            if parent_node and parent_node.node_type == "folder":
+                parent_node.children.append(node)
+            else:
+                self.draft.append(node)
+        else:
+            self.draft.append(node)
+        self.save()
+        return node
+
+    def rename_node(self, node_id: str, new_title: str) -> bool:
+        node = self.find_node(node_id)
+        if node is None or not new_title.strip():
+            return False
+        node.title = new_title.strip()
+        self.save()
+        return True
+
+    def move_node(self, node_id: str, direction: Literal["up", "down"]) -> bool:
+        parent, idx = self._find_parent_list(node_id, self.draft)
+        if parent is None:
+            return False
+        if direction == "up" and idx > 0:
+            parent[idx - 1], parent[idx] = parent[idx], parent[idx - 1]
+            self.save()
+            return True
+        if direction == "down" and idx < len(parent) - 1:
+            parent[idx + 1], parent[idx] = parent[idx], parent[idx + 1]
+            self.save()
+            return True
+        return False
+
+    def move_into_folder(self, node_id: str, target_folder_id: str | None) -> bool:
+        if node_id == target_folder_id:
+            return False
+        parent, idx = self._find_parent_list(node_id, self.draft)
+        if parent is None:
+            return False
+        node = parent[idx]
+        if target_folder_id is None:
+            parent.pop(idx)
+            self.draft.append(node)
+            self.save()
+            return True
+
+        target = self.find_node(target_folder_id)
+        if target is None or target.node_type != "folder":
+            return False
+        # Prevent moving a folder into one of its own descendants
+        if node.node_type == "folder":
+            desc_parent, _ = self._find_parent_list(target_folder_id, node.children)
+            if desc_parent is not None:
+                return False
+
+        parent.pop(idx)
+        target.children.append(node)
+        self.save()
+        return True
+
+    def remove_node(self, node_id: str) -> bool:
+        parent, idx = self._find_parent_list(node_id, self.draft)
+        if parent is None:
+            return False
+        parent.pop(idx)
+        self.save()
+        return True
+
+    def iter_all_nodes(self) -> list[BinderNode]:
+        items: list[BinderNode] = []
+
+        def walk(nodes: list[BinderNode]) -> None:
+            for node in nodes:
+                items.append(node)
+                if node.node_type == "folder":
+                    walk(node.children)
+
+        walk(self.draft)
+        return items
+
+    def flatten_draft_for_compile(self) -> list[tuple[int, str, Path | None]]:
+        """Return ordered (depth, title, full_path_or_None_for_folder) entries."""
+        output: list[tuple[int, str, Path | None]] = []
+
+        def walk(nodes: list[BinderNode], depth: int) -> None:
+            for node in nodes:
+                if node.node_type == "folder":
+                    output.append((depth, node.title, None))
+                    walk(node.children, depth + 1)
+                elif node.path:
+                    full = self.workspace.base_dir / node.path
+                    if full.exists():
+                        output.append((depth, node.title, full))
+
+        walk(self.draft, 1)
+        return output
+
+    def reference_sections(self) -> list[tuple[str, list[Path]]]:
+        """Return non-draft reference sections (Characters, Timelines, Custom Kinds)."""
+        sections: list[tuple[str, list[Path]]] = []
+        draft_dir_resolved = self.workspace.draft_dir.resolve()
+        for kind, directory in self.workspace.iter_note_dirs():
+            if directory.resolve() == draft_dir_resolved:
+                continue
+            files = [
+                p
+                for p in sorted(directory.rglob("*.md"))
+                if not p.is_symlink() and p.is_file()
+            ]
+            label = directory.name.replace("-", " ").replace("_", " ").title()
+            sections.append((label, files))
+        return sections
