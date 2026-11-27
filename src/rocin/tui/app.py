@@ -344,6 +344,16 @@ class RocinApp(App[None]):
             self._cycle_help_level()
             return True
 
+        # Escape from Binder or Reference pane jumps straight back to the main editor
+        if key == "escape" and self.pending_prefix is None:
+            main_ed = self.query_one("#main-editor", RocinEditor)
+            if not main_ed.has_focus:
+                event.prevent_default()
+                event.stop()
+                main_ed.focus()
+                self._set_message("Focused Editor.")
+                return True
+
         if self.pending_prefix is not None:
             event.prevent_default()
             event.stop()
@@ -565,6 +575,36 @@ class RocinApp(App[None]):
             self._set_message(f"Switched workspace to '{self.workspace.name}'")
 
         self.push_screen(ProjectModal(self.workspace.project), on_done)
+
+    def cmd_focus_binder(self) -> None:
+        if not self.show_binder:
+            self.show_binder = True
+            self.zen_mode = False
+            self._apply_layout_visibility()
+            self._save_preferences()
+            self._refresh_chrome()
+        self.query_one("#binder-tree", RocinTree).focus()
+        self._set_message("Binder focused (↑/↓ move · Space expand · Enter open · Esc editor)")
+
+    def cmd_focus_editor(self) -> None:
+        self.query_one("#main-editor", RocinEditor).focus()
+        self._set_message("Editor focused.")
+
+    def cmd_focus_reference(self) -> None:
+        if not self.show_reference:
+            self.show_reference = True
+            self.zen_mode = False
+            ref = self.query_one("#reference-editor", RocinEditor)
+            if ref.file_path is None and (
+                self.workspace.scratchpad.exists()
+                or materialize_icloud_file(self.workspace.scratchpad, timeout=2.0)
+            ):
+                ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
+            self._apply_layout_visibility()
+            self._save_preferences()
+            self._refresh_chrome()
+        self.query_one("#reference-editor", RocinEditor).focus()
+        self._set_message("Reference pane focused (Ctrl-Q K open note · Esc editor)")
 
     def cmd_find_in_scene(self) -> None:
         ed = self._active_editor()

@@ -25,6 +25,9 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("p", "Switch Project", "project_dialog"),
     ],
     "ctrl+q": [
+        ("b", "Focus Binder", "focus_binder"),
+        ("e", "Focus Editor", "focus_editor"),
+        ("v", "Focus Ref Pane", "focus_reference"),
         ("f", "Find in Scene", "find_in_scene"),
         ("g", "Search / Filter", "quick_open"),
         ("p", "Quick Open", "quick_open"),
@@ -70,14 +73,14 @@ def render_help_ribbon(help_level: int, pending_prefix: str | None = None) -> st
         return ""
     if help_level == 1:
         return (
-            " ^K File/Binder/Snap   ^Q Jump/Search   ^O Layout/Theme   "
-            "^P Format   ^J/F1 Help(1/2)   Tab Focus"
+            " ^K File/Binder/Snap   ^Q Focus(B/E/V)/Jump   ^O Layout/Theme   "
+            "^P Format   ^J/F1 Help"
         )
 
     # Help level 2: classic multi-row WordStar command summary
     rows = [
         " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [U/J]Order [B]Snap [H]ist [C]ompile [P]roj",
-        " ^Q QUICK/FIND: [P]QuickOpen [F]ind [S]cratch [K]RefOpen [R]Top [C]End   | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
-        " ^O LAYOUT:     [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en   | ^J/F1 Cycle Help Level",
+        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [P]QuickOpen [F]ind [S]cratch [K]RefOpen [R]Top [C]End",
+        " ^O LAYOUT:     [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en   | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
     ]
     return "\n".join(rows)
