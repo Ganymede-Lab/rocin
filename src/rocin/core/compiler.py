@@ -76,6 +76,24 @@ def build_compiled_markdown(
     return "\n".join(parts).strip() + "\n"
 
 
+def _escape_css_string(text: str) -> str:
+    """Safely escape text for inclusion inside a CSS double-quoted string in <style>."""
+    cleaned = " ".join(text.splitlines()).strip()
+    cleaned = cleaned.replace("\\", "\\\\").replace('"', '\\"').replace("<", "\\3c ")
+    return cleaned
+
+
+def _escape_typst_string(text: str) -> str:
+    """Safely escape text for a Typst double-quoted string literal."""
+    cleaned = " ".join(text.splitlines()).strip()
+    return cleaned.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _escape_typst_markup(text: str) -> str:
+    """Escape Typst markup/code characters so scene text cannot execute Typst functions."""
+    return re.sub(r"([\\#<>@$])", r"\\\1", text)
+
+
 def _inline_md_to_html(text: str) -> str:
     escaped = html.escape(text)
     escaped = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", escaped)
@@ -131,7 +149,7 @@ def markdown_to_smf_html(md_text: str, title: str, author: str = "") -> str:
       size: letter;
       margin: 1in;
       @top-right {{
-        content: "{html.escape(title)} / " counter(page);
+        content: "{_escape_css_string(title)} / " counter(page);
         font-family: "Courier New", Courier, monospace;
         font-size: 10pt;
       }}
@@ -191,14 +209,16 @@ def markdown_to_smf_html(md_text: str, title: str, author: str = "") -> str:
 """
 
 
-def _compile_with_typst(md_text: str, out_path: Path, title: str, author: str) -> None:
+def _compile_with_typst(
+    md_text: str, out_path: Path, title: str, author: str, root_dir: Path
+) -> None:
     typst_bin = shutil.which("typst")
     if not typst_bin:
         raise RuntimeError(
             "Typst is not installed. Install it via `brew install typst` or compile to markdown/html."
         )
-    escaped_title = title.replace('"', '\\"')
-    escaped_author = author.replace('"', '\\"')
+    escaped_title = _escape_typst_string(title)
+    escaped_author = _escape_typst_string(author)
     typ_lines = [
         f'#set document(title: "{escaped_title}", author: "{escaped_author}")',
         '#set page(paper: "us-letter", margin: 1in, numbering: "1")',
@@ -213,18 +233,22 @@ def _compile_with_typst(md_text: str, out_path: Path, title: str, author: str) -
         if s in {"* * *", "---", "***"}:
             typ_lines.append('#align(center)[#text[#sym.hash]]\n')
         elif s.startswith("# "):
-            typ_lines.append(f'= {s[2:].strip()}\n')
+            typ_lines.append(f'= {_escape_typst_markup(s[2:].strip())}\n')
         elif s.startswith("## "):
-            typ_lines.append(f'#pagebreak(weak: true)\n== {s[3:].strip()}\n')
+            typ_lines.append(f'#pagebreak(weak: true)\n== {_escape_typst_markup(s[3:].strip())}\n')
         elif s.startswith("### "):
-            typ_lines.append(f'=== {s[4:].strip()}\n')
+            typ_lines.append(f'=== {_escape_typst_markup(s[4:].strip())}\n')
         else:
-            typ_lines.append(s.replace("#", "\\#") + "\n")
+            typ_lines.append(_escape_typst_markup(s) + "\n")
 
     tmp_typ = out_path.with_suffix(".typ")
     atomic_write_text(tmp_typ, "\n".join(typ_lines))
     try:
-        res = subprocess.run([typst_bin, "compile", str(tmp_typ), str(out_path)], capture_output=True, text=True)
+        res = subprocess.run(
+            [typst_bin, "compile", "--root", str(root_dir.resolve()), str(tmp_typ), str(out_path)],
+            capture_output=True,
+            text=True,
+        )
         if res.returncode != 0:
             raise RuntimeError(f"Typst compile failed: {res.stderr.strip()}")
     finally:
@@ -237,7 +261,11 @@ def _compile_with_pandoc(md_path: Path, out_path: Path) -> None:
         raise RuntimeError(
             "Pandoc is not installed. Install it via `brew install pandoc` or compile to markdown/html."
         )
-    res = subprocess.run([pandoc_bin, str(md_path), "-o", str(out_path)], capture_output=True, text=True)
+    res = subprocess.run(
+        [pandoc_bin, "--sandbox", str(md_path.resolve()), "-o", str(out_path.resolve())],
+        capture_output=True,
+        text=True,
+    )
     if res.returncode != 0:
         raise RuntimeError(f"Pandoc compile failed: {res.stderr.strip()}")
 
@@ -284,7 +312,7 @@ def compile_manuscript(
         return output_path
 
     if norm_fmt == "pdf" and shutil.which("typst"):
-        _compile_with_typst(md_text, output_path, title=doc_title, author=author)
+        _compile_with_typst(md_text, output_path, title=doc_title, author=author, root_dir=output_path.parent)
         return output_path
 
     if shutil.which("pandoc"):

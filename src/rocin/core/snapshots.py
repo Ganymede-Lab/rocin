@@ -92,7 +92,19 @@ def list_snapshots(workspace: Workspace, note_path: Path) -> list[Snapshot]:
     return snapshots
 
 
+def _ensure_snapshot_inside(workspace: Workspace, snapshot: Snapshot) -> Path:
+    if snapshot.path.is_symlink():
+        raise ValueError(f"Refusing to read symlink snapshot: {snapshot.path}")
+    resolved = snapshot.path.resolve()
+    snaps_root = workspace.snapshots_dir.resolve()
+    if snaps_root not in resolved.parents:
+        raise ValueError(f"Refusing to read snapshot outside .snapshots/: {resolved}")
+    return resolved
+
+
 def diff_snapshot(snapshot: Snapshot, current_path: Path) -> str:
+    if snapshot.path.is_symlink() or current_path.is_symlink():
+        raise ValueError("Refusing to diff symlinked file.")
     snap_lines = snapshot.path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
     curr_lines = current_path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
     diff = difflib.unified_diff(
@@ -107,8 +119,9 @@ def diff_snapshot(snapshot: Snapshot, current_path: Path) -> str:
 
 def restore_snapshot(workspace: Workspace, snapshot: Snapshot, target_path: Path) -> Snapshot:
     """Restore a snapshot safely by auto-snapshotting the current draft first."""
-    resolved = workspace.ensure_inside_workspace(target_path)
+    resolved = workspace.ensure_inside_workspace(target_path, allow_global_templates=False)
+    snap_resolved = _ensure_snapshot_inside(workspace, snapshot)
     backup = create_snapshot(workspace, resolved, label="pre-restore")
-    snap_content = snapshot.path.read_text(encoding="utf-8", errors="replace")
+    snap_content = snap_resolved.read_text(encoding="utf-8", errors="replace")
     atomic_write_text(resolved, snap_content)
     return backup

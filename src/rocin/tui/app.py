@@ -84,7 +84,10 @@ class RocinApp(App[None]):
         self.active_theme: str = resolve_theme_name(
             theme_override or str(self.config.get("theme") or THEME_ORDER[0])
         )
-        self.help_level: int = int(self.config.get("help_level", 1))
+        try:
+            self.help_level: int = max(0, min(2, int(self.config.get("help_level", 1))))
+        except (TypeError, ValueError):
+            self.help_level = 1
         self.show_binder: bool = bool(self.config.get("show_binder", True))
         self.show_reference: bool = bool(self.config.get("show_reference", False))
         self.show_frontmatter: bool = bool(self.config.get("show_frontmatter", False))

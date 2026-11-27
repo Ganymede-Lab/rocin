@@ -89,7 +89,11 @@ def open_in_editor(ws: Workspace, filepath: Path) -> None:
 def _resolve_workspace(args: argparse.Namespace) -> Workspace:
     project = getattr(args, "project", None)
     if project:
-        ws = get_workspace(project=project)
+        try:
+            ws = get_workspace(project=project)
+        except ValueError as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
         if ws.is_project and not ws.base_dir.exists():
             available = ", ".join(list_projects()) or "(none)"
             print(

@@ -188,7 +188,9 @@ tags:{tag_value}
 
 
 def atomic_write_text(path: Path, content: str) -> None:
-    """Crash-safe atomic write inside the target directory."""
+    """Crash-safe atomic write inside the target directory, refusing symlinks."""
+    if path.is_symlink():
+        raise ValueError(f"Refusing to write through symlink: {path}")
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)
@@ -264,10 +266,14 @@ class Workspace:
 
     def __init__(self, root_dir: Path | None = None, project: str | None = None) -> None:
         self.root_dir = (root_dir or get_root_dir()).expanduser()
-        self.project = project
-        if project:
-            self.base_dir = self.root_dir / "projects" / project
+        if project is not None:
+            valid, err = validate_project_name(project)
+            if err or valid is None:
+                raise ValueError(err or f"Invalid project name '{project}'.")
+            self.project: str | None = valid
+            self.base_dir = self.root_dir / "projects" / valid
         else:
+            self.project = None
             self.base_dir = self.root_dir
 
     @property
@@ -329,12 +335,18 @@ class Workspace:
         if not exists_or_evicted(self.scratchpad):
             self.scratchpad.write_text("# Scratchpad\n\n", encoding="utf-8")
 
-    def ensure_inside_workspace(self, path: Path) -> Path:
+    def ensure_inside_workspace(self, path: Path, allow_global_templates: bool = True) -> Path:
+        if path.is_symlink():
+            raise ValueError(f"Refusing to access symlink: {path}")
         resolved = path.resolve()
-        root_resolved = self.root_dir.resolve()
-        if resolved != root_resolved and root_resolved not in resolved.parents:
-            raise ValueError(f"Refusing to access path outside workspace: {resolved}")
-        return resolved
+        base_resolved = self.base_dir.resolve()
+        if resolved == base_resolved or base_resolved in resolved.parents:
+            return resolved
+        if allow_global_templates:
+            tpl_resolved = self.global_templates_dir.resolve()
+            if resolved == tpl_resolved or tpl_resolved in resolved.parents:
+                return resolved
+        raise ValueError(f"Refusing to access path outside workspace: {resolved}")
 
     def get_kind_dir(self, kind: str) -> Path:
         mapping = PROJECT_BUILTIN_DIRS if self.is_project else BUILTIN_DIRS
@@ -616,5 +628,8 @@ def get_workspace(project: str | None = None, root_dir: Path | None = None) -> W
         clean = project.strip().lower()
         if clean in {"global", "default"}:
             return Workspace(root_dir=root, project=None)
-        return Workspace(root_dir=root, project=clean)
+        valid, err = validate_project_name(clean)
+        if err or valid is None:
+            raise ValueError(err or f"Invalid project name '{project}'.")
+        return Workspace(root_dir=root, project=valid)
     return Workspace(root_dir=root, project=None)

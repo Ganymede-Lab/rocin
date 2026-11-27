@@ -1,0 +1,31 @@
+# Changelog
+
+All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
+
+## [0.3.0] — 2026-11-27
+
+### Security
+- **Binder path confinement:** Strictly validate `binder.yaml` node paths inside `workspace.base_dir`, rejecting absolute paths, `..` traversal, and symlinks across load, rename, and compile.
+- **Project name validation:** Enforce strict `[a-z0-9][a-z0-9_-]*` validation in `Workspace` and `get_workspace()` so `-p` / `rocin <project>` cannot traverse outside `projects/`.
+- **Cross-project & symlink isolation:** Narrowed `ensure_inside_workspace()` to the active project (plus global `templates/` when allowed) and refused symlink writes, trashes, snapshots, restores, and `brctl download` calls.
+- **Compiler output hardening:** Added CSS string escaping for `@page` running headers (preventing `</style>`/CSS breakouts), full Typst string/markup escaping (`\`, `#`, `<`, `>`, `@`, `$`), `typst compile --root` sandboxing, and `pandoc --sandbox`.
+- **Parser & config safety:** Added maximum nesting depth (`32`) to `BinderNode.from_dict()` and clamped `help_level` loaded from `config.yaml`.
+- Added adversarial regression suite in `tests/test_security.py`.
+
+### Added
+- **Multi-device / external-edit (`mtime_ns`) conflict guard:** Clean buffers auto-reload external disk updates preserving cursor position; dirty buffers refuse to silently overwrite external edits, snapshot the disk version to `.snapshots/` (`external-conflict`), and flag `!CONFLICT`.
+- **Live manuscript Draft word count:** Status bar displays `<scene>w / <total Draft>w` (with cached counts for non-active scenes so typing stays instant).
+- **Binder nesting & safe archiving:** Added `Ctrl-K M` (`MoveToFolderModal`) to move Draft items into/out of Chapter folders and `Ctrl-K X` (`ConfirmModal`) to archive notes safely to `.trash/` (or remove a folder while promoting its children).
+- **Classic WordStar Find Next (`Ctrl-L`):** Steps through subsequent matches of the active `Ctrl-Q F` search.
+- **Day/Night low-fatigue themes:** Added `paper` (warm aged paperback `#EAE2CC` + charcoal ink `#2A2621`, inspired by `vim-paper`, now default) and `sepia-night` (low-blue dark umber `#1E1B17` + warm oatmeal `#D8CEBC`), plus matched `TextAreaTheme` definitions and full modal theming across all 6 themes.
+- **Direct pane focus shortcuts:** Added `Ctrl-Q B` / `F2` (Binder), `Ctrl-Q E` / `F3` / `Esc` (Editor), `Ctrl-Q V` / `F4` (Reference Split), auto-focus on Binder/Reference toggle, and inverted active-pane header highlights.
+- **macOS `.icloud` evicted stub protection:** Dedicated `rocin.core.icloud` helper preserves evicted scenes in `binder.yaml`, displays `☁` / `[iCloud]` indicators, avoids clobbering offloaded files on init/append, triggers `brctl download` on open, and blocks partial compiles if scenes remain offline.
+- **Initial Rocin TUI & Unified Scribe Core:** Built the `~/rocin` Python package (`Textual` + `PyYAML`, installed via `pipx`), multi-project layout under iCloud `Scribe/projects/<name>/`, extensible round-trip YAML frontmatter with `--set` / `--where`, dynamic templates (`scribe templates`), plain-file snapshots, Markdown/SMF HTML/Typst/Pandoc compiler, and `rocin(1)` / `scribe(1)` manpages.
+
+### Fixed
+- **Persistent Binder renames (`Ctrl-K R`):** Renaming a note now updates its YAML frontmatter `title`/`name` (and matching `# Heading`) on disk so renames persist across reloads.
+- **Synchronous dirty tracking:** Replaced async `_loading` flag with baseline-text comparison so freshly opened files never spuriously show `*MOD` and undoing back to saved state clears `*MOD`.
+- **WordStar Help Level 2 rendering:** Disabled Rich markup parsing (`markup=False`) on TUI chrome bars, modals, and Binder labels so `[S]ave` / `[B]inder` brackets display verbatim.
+- **Modal ergonomics:** Forwarded `↑`/`↓` from `QuickOpenModal` search input to the results list, switched `NewNoteModal` YAML parsing to `shlex.split` for quoted values, and positioned the cursor on the prose line below `# Title` when creating new notes.
+- **Binder tree selection persistence:** Preserved the highlighted node across tree rebuilds when reordering (`Ctrl-K U`/`J`), renaming, or moving items.
+- **Textual `Ctrl-Q` / `Ctrl-P` interception:** Disabled Textual's built-in Command Palette and overrode `Ctrl-Q` quit so all WordStar `^K`/`^Q`/`^O`/`^P` chords work consistently.

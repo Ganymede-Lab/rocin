@@ -63,14 +63,14 @@ def materialize_icloud_file(path: Path, timeout: float = 4.0) -> bool:
     if path.exists():
         return True
     stub = icloud_placeholder_for(path)
-    if not stub.exists():
+    if stub.is_symlink() or not stub.exists():
         return False
     brctl = shutil.which("brctl")
     if not brctl:
         return False
     try:
         subprocess.run(
-            [brctl, "download", str(stub)],
+            [brctl, "download", str(stub.resolve())],
             capture_output=True,
             check=False,
             timeout=3.0,

@@ -20,6 +20,9 @@ except ImportError:  # pragma: no cover
     yaml = None
 
 
+MAX_BINDER_DEPTH = 32
+
+
 @dataclass
 class BinderNode:
     id: str
@@ -41,12 +44,14 @@ class BinderNode:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> BinderNode:
+    def from_dict(cls, data: dict[str, Any], _depth: int = 0) -> BinderNode:
+        if _depth > MAX_BINDER_DEPTH:
+            raise ValueError(f"Binder nesting exceeds maximum depth ({MAX_BINDER_DEPTH}).")
         node_type: Literal["folder", "file"] = (
             "folder" if data.get("type") == "folder" else "file"
         )
         children = [
-            cls.from_dict(child)
+            cls.from_dict(child, _depth=_depth + 1)
             for child in data.get("children", [])
             if isinstance(child, dict)
         ]
@@ -87,11 +92,29 @@ class Binder:
         self._prune_missing_files(self.draft)
         self._sync_untracked_draft_files()
 
+    def _resolve_safe_node_path(self, rel_path: str) -> Path | None:
+        """Resolve a binder node path strictly inside workspace.base_dir without following symlinks."""
+        if not rel_path or "\x00" in rel_path:
+            return None
+        candidate_rel = Path(rel_path)
+        if candidate_rel.is_absolute() or ".." in candidate_rel.parts:
+            return None
+        full = self.workspace.base_dir / candidate_rel
+        if full.is_symlink():
+            return None
+        base_resolved = self.workspace.base_dir.resolve()
+        full_resolved = full.resolve()
+        if base_resolved not in full_resolved.parents:
+            return None
+        return full
+
     def _prune_missing_files(self, nodes: list[BinderNode]) -> None:
         kept: list[BinderNode] = []
         for node in nodes:
             if node.node_type == "file" and node.path:
-                full = self.workspace.base_dir / node.path
+                full = self._resolve_safe_node_path(node.path)
+                if full is None:
+                    continue
                 if not full.exists():
                     if is_icloud_evicted(full):
                         # Preserve evicted iCloud scenes in their exact Binder position
@@ -227,8 +250,8 @@ class Binder:
         if node is None or not clean:
             return False
         if node.node_type == "file" and node.path:
-            full = self.workspace.base_dir / node.path
-            if full.exists():
+            full = self._resolve_safe_node_path(node.path)
+            if full is not None and full.exists():
                 self.workspace.rename_note_title(full, clean)
         node.title = clean
         self.save()
@@ -324,8 +347,8 @@ class Binder:
                     output.append((depth, node.title, None))
                     walk(node.children, depth + 1)
                 elif node.path:
-                    full = self.workspace.base_dir / node.path
-                    if full.exists() or is_icloud_evicted(full):
+                    full = self._resolve_safe_node_path(node.path)
+                    if full is not None and (full.exists() or is_icloud_evicted(full)):
                         output.append((depth, node.title, full))
 
         walk(self.draft, 1)
