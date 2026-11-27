@@ -331,6 +331,24 @@ class Binder:
         walk(self.draft, 1)
         return output
 
+    def draft_paths(self) -> set[Path]:
+        """Return resolved paths of all locally existing files in the Draft Binder."""
+        return {
+            p.resolve()
+            for _, _, p in self.flatten_draft_for_compile()
+            if p is not None and p.exists()
+        }
+
+    def draft_word_count(self, exclude_path: Path | None = None) -> int:
+        """Sum word counts of all locally available Draft Binder scenes."""
+        excluded = exclude_path.resolve() if exclude_path is not None else None
+        total = 0
+        for path in self.draft_paths():
+            if excluded is not None and path == excluded:
+                continue
+            total += self.workspace.load_note(path).word_count
+        return total
+
     def reference_sections(self) -> list[tuple[str, list[Path]]]:
         """Return non-draft reference sections (Characters, Timelines, Custom Kinds)."""
         sections: list[tuple[str, list[Path]]] = []

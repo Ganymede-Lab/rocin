@@ -32,8 +32,17 @@ class RocinEditor(TextArea):
         self.has_frontmatter: bool = False
         self.show_frontmatter: bool = False
         self.typewriter_scroll: bool = False
-        self.dirty: bool = False
-        self._loading: bool = False
+        self._baseline_text: str | None = ""
+        self.loaded_mtime_ns: int | None = None
+        self.conflict_mtime_ns: int | None = None
+
+    @property
+    def dirty(self) -> bool:
+        if self.file_path is None:
+            return False
+        if self._baseline_text is None:
+            return True
+        return self.text != self._baseline_text
 
     def apply_rocin_theme(self, theme_name: str) -> None:
         resolved = resolve_theme_name(theme_name)
@@ -46,32 +55,62 @@ class RocinEditor(TextArea):
         await super()._on_key(event)
 
     def load_file(self, path: Path, show_frontmatter: bool = False) -> None:
-        self._loading = True
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        meta, body, has_fm = parse_document(raw)
+        self.file_path = path
+        self.meta = meta
+        self.has_frontmatter = has_fm
+        self.show_frontmatter = show_frontmatter
+        displayed = raw if show_frontmatter else (body.lstrip("\n") if has_fm else raw)
+        self._baseline_text = displayed
+        self.load_text(displayed)
         try:
-            raw = path.read_text(encoding="utf-8", errors="replace")
-            meta, body, has_fm = parse_document(raw)
-            self.file_path = path
-            self.meta = meta
-            self.has_frontmatter = has_fm
-            self.show_frontmatter = show_frontmatter
-            if show_frontmatter:
-                self.load_text(raw)
-            else:
-                self.load_text(body.lstrip("\n") if has_fm else raw)
-            self.dirty = False
-        finally:
-            self._loading = False
+            self.loaded_mtime_ns = path.stat().st_mtime_ns
+        except OSError:
+            self.loaded_mtime_ns = None
+        self.conflict_mtime_ns = None
+
+    def reload_preserving_cursor(self) -> None:
+        if self.file_path is None or not self.file_path.exists():
+            return
+        prev_row, prev_col = self.cursor_location
+        self.load_file(self.file_path, show_frontmatter=self.show_frontmatter)
+        max_row = max(0, self.document.line_count - 1)
+        row = min(prev_row, max_row)
+        col = min(prev_col, len(self.document.get_line(row)))
+        self.move_cursor((row, col))
+
+    def mark_saved(self) -> None:
+        self._baseline_text = self.text
+        self.conflict_mtime_ns = None
+        if self.file_path is not None and self.file_path.exists():
+            try:
+                self.loaded_mtime_ns = self.file_path.stat().st_mtime_ns
+            except OSError:
+                pass
+
+    def disk_mtime_ns(self) -> int | None:
+        if self.file_path is None or not self.file_path.exists():
+            return None
+        try:
+            return self.file_path.stat().st_mtime_ns
+        except OSError:
+            return None
+
+    def has_external_change(self) -> bool:
+        current = self.disk_mtime_ns()
+        if current is None or self.loaded_mtime_ns is None:
+            return False
+        return current != self.loaded_mtime_ns
 
     def clear_document(self) -> None:
-        self._loading = True
-        try:
-            self.file_path = None
-            self.meta = {}
-            self.has_frontmatter = False
-            self.load_text("")
-            self.dirty = False
-        finally:
-            self._loading = False
+        self.file_path = None
+        self.meta = {}
+        self.has_frontmatter = False
+        self._baseline_text = ""
+        self.load_text("")
+        self.loaded_mtime_ns = None
+        self.conflict_mtime_ns = None
 
     def serialize_full_text(self) -> str:
         """Produce complete Markdown + YAML frontmatter preserving all custom keys."""
@@ -94,19 +133,15 @@ class RocinEditor(TextArea):
         if visible == self.show_frontmatter or self.file_path is None:
             self.show_frontmatter = visible
             return
+        was_dirty = self.dirty
         full_text = self.serialize_full_text()
-        self._loading = True
-        try:
-            meta, body, has_fm = parse_document(full_text)
-            self.meta = meta
-            self.has_frontmatter = has_fm
-            self.show_frontmatter = visible
-            if visible:
-                self.load_text(full_text)
-            else:
-                self.load_text(body.lstrip("\n") if has_fm else full_text)
-        finally:
-            self._loading = False
+        meta, body, has_fm = parse_document(full_text)
+        self.meta = meta
+        self.has_frontmatter = has_fm
+        self.show_frontmatter = visible
+        displayed = full_text if visible else (body.lstrip("\n") if has_fm else full_text)
+        self._baseline_text = None if was_dirty else displayed
+        self.load_text(displayed)
 
     @property
     def doc_title(self) -> str:
@@ -126,10 +161,6 @@ class RocinEditor(TextArea):
             _, body, _ = parse_document(self.text)
             return count_words(body)
         return count_words(self.text)
-
-    def on_text_area_changed(self, event: TextArea.Changed) -> None:
-        if not self._loading:
-            self.dirty = True
 
     def on_text_area_selection_changed(self, event: TextArea.SelectionChanged) -> None:
         if self.typewriter_scroll and self.size.height > 4:
@@ -188,7 +219,7 @@ class RocinEditor(TextArea):
             return
         if len(lines) == 1 and lines[0].lstrip().startswith("#"):
             self.insert("\n\n", location=(0, len(lines[0])))
-            self.dirty = False
+            self._baseline_text = self.text
             self.move_cursor((2, 0))
             return
         # Jump to the first empty/prose line after the heading block

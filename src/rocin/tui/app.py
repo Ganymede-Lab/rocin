@@ -96,6 +96,8 @@ class RocinApp(App[None]):
         self.last_search: str = ""
         self._selected_binder_node_id: str | None = None
         self._selected_binder_path: Path | None = None
+        self._other_draft_words: int = 0
+        self._main_in_draft: bool = False
 
     def compose(self) -> ComposeResult:
         yield Static("", id="status-bar", markup=False)
@@ -163,17 +165,34 @@ class RocinApp(App[None]):
     def _set_message(self, text: str) -> None:
         self.query_one("#message-bar", Static).update(text)
 
+    def _recompute_draft_words(self) -> None:
+        editor = self.query_one("#main-editor", RocinEditor)
+        draft_paths = self.binder.draft_paths()
+        if editor.file_path is not None and editor.file_path.resolve() in draft_paths:
+            self._main_in_draft = True
+            self._other_draft_words = self.binder.draft_word_count(exclude_path=editor.file_path)
+        else:
+            self._main_in_draft = False
+            self._other_draft_words = self.binder.draft_word_count()
+
     def _refresh_chrome(self) -> None:
         editor = self.query_one("#main-editor", RocinEditor)
         row, col = editor.cursor_location
         mod = " *MOD" if editor.dirty else ""
+        conflict = " !CONFLICT" if editor.conflict_mtime_ns is not None else ""
         status = f" [{editor.doc_status}]" if editor.doc_status else ""
         fm_tag = " [YAML]" if editor.show_frontmatter else ""
         tw_tag = " [TW]" if editor.typewriter_scroll else ""
         proj_label = self.workspace.name
+        scene_words = editor.word_count
+        if self._main_in_draft:
+            total_draft = self._other_draft_words + scene_words
+            word_display = f"{scene_words:,}w / {total_draft:,}w"
+        else:
+            word_display = f"{scene_words:,}w (Draft: {self._other_draft_words:,}w)"
         bar = (
             f" ROCIN  {proj_label} ▸ {editor.doc_title}{status}{fm_tag}{tw_tag}   "
-            f"Ln {row + 1}  Col {col + 1}   {editor.word_count:,}w{mod}"
+            f"Ln {row + 1}  Col {col + 1}   {word_display}{mod}{conflict}"
         )
         self.query_one("#status-bar", Static).update(bar)
 
@@ -246,6 +265,7 @@ class RocinApp(App[None]):
         if target_tree_node is not None:
             self._selected_binder_node_id = target_id
             tree.move_cursor(target_tree_node)
+        self._recompute_draft_words()
 
     def _open_initial_document(self) -> None:
         flat = [p for _, _, p in self.binder.flatten_draft_for_compile() if p is not None and p.exists()]
@@ -285,8 +305,9 @@ class RocinApp(App[None]):
             return
         editor = self.query_one("#main-editor", RocinEditor)
         if editor.dirty and editor.file_path is not None:
-            self._save_editor(editor)
+            self._save_editor(editor, force=False)
         editor.load_file(path, show_frontmatter=self.show_frontmatter)
+        self._recompute_draft_words()
         self._refresh_chrome()
 
     def _open_in_reference(self, path: Path) -> None:
@@ -294,28 +315,71 @@ class RocinApp(App[None]):
             return
         ref = self.query_one("#reference-editor", RocinEditor)
         if ref.dirty and ref.file_path is not None:
-            self._save_editor(ref)
+            self._save_editor(ref, force=False)
         ref.load_file(path, show_frontmatter=False)
         self.show_reference = True
         self._apply_layout_visibility()
         self._refresh_chrome()
 
-    def _save_editor(self, editor: RocinEditor) -> bool:
+    def _save_editor(self, editor: RocinEditor, force: bool = False) -> bool:
         if editor.file_path is None:
             return False
+        if editor.has_external_change():
+            disk_mtime = editor.disk_mtime_ns()
+            if editor.conflict_mtime_ns != disk_mtime:
+                create_snapshot(self.workspace, editor.file_path, label="external-conflict")
+                editor.conflict_mtime_ns = disk_mtime
+            if not force:
+                self._refresh_chrome()
+                self._set_message(
+                    f"CONFLICT: {editor.file_path.name} changed externally (disk backed up to .snapshots/). "
+                    "Ctrl-K S to save yours · Ctrl-K H to diff/restore."
+                )
+                return False
         content = editor.serialize_full_text()
         self.workspace.save_note_text(editor.file_path, content)
-        editor.dirty = False
+        had_conflict = editor.conflict_mtime_ns is not None
+        editor.mark_saved()
+        self._recompute_draft_words()
+        if had_conflict:
+            self._set_message(
+                f"Saved {editor.file_path.name} (external version preserved in .snapshots/)"
+            )
         return True
+
+    def _check_external_updates(self, editor: RocinEditor) -> bool:
+        """Auto-reload clean editors or snapshot-protect dirty editors on external disk edits."""
+        if editor.file_path is None or not editor.has_external_change():
+            return False
+        if not editor.dirty:
+            editor.reload_preserving_cursor()
+            self._recompute_draft_words()
+            self._refresh_chrome()
+            self._set_message(f"Reloaded {editor.file_path.name} (updated externally)")
+            return True
+
+        disk_mtime = editor.disk_mtime_ns()
+        if editor.conflict_mtime_ns != disk_mtime:
+            create_snapshot(self.workspace, editor.file_path, label="external-conflict")
+            editor.conflict_mtime_ns = disk_mtime
+            self._refresh_chrome()
+            self._set_message(
+                f"CONFLICT: {editor.file_path.name} changed externally (disk backed up to .snapshots/). "
+                "Ctrl-K S to save yours · Ctrl-K H to diff/restore."
+            )
+        return False
 
     def _autosave_tick(self) -> None:
         saved = False
-        main_ed = self.query_one("#main-editor", RocinEditor)
-        ref_ed = self.query_one("#reference-editor", RocinEditor)
-        if main_ed.dirty and main_ed.file_path is not None:
-            saved = self._save_editor(main_ed) or saved
-        if ref_ed.dirty and ref_ed.file_path is not None:
-            saved = self._save_editor(ref_ed) or saved
+        for ed_id in ("#main-editor", "#reference-editor"):
+            ed = self.query_one(ed_id, RocinEditor)
+            if ed.file_path is None:
+                continue
+            if ed.has_external_change():
+                self._check_external_updates(ed)
+                continue
+            if ed.dirty:
+                saved = self._save_editor(ed, force=False) or saved
         if saved:
             self._refresh_chrome()
 
@@ -455,10 +519,12 @@ class RocinApp(App[None]):
 
     def cmd_save_active(self) -> None:
         ed = self._active_editor()
-        if self._save_editor(ed):
+        had_conflict = ed.conflict_mtime_ns is not None or ed.has_external_change()
+        if self._save_editor(ed, force=True):
             self._rebuild_binder_tree()
             self._refresh_chrome()
-            self._set_message(f"Saved {ed.file_path.name if ed.file_path else ''}")
+            if not had_conflict:
+                self._set_message(f"Saved {ed.file_path.name if ed.file_path else ''}")
         else:
             self._set_message("Nothing to save.")
 

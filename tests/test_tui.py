@@ -156,6 +156,55 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(editor.meta.get("status"), "revised")
             self.assertGreaterEqual(editor.cursor_location[0], 1)
 
+    async def test_external_mtime_guard_and_manuscript_word_count(self) -> None:
+        from rocin.core import list_snapshots
+
+        s2 = self.ws.create_note("Chapter Two Scene", template="scene")
+        self.ws.save_note_text(s2.path, s2.content + "One two three four five.\n")
+
+        app = RocinApp(project="pilot-book")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            editor = app.query_one("#main-editor", RocinEditor)
+
+            # Status bar displays both scene word count and total Draft word count (scene / total)
+            status_text = str(app.query_one("#status-bar").render())
+            self.assertIn("/", status_text)
+
+            # Case 1: External disk change while editor is clean -> auto-reloads cleanly
+            cur_path = editor.file_path
+            assert cur_path is not None
+            old_ns = editor.loaded_mtime_ns
+            assert old_ns is not None
+            external_text = cur_path.read_text(encoding="utf-8") + "Synced from iPad.\n"
+            cur_path.write_text(external_text, encoding="utf-8")
+            os.utime(cur_path, ns=(old_ns + 5_000_000_000, old_ns + 5_000_000_000))
+            app._autosave_tick()
+            self.assertIn("Synced from iPad.", editor.text)
+            self.assertFalse(editor.dirty)
+
+            # Case 2: External disk change while editor is dirty -> does NOT silently overwrite,
+            # backs up external disk version to .snapshots/, and flags !CONFLICT
+            editor.insert("\nLocal unsaved edit.\n")
+            self.assertTrue(editor.dirty)
+            disk_before = cur_path.read_text(encoding="utf-8") + "Concurrent remote line.\n"
+            cur_path.write_text(disk_before, encoding="utf-8")
+            prev_ns = editor.loaded_mtime_ns
+            assert prev_ns is not None
+            os.utime(cur_path, ns=(prev_ns + 10_000_000_000, prev_ns + 10_000_000_000))
+
+            app._autosave_tick()
+            # Disk still has remote line (autosave refused to overwrite!)
+            self.assertIn("Concurrent remote line.", cur_path.read_text(encoding="utf-8"))
+            self.assertIsNotNone(editor.conflict_mtime_ns)
+            snaps = list_snapshots(self.ws, cur_path)
+            self.assertTrue(any("external-conflict" in s.label for s in snaps))
+
+            # Explicit Ctrl-K S force-saves user's buffer while external version remains in .snapshots/
+            await pilot.press("ctrl+k", "s")
+            self.assertIsNone(editor.conflict_mtime_ns)
+            self.assertIn("Local unsaved edit.", cur_path.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
