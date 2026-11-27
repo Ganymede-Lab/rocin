@@ -49,9 +49,9 @@ class PromptModal(_ThemedModal):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
-            yield Label(self._title, classes="modal-title")
+            yield Label(self._title, classes="modal-title", markup=False)
             yield Input(value=self._initial, placeholder=self._placeholder, id="prompt-input")
-            yield Static(self._hint, classes="modal-hint")
+            yield Static(self._hint, classes="modal-hint", markup=False)
 
     def on_mount(self) -> None:
         self._apply_active_theme()
@@ -155,7 +155,7 @@ class QuickOpenModal(_ThemedModal):
         for note in self._filtered[:60]:
             tags = " ".join(note.tags)
             label = f"[{note.kind}] {note.title}  {tags}  ({note.word_count}w)"
-            lv.append(ListItem(Label(label)))
+            lv.append(ListItem(Label(label, markup=False)))
 
     def on_input_changed(self, event: Input.Changed) -> None:
         raw = event.value.strip()
@@ -221,10 +221,14 @@ class SnapshotModal(_ThemedModal):
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
-            yield Label(f"Snapshots — {self._note_path.name}", classes="modal-title")
+            yield Label(f"Snapshots — {self._note_path.name}", classes="modal-title", markup=False)
             yield ListView(id="snap-list", classes="modal-list")
-            yield Static("Select a snapshot to view diff.", id="snap-diff", classes="diff-view")
-            yield Static("[N] Take snapshot now · [R] Restore selected (auto-backups current) · [Esc] Close", classes="modal-hint")
+            yield Static("Select a snapshot to view diff.", id="snap-diff", classes="diff-view", markup=False)
+            yield Static(
+                "[N] Take snapshot now · [R] Restore selected (auto-backups current) · [Esc] Close",
+                classes="modal-hint",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self._apply_active_theme()
@@ -238,7 +242,7 @@ class SnapshotModal(_ThemedModal):
             self.query_one("#snap-diff", Static).update("No snapshots yet. Press [N] to take one.")
             return
         for snap in self._snapshots:
-            lv.append(ListItem(Label(f"{snap.display_name}  ({snap.size} B)")))
+            lv.append(ListItem(Label(f"{snap.display_name}  ({snap.size} B)", markup=False)))
         lv.index = 0
         self._show_diff(0)
         lv.focus()
@@ -295,8 +299,8 @@ class CompileModal(_ThemedModal):
             yield Input(value="markdown", placeholder="Format: markdown | html | pdf | docx | epub", id="cmp-fmt")
             yield Input(value=self._ws.name.replace("-", " ").title(), placeholder="Manuscript Title", id="cmp-title")
             yield Input(placeholder="Author Name (optional)", id="cmp-author")
-            yield Static("", id="cmp-error")
-            yield Static("Enter to compile · Esc to cancel", classes="modal-hint")
+            yield Static("", id="cmp-error", markup=False)
+            yield Static("Enter to compile · Esc to cancel", classes="modal-hint", markup=False)
 
     def on_mount(self) -> None:
         self._apply_active_theme()
@@ -332,8 +336,8 @@ class ProjectModal(_ThemedModal):
             yield Label("Projects — Switch or Create", classes="modal-title")
             yield ListView(id="proj-list", classes="modal-list")
             yield Input(placeholder="Or type a new project name and press Enter (e.g. winter-crown)", id="proj-new")
-            yield Static("", id="proj-error")
-            yield Static("↑/↓ + Enter select existing · Type name + Enter create new · Esc cancel", classes="modal-hint")
+            yield Static("", id="proj-error", markup=False)
+            yield Static("↑/↓ + Enter select existing · Type name + Enter create new · Esc cancel", classes="modal-hint", markup=False)
 
     def on_mount(self) -> None:
         self._apply_active_theme()

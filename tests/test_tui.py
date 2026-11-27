@@ -49,10 +49,13 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("pov: Kaelen Vance", editor.text)
             self.assertIn("Frost gathered on the gate.", editor.text)
 
-            # Cycle Help Level with Ctrl-J (1 -> 2 -> 0 -> 1)
+            # Cycle Help Level with Ctrl-J (1 -> 2 -> 0 -> 1) and verify [Key] brackets render literally
             self.assertEqual(app.help_level, 1)
             await pilot.press("ctrl+j")
             self.assertEqual(app.help_level, 2)
+            help_rendered = str(app.query_one("#help-bar").render())
+            self.assertIn("[S]ave", help_rendered)
+            self.assertIn("[B]inder", help_rendered)
             await pilot.press("ctrl+j")
             self.assertEqual(app.help_level, 0)
             await pilot.press("ctrl+j")

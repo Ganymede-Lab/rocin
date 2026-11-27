@@ -8,6 +8,7 @@ import termios
 from pathlib import Path
 from typing import Any
 
+from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
@@ -94,19 +95,27 @@ class RocinApp(App[None]):
         self._selected_binder_node_id: str | None = None
 
     def compose(self) -> ComposeResult:
-        yield Static("", id="status-bar")
-        yield Static("", id="help-bar")
+        yield Static("", id="status-bar", markup=False)
+        yield Static("", id="help-bar", markup=False)
         with Horizontal(id="workspace-row"):
             with Vertical(id="binder-pane"):
-                yield Static("", id="binder-header")
+                yield Static("", id="binder-header", markup=False)
                 yield RocinTree("Binder", id="binder-tree")
             with Vertical(id="editor-shell"):
                 with Vertical(id="editor-column"):
                     yield RocinEditor(id="main-editor")
             with Vertical(id="reference-pane"):
-                yield Static("Reference Split (Ctrl-Q K to open note)", id="reference-header")
+                yield Static(
+                    "Reference Split (Ctrl-Q K to open note)",
+                    id="reference-header",
+                    markup=False,
+                )
                 yield RocinEditor(id="reference-editor")
-        yield Static("Ready. Press Ctrl-J or F1 to cycle WordStar Help Levels.", id="message-bar")
+        yield Static(
+            "Ready. Press Ctrl-J or F1 to cycle WordStar Help Levels.",
+            id="message-bar",
+            markup=False,
+        )
 
     def on_mount(self) -> None:
         self._apply_theme()
@@ -191,7 +200,7 @@ class RocinApp(App[None]):
             for bnode in nodes:
                 if bnode.node_type == "folder":
                     branch = parent.add(
-                        f"▸ {bnode.title}",
+                        Text(f"▸ {bnode.title}"),
                         data={"kind": "folder", "id": bnode.id},
                         expand=True,
                     )
@@ -200,19 +209,19 @@ class RocinApp(App[None]):
                     full = self.workspace.base_dir / bnode.path
                     bullet = "☁" if is_icloud_evicted(full) else "•"
                     parent.add_leaf(
-                        f"{bullet} {bnode.title}",
+                        Text(f"{bullet} {bnode.title}"),
                         data={"kind": "draft_file", "id": bnode.id, "path": full},
                     )
 
         add_binder_nodes(draft_branch, self.binder.draft)
 
         for section_label, files in self.binder.reference_sections():
-            sec_branch = root.add(section_label, data={"kind": "ref_section"}, expand=False)
+            sec_branch = root.add(Text(section_label), data={"kind": "ref_section"}, expand=False)
             for fpath in files:
                 note = self.workspace.load_note(fpath)
                 bullet = "☁" if note.evicted else "•"
                 sec_branch.add_leaf(
-                    f"{bullet} {note.title}",
+                    Text(f"{bullet} {note.title}"),
                     data={"kind": "ref_file", "path": fpath},
                 )
 
