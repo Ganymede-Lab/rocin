@@ -7,6 +7,7 @@ from textual.widgets.text_area import TextAreaTheme
 
 THEME_ORDER = [
     "paper",
+    "sepia-night",
     "dark-mono",
     "amber-crt",
     "phosphor-green",
@@ -14,7 +15,8 @@ THEME_ORDER = [
 ]
 
 THEME_LABELS = {
-    "paper": "Paper (vim-paper)",
+    "paper": "Paper (Warm Paperback)",
+    "sepia-night": "Sepia Night (Low-Blue Dark)",
     "dark-mono": "Dark Monochrome",
     "amber-crt": "Amber CRT",
     "phosphor-green": "Phosphor Green",
@@ -42,35 +44,66 @@ def next_theme(current: str) -> str:
 def build_editor_themes() -> list[TextAreaTheme]:
     """Create matching TextAreaTheme definitions (cursor, selection, Markdown syntax) for all themes."""
     return [
-        # Inspired by Yorick Peterse's vim-paper (#F2EEDE notebook paper, #D8D5C7 highlight)
+        # Daytime warm paperback: aged paper (#EAE2CC) + soft charcoal ink (#2A2621), ~10.6:1 contrast
         TextAreaTheme(
             name="rocin-paper",
-            base_style=Style(color="#1c1b18", bgcolor="#f2eede"),
-            gutter_style=Style(color="#8a8475", bgcolor="#f2eede"),
-            cursor_style=Style(color="#f2eede", bgcolor="#1c1b18"),
-            cursor_line_style=Style(bgcolor="#e8e3d2"),
-            cursor_line_gutter_style=Style(color="#555249", bgcolor="#e8e3d2", bold=True),
-            bracket_matching_style=Style(bgcolor="#d8d5c7", bold=True),
-            selection_style=Style(color="#1c1b18", bgcolor="#d8d5c7"),
+            base_style=Style(color="#2a2621", bgcolor="#eae2cc"),
+            gutter_style=Style(color="#8a806e", bgcolor="#eae2cc"),
+            cursor_style=Style(color="#eae2cc", bgcolor="#2a2621"),
+            cursor_line_style=Style(bgcolor="#e1d8c0"),
+            cursor_line_gutter_style=Style(color="#575045", bgcolor="#e1d8c0", bold=True),
+            bracket_matching_style=Style(bgcolor="#d4cbb3", bold=True),
+            selection_style=Style(color="#2a2621", bgcolor="#d4cbb3"),
             syntax_styles={
-                "heading": Style(color="#1c1b18", bold=True),
-                "heading.marker": Style(color="#8a8475"),
-                "bold": Style(color="#1c1b18", bold=True),
-                "italic": Style(color="#3a3730", italic=True),
-                "strikethrough": Style(color="#8a8475", strike=True),
-                "inline_code": Style(color="#216609", bgcolor="#e6e1d0"),
-                "info_string": Style(color="#555249"),
-                "list.marker": Style(color="#7d7768", bold=True),
-                "link.label": Style(color="#1e5fa8", underline=True),
-                "link.uri": Style(color="#6b6558"),
-                "punctuation.special": Style(color="#6b6558"),
-                "punctuation.delimiter": Style(color="#7d7768"),
-                "punctuation.bracket": Style(color="#7d7768"),
-                "comment": Style(color="#7d7768", italic=True),
-                "yaml.field": Style(color="#8c3b2b", bold=True),
-                "string": Style(color="#216609"),
-                "number": Style(color="#8c3b2b"),
-                "boolean": Style(color="#1e5fa8"),
+                "heading": Style(color="#24201b", bold=True),
+                "heading.marker": Style(color="#8a806e"),
+                "bold": Style(color="#24201b", bold=True),
+                "italic": Style(color="#423c33", italic=True),
+                "strikethrough": Style(color="#8a806e", strike=True),
+                "inline_code": Style(color="#2f5d24", bgcolor="#ddd4bc"),
+                "info_string": Style(color="#575045"),
+                "list.marker": Style(color="#7a705f", bold=True),
+                "link.label": Style(color="#2b5b84", underline=True),
+                "link.uri": Style(color="#6e6658"),
+                "punctuation.special": Style(color="#6e6658"),
+                "punctuation.delimiter": Style(color="#7a705f"),
+                "punctuation.bracket": Style(color="#7a705f"),
+                "comment": Style(color="#7a705f", italic=True),
+                "yaml.field": Style(color="#8a3d2b", bold=True),
+                "string": Style(color="#2f5d24"),
+                "number": Style(color="#8a3d2b"),
+                "boolean": Style(color="#2b5b84"),
+            },
+        ),
+        # Nighttime low-blue sepia charcoal (#1E1B17) + warm oatmeal ink (#D8CEBC), ~9.7:1 contrast
+        TextAreaTheme(
+            name="rocin-sepia-night",
+            base_style=Style(color="#d8cebc", bgcolor="#1e1b17"),
+            gutter_style=Style(color="#7d7364", bgcolor="#1e1b17"),
+            cursor_style=Style(color="#1e1b17", bgcolor="#d8cebc"),
+            cursor_line_style=Style(bgcolor="#27231e"),
+            cursor_line_gutter_style=Style(color="#b8ae9c", bgcolor="#27231e", bold=True),
+            bracket_matching_style=Style(bgcolor="#3d362d", bold=True),
+            selection_style=Style(color="#eae0ce", bgcolor="#3d362d"),
+            syntax_styles={
+                "heading": Style(color="#eae0ce", bold=True),
+                "heading.marker": Style(color="#7d7364"),
+                "bold": Style(color="#eae0ce", bold=True),
+                "italic": Style(color="#c7bba5", italic=True),
+                "strikethrough": Style(color="#7d7364", strike=True),
+                "inline_code": Style(color="#c2b280", bgcolor="#2a251e"),
+                "info_string": Style(color="#a59b8a"),
+                "list.marker": Style(color="#968b79", bold=True),
+                "link.label": Style(color="#c99d66", underline=True),
+                "link.uri": Style(color="#8a7f6e"),
+                "punctuation.special": Style(color="#968b79"),
+                "punctuation.delimiter": Style(color="#8a7f6e"),
+                "punctuation.bracket": Style(color="#8a7f6e"),
+                "comment": Style(color="#8a7f6e", italic=True),
+                "yaml.field": Style(color="#d4956a", bold=True),
+                "string": Style(color="#c2b280"),
+                "number": Style(color="#d4956a"),
+                "boolean": Style(color="#c99d66"),
             },
         ),
         TextAreaTheme(
@@ -299,87 +332,170 @@ ModalScreen {
     padding: 0 1;
 }
 
-/* ---- Theme: Paper (inspired by Yorick Peterse's vim-paper) ---- */
+/* ---- Theme: Paper (Daytime Warm Paperback) ---- */
 Screen.theme-paper {
-    background: #f2eede;
-    color: #1c1b18;
-    scrollbar-color: #c2bcab;
-    scrollbar-color-hover: #8a8475;
-    scrollbar-color-active: #555249;
-    scrollbar-background: #eae5d5;
+    background: #eae2cc;
+    color: #2a2621;
+    scrollbar-color: #b8ae97;
+    scrollbar-color-hover: #8a806e;
+    scrollbar-color-active: #575045;
+    scrollbar-background: #e2dac4;
 }
 Screen.theme-paper #status-bar {
-    background: #d8d5c7;
-    color: #1c1b18;
+    background: #d4cbb3;
+    color: #2a2621;
 }
 Screen.theme-paper #help-bar {
-    background: #eae5d5;
-    color: #555249;
-    border-bottom: solid #c9c3b2;
+    background: #e2dac4;
+    color: #575045;
+    border-bottom: solid #c2b89f;
 }
 Screen.theme-paper #binder-pane {
-    background: #eae5d5;
-    border-right: solid #c9c3b2;
+    background: #e2dac4;
+    border-right: solid #c2b89f;
 }
 Screen.theme-paper #binder-header,
 Screen.theme-paper #reference-header {
-    background: #dfdacc;
-    color: #3a3730;
+    background: #d9d0b8;
+    color: #3d372f;
 }
 Screen.theme-paper #binder-tree {
-    background: #eae5d5;
-    color: #2b2924;
+    background: #e2dac4;
+    color: #322d27;
 }
 Screen.theme-paper #binder-tree > .tree--cursor {
-    background: #d8d5c7;
-    color: #1c1b18;
+    background: #d4cbb3;
+    color: #24201b;
     text-style: bold;
 }
 Screen.theme-paper #binder-tree > .tree--highlight {
-    background: #e2ddcd;
-    color: #1c1b18;
+    background: #dcd3bc;
+    color: #24201b;
 }
 Screen.theme-paper #binder-tree > .tree--guides {
-    color: #c2bcab;
+    color: #b8ae97;
 }
 Screen.theme-paper #editor-shell,
 Screen.theme-paper #main-editor {
-    background: #f2eede;
-    color: #1c1b18;
+    background: #eae2cc;
+    color: #2a2621;
 }
 Screen.theme-paper #reference-pane,
 Screen.theme-paper #reference-editor {
-    background: #eeead9;
-    color: #1c1b18;
+    background: #e6dec8;
+    color: #2a2621;
 }
 Screen.theme-paper #reference-pane {
-    border-left: solid #c9c3b2;
+    border-left: solid #c2b89f;
 }
 Screen.theme-paper #message-bar {
-    background: #eae5d5;
-    color: #555249;
+    background: #e2dac4;
+    color: #575045;
 }
 Screen.theme-paper .modal-box {
-    background: #f2eede;
-    color: #1c1b18;
-    border: double #8a8475;
+    background: #eae2cc;
+    color: #2a2621;
+    border: double #8a806e;
 }
 Screen.theme-paper Input {
-    background: #eae5d5;
-    color: #1c1b18;
-    border: tall #c9c3b2;
+    background: #e2dac4;
+    color: #2a2621;
+    border: tall #c2b89f;
 }
 Screen.theme-paper Input:focus {
-    border: tall #555249;
+    border: tall #575045;
 }
 Screen.theme-paper ListView {
-    background: #eae5d5;
-    color: #1c1b18;
-    border: solid #c9c3b2;
+    background: #e2dac4;
+    color: #2a2621;
+    border: solid #c2b89f;
 }
 Screen.theme-paper ListItem.--highlight {
-    background: #d8d5c7;
-    color: #1c1b18;
+    background: #d4cbb3;
+    color: #24201b;
+}
+
+/* ---- Theme: Sepia Night (Nighttime Low-Blue Dark) ---- */
+Screen.theme-sepia-night {
+    background: #1e1b17;
+    color: #d8cebc;
+    scrollbar-color: #4a4237;
+    scrollbar-color-hover: #7d7364;
+    scrollbar-color-active: #a59b8a;
+    scrollbar-background: #231f1a;
+}
+Screen.theme-sepia-night #status-bar {
+    background: #2c2721;
+    color: #e2d9c8;
+}
+Screen.theme-sepia-night #help-bar {
+    background: #231f1a;
+    color: #a59b8a;
+    border-bottom: solid #3a332a;
+}
+Screen.theme-sepia-night #binder-pane {
+    background: #231f1a;
+    border-right: solid #3a332a;
+}
+Screen.theme-sepia-night #binder-header,
+Screen.theme-sepia-night #reference-header {
+    background: #2a251e;
+    color: #c7bba5;
+}
+Screen.theme-sepia-night #binder-tree {
+    background: #231f1a;
+    color: #cfc4b0;
+}
+Screen.theme-sepia-night #binder-tree > .tree--cursor {
+    background: #363027;
+    color: #eae0ce;
+    text-style: bold;
+}
+Screen.theme-sepia-night #binder-tree > .tree--highlight {
+    background: #2d2821;
+    color: #eae0ce;
+}
+Screen.theme-sepia-night #binder-tree > .tree--guides {
+    color: #4a4237;
+}
+Screen.theme-sepia-night #editor-shell,
+Screen.theme-sepia-night #main-editor {
+    background: #1e1b17;
+    color: #d8cebc;
+}
+Screen.theme-sepia-night #reference-pane,
+Screen.theme-sepia-night #reference-editor {
+    background: #211d18;
+    color: #d8cebc;
+}
+Screen.theme-sepia-night #reference-pane {
+    border-left: solid #3a332a;
+}
+Screen.theme-sepia-night #message-bar {
+    background: #231f1a;
+    color: #a59b8a;
+}
+Screen.theme-sepia-night .modal-box {
+    background: #231f1a;
+    color: #d8cebc;
+    border: double #7d7364;
+}
+Screen.theme-sepia-night Input {
+    background: #1e1b17;
+    color: #e2d9c8;
+    border: tall #4a4237;
+}
+Screen.theme-sepia-night Input:focus {
+    border: tall #a59b8a;
+}
+Screen.theme-sepia-night ListView {
+    background: #1e1b17;
+    color: #d8cebc;
+    border: solid #3a332a;
+}
+Screen.theme-sepia-night ListItem.--highlight {
+    background: #363027;
+    color: #eae0ce;
 }
 
 /* ---- Theme: Dark Monochrome ---- */
