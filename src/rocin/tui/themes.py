@@ -402,22 +402,62 @@ Screen.theme-paper .modal-box {
     color: #2a2621;
     border: double #8a806e;
 }
+ModalScreen.theme-paper {
+    background: rgba(42, 38, 33, 0.48);
+}
 Screen.theme-paper Input {
     background: #e2dac4;
     color: #2a2621;
-    border: tall #c2b89f;
+    border: solid #b8ae97;
+    background-tint: transparent;
 }
 Screen.theme-paper Input:focus {
-    border: tall #575045;
+    border: solid #575045;
+    background-tint: transparent;
+}
+Screen.theme-paper Input > .input--placeholder,
+Screen.theme-paper Input > .input--suggestion {
+    color: #7a705f;
+}
+Screen.theme-paper Input > .input--cursor {
+    background: #2a2621;
+    color: #eae2cc;
+}
+Screen.theme-paper Input > .input--selection {
+    background: #d4cbb3;
+    color: #2a2621;
 }
 Screen.theme-paper ListView {
     background: #e2dac4;
     color: #2a2621;
-    border: solid #c2b89f;
+    border: solid #b8ae97;
+    background-tint: transparent;
 }
-Screen.theme-paper ListItem.--highlight {
+Screen.theme-paper ListView:focus {
+    background-tint: transparent;
+}
+Screen.theme-paper ListView > ListItem {
+    color: #2a2621;
+    padding: 0 1;
+}
+Screen.theme-paper ListView > ListItem.-hovered {
+    background: #dcd3bc;
+    color: #24201b;
+}
+Screen.theme-paper ListView > ListItem.-highlight {
     background: #d4cbb3;
     color: #24201b;
+    text-style: bold;
+}
+Screen.theme-paper ListView:focus > ListItem.-highlight {
+    background: #2a2621;
+    color: #eae2cc;
+    text-style: bold;
+}
+Screen.theme-paper .diff-view {
+    background: #e2dac4;
+    color: #2a2621;
+    border: solid #b8ae97;
 }
 
 /* ---- Theme: Sepia Night (Nighttime Low-Blue Dark) ---- */
@@ -428,6 +468,9 @@ Screen.theme-sepia-night {
     scrollbar-color-hover: #7d7364;
     scrollbar-color-active: #a59b8a;
     scrollbar-background: #231f1a;
+}
+ModalScreen.theme-sepia-night {
+    background: rgba(10, 9, 7, 0.65);
 }
 Screen.theme-sepia-night #status-bar {
     background: #2c2721;
@@ -493,25 +536,61 @@ Screen.theme-sepia-night .modal-box {
 Screen.theme-sepia-night Input {
     background: #1e1b17;
     color: #e2d9c8;
-    border: tall #4a4237;
+    border: solid #4a4237;
+    background-tint: transparent;
 }
 Screen.theme-sepia-night Input:focus {
-    border: tall #a59b8a;
+    border: solid #a59b8a;
+    background-tint: transparent;
+}
+Screen.theme-sepia-night Input > .input--placeholder,
+Screen.theme-sepia-night Input > .input--suggestion {
+    color: #7d7364;
+}
+Screen.theme-sepia-night Input > .input--cursor {
+    background: #d8cebc;
+    color: #1e1b17;
 }
 Screen.theme-sepia-night ListView {
     background: #1e1b17;
     color: #d8cebc;
     border: solid #3a332a;
+    background-tint: transparent;
 }
-Screen.theme-sepia-night ListItem.--highlight {
+Screen.theme-sepia-night ListView:focus {
+    background-tint: transparent;
+}
+Screen.theme-sepia-night ListView > ListItem {
+    color: #d8cebc;
+    padding: 0 1;
+}
+Screen.theme-sepia-night ListView > ListItem.-hovered {
+    background: #2d2821;
+    color: #eae0ce;
+}
+Screen.theme-sepia-night ListView > ListItem.-highlight {
     background: #363027;
     color: #eae0ce;
+    text-style: bold;
+}
+Screen.theme-sepia-night ListView:focus > ListItem.-highlight {
+    background: #d8cebc;
+    color: #1e1b17;
+    text-style: bold;
+}
+Screen.theme-sepia-night .diff-view {
+    background: #1e1b17;
+    color: #d8cebc;
+    border: solid #3a332a;
 }
 
 /* ---- Theme: Dark Monochrome ---- */
 Screen.theme-dark-mono {
     background: #15171c;
     color: #e4e7ec;
+}
+ModalScreen.theme-dark-mono {
+    background: rgba(8, 10, 14, 0.65);
 }
 Screen.theme-dark-mono #status-bar {
     background: #2b303b;
@@ -556,6 +635,9 @@ Screen.theme-amber-crt {
     background: #141008;
     color: #ffb000;
 }
+ModalScreen.theme-amber-crt {
+    background: rgba(10, 8, 4, 0.65);
+}
 Screen.theme-amber-crt #status-bar {
     background: #ffb000;
     color: #141008;
@@ -599,6 +681,9 @@ Screen.theme-phosphor-green {
     background: #07130a;
     color: #33ff66;
 }
+ModalScreen.theme-phosphor-green {
+    background: rgba(3, 10, 5, 0.65);
+}
 Screen.theme-phosphor-green #status-bar {
     background: #33ff66;
     color: #07130a;
@@ -641,6 +726,9 @@ Screen.theme-phosphor-green .modal-box {
 Screen.theme-wordstar-blue {
     background: #000084;
     color: #f0f4ff;
+}
+ModalScreen.theme-wordstar-blue {
+    background: rgba(0, 0, 40, 0.65);
 }
 Screen.theme-wordstar-blue #status-bar {
     background: #00a8a8;
