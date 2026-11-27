@@ -39,7 +39,13 @@ from rocin.tui.modals import (
     QuickOpenModal,
     SnapshotModal,
 )
-from rocin.tui.themes import ROCIN_CSS, THEME_LABELS, THEME_ORDER, next_theme
+from rocin.tui.themes import (
+    ROCIN_CSS,
+    THEME_LABELS,
+    THEME_ORDER,
+    next_theme,
+    resolve_theme_name,
+)
 
 
 class RocinTree(Tree[Any]):
@@ -72,9 +78,9 @@ class RocinApp(App[None]):
         self.workspace.init()
         self.binder: Binder = Binder(self.workspace)
 
-        self.active_theme: str = theme_override or str(self.config.get("theme") or THEME_ORDER[0])
-        if self.active_theme not in THEME_ORDER:
-            self.active_theme = THEME_ORDER[0]
+        self.active_theme: str = resolve_theme_name(
+            theme_override or str(self.config.get("theme") or THEME_ORDER[0])
+        )
         self.help_level: int = int(self.config.get("help_level", 1))
         self.show_binder: bool = bool(self.config.get("show_binder", True))
         self.show_reference: bool = bool(self.config.get("show_reference", False))
@@ -126,6 +132,8 @@ class RocinApp(App[None]):
         for name in THEME_ORDER:
             self.screen.remove_class(f"theme-{name}")
         self.screen.add_class(f"theme-{self.active_theme}")
+        self.query_one("#main-editor", RocinEditor).apply_rocin_theme(self.active_theme)
+        self.query_one("#reference-editor", RocinEditor).apply_rocin_theme(self.active_theme)
 
     def _apply_layout_visibility(self) -> None:
         binder_pane = self.query_one("#binder-pane")

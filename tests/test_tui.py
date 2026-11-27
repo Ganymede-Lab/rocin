@@ -58,10 +58,15 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.press("ctrl+j")
             self.assertEqual(app.help_level, 1)
 
+            # Default theme is vim-paper inspired `paper` with matching TextAreaTheme
+            self.assertEqual(app.active_theme, "paper")
+            self.assertEqual(editor.theme, "rocin-paper")
+
             # Cycle Theme via Ctrl-O T
             initial_theme = app.active_theme
             await pilot.press("ctrl+o", "t")
             self.assertNotEqual(app.active_theme, initial_theme)
+            self.assertEqual(editor.theme, f"rocin-{app.active_theme}")
 
             # Toggle Binder (Ctrl-O B) and Reference Split (Ctrl-O R)
             self.assertTrue(app.show_binder)

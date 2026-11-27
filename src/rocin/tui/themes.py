@@ -1,29 +1,166 @@
-"""Built-in WordStar and minimal monochrome themes for Rocin."""
+"""Built-in writing-friendly themes for Rocin, anchored by vim-paper."""
 
 from __future__ import annotations
 
+from rich.style import Style
+from textual.widgets.text_area import TextAreaTheme
+
 THEME_ORDER = [
-    "wordstar-blue",
+    "paper",
+    "dark-mono",
     "amber-crt",
     "phosphor-green",
-    "dark-mono",
-    "light-paper",
+    "wordstar-blue",
 ]
 
 THEME_LABELS = {
-    "wordstar-blue": "WordStar Classic Blue",
+    "paper": "Paper (vim-paper)",
+    "dark-mono": "Dark Monochrome",
     "amber-crt": "Amber CRT",
     "phosphor-green": "Phosphor Green",
-    "dark-mono": "Dark Monochrome",
-    "light-paper": "Light Paper",
+    "wordstar-blue": "WordStar Classic Blue",
+}
+
+THEME_ALIASES = {
+    "light-paper": "paper",
 }
 
 
-def next_theme(current: str) -> str:
-    if current not in THEME_ORDER:
+def resolve_theme_name(name: str | None) -> str:
+    if not name:
         return THEME_ORDER[0]
-    idx = THEME_ORDER.index(current)
+    mapped = THEME_ALIASES.get(name, name)
+    return mapped if mapped in THEME_ORDER else THEME_ORDER[0]
+
+
+def next_theme(current: str) -> str:
+    resolved = resolve_theme_name(current)
+    idx = THEME_ORDER.index(resolved)
     return THEME_ORDER[(idx + 1) % len(THEME_ORDER)]
+
+
+def build_editor_themes() -> list[TextAreaTheme]:
+    """Create matching TextAreaTheme definitions (cursor, selection, Markdown syntax) for all themes."""
+    return [
+        # Inspired by Yorick Peterse's vim-paper (#F2EEDE notebook paper, #D8D5C7 highlight)
+        TextAreaTheme(
+            name="rocin-paper",
+            base_style=Style(color="#1c1b18", bgcolor="#f2eede"),
+            gutter_style=Style(color="#8a8475", bgcolor="#f2eede"),
+            cursor_style=Style(color="#f2eede", bgcolor="#1c1b18"),
+            cursor_line_style=Style(bgcolor="#e8e3d2"),
+            cursor_line_gutter_style=Style(color="#555249", bgcolor="#e8e3d2", bold=True),
+            bracket_matching_style=Style(bgcolor="#d8d5c7", bold=True),
+            selection_style=Style(color="#1c1b18", bgcolor="#d8d5c7"),
+            syntax_styles={
+                "heading": Style(color="#1c1b18", bold=True),
+                "heading.marker": Style(color="#8a8475"),
+                "bold": Style(color="#1c1b18", bold=True),
+                "italic": Style(color="#3a3730", italic=True),
+                "strikethrough": Style(color="#8a8475", strike=True),
+                "inline_code": Style(color="#216609", bgcolor="#e6e1d0"),
+                "info_string": Style(color="#555249"),
+                "list.marker": Style(color="#7d7768", bold=True),
+                "link.label": Style(color="#1e5fa8", underline=True),
+                "link.uri": Style(color="#6b6558"),
+                "punctuation.special": Style(color="#6b6558"),
+                "punctuation.delimiter": Style(color="#7d7768"),
+                "punctuation.bracket": Style(color="#7d7768"),
+                "comment": Style(color="#7d7768", italic=True),
+                "yaml.field": Style(color="#8c3b2b", bold=True),
+                "string": Style(color="#216609"),
+                "number": Style(color="#8c3b2b"),
+                "boolean": Style(color="#1e5fa8"),
+            },
+        ),
+        TextAreaTheme(
+            name="rocin-dark-mono",
+            base_style=Style(color="#e4e7ec", bgcolor="#15171c"),
+            gutter_style=Style(color="#667085", bgcolor="#15171c"),
+            cursor_style=Style(color="#15171c", bgcolor="#e4e7ec"),
+            cursor_line_style=Style(bgcolor="#1e222a"),
+            cursor_line_gutter_style=Style(color="#d0d5dd", bgcolor="#1e222a"),
+            bracket_matching_style=Style(bgcolor="#2b303b", bold=True),
+            selection_style=Style(color="#f8fafc", bgcolor="#344054"),
+            syntax_styles={
+                "heading": Style(color="#f8fafc", bold=True),
+                "heading.marker": Style(color="#667085"),
+                "bold": Style(color="#f8fafc", bold=True),
+                "italic": Style(color="#cbd5e1", italic=True),
+                "strikethrough": Style(color="#667085", strike=True),
+                "inline_code": Style(color="#d0d5dd", bgcolor="#20242c"),
+                "list.marker": Style(color="#98a2b3", bold=True),
+                "link.label": Style(color="#93c5fd", underline=True),
+                "link.uri": Style(color="#667085"),
+                "punctuation.special": Style(color="#98a2b3"),
+                "yaml.field": Style(color="#93c5fd", bold=True),
+                "string": Style(color="#cbd5e1"),
+            },
+        ),
+        TextAreaTheme(
+            name="rocin-amber-crt",
+            base_style=Style(color="#ffb000", bgcolor="#141008"),
+            gutter_style=Style(color="#8c6200", bgcolor="#141008"),
+            cursor_style=Style(color="#141008", bgcolor="#ffd166"),
+            cursor_line_style=Style(bgcolor="#1f180b"),
+            cursor_line_gutter_style=Style(color="#ffd166", bgcolor="#1f180b"),
+            bracket_matching_style=Style(bgcolor="#33250c", bold=True),
+            selection_style=Style(color="#141008", bgcolor="#cc8800"),
+            syntax_styles={
+                "heading": Style(color="#ffe08a", bold=True),
+                "heading.marker": Style(color="#8c6200"),
+                "bold": Style(color="#ffe08a", bold=True),
+                "italic": Style(color="#e69f00", italic=True),
+                "inline_code": Style(color="#ffd166", bgcolor="#241b0c"),
+                "list.marker": Style(color="#cc8800", bold=True),
+                "link.label": Style(color="#ffe08a", underline=True),
+                "punctuation.special": Style(color="#cc8800"),
+                "yaml.field": Style(color="#ffd166", bold=True),
+            },
+        ),
+        TextAreaTheme(
+            name="rocin-phosphor-green",
+            base_style=Style(color="#33ff66", bgcolor="#07130a"),
+            gutter_style=Style(color="#1c8c3a", bgcolor="#07130a"),
+            cursor_style=Style(color="#07130a", bgcolor="#99ffb3"),
+            cursor_line_style=Style(bgcolor="#0d2213"),
+            cursor_line_gutter_style=Style(color="#99ffb3", bgcolor="#0d2213"),
+            bracket_matching_style=Style(bgcolor="#163b21", bold=True),
+            selection_style=Style(color="#07130a", bgcolor="#26b84b"),
+            syntax_styles={
+                "heading": Style(color="#b3ffc6", bold=True),
+                "heading.marker": Style(color="#1c8c3a"),
+                "bold": Style(color="#b3ffc6", bold=True),
+                "italic": Style(color="#66ff8c", italic=True),
+                "inline_code": Style(color="#99ffb3", bgcolor="#0e2615"),
+                "list.marker": Style(color="#26b84b", bold=True),
+                "link.label": Style(color="#b3ffc6", underline=True),
+                "punctuation.special": Style(color="#26b84b"),
+                "yaml.field": Style(color="#99ffb3", bold=True),
+            },
+        ),
+        TextAreaTheme(
+            name="rocin-wordstar-blue",
+            base_style=Style(color="#f4f7ff", bgcolor="#000084"),
+            gutter_style=Style(color="#55ffff", bgcolor="#000084"),
+            cursor_style=Style(color="#000040", bgcolor="#ffff55"),
+            cursor_line_style=Style(bgcolor="#00009e"),
+            cursor_line_gutter_style=Style(color="#ffff55", bgcolor="#00009e"),
+            bracket_matching_style=Style(bgcolor="#0055aa", bold=True),
+            selection_style=Style(color="#000040", bgcolor="#00a8a8"),
+            syntax_styles={
+                "heading": Style(color="#ffff55", bold=True),
+                "heading.marker": Style(color="#55ffff"),
+                "bold": Style(color="#ffffff", bold=True),
+                "italic": Style(color="#a8e6ff", italic=True),
+                "inline_code": Style(color="#55ffff", bgcolor="#00005c"),
+                "list.marker": Style(color="#55ffff", bold=True),
+                "link.label": Style(color="#55ffff", underline=True),
+                "punctuation.special": Style(color="#55ffff"),
+                "yaml.field": Style(color="#ffff55", bold=True),
+            },
+        ),
+    ]
 
 
 ROCIN_CSS = """
@@ -79,7 +216,7 @@ Screen {
     width: 1fr;
     height: 1fr;
     align: center top;
-    padding: 0 2;
+    padding: 1 3 0 3;
 }
 
 #editor-column {
@@ -126,7 +263,7 @@ Screen {
 /* Modal styling */
 ModalScreen {
     align: center middle;
-    background: rgba(0, 0, 0, 0.65);
+    background: rgba(0, 0, 0, 0.55);
 }
 
 .modal-box {
@@ -162,47 +299,130 @@ ModalScreen {
     padding: 0 1;
 }
 
-/* ---- Theme: WordStar Classic Blue ---- */
-Screen.theme-wordstar-blue {
-    background: #000084;
-    color: #f0f4ff;
+/* ---- Theme: Paper (inspired by Yorick Peterse's vim-paper) ---- */
+Screen.theme-paper {
+    background: #f2eede;
+    color: #1c1b18;
+    scrollbar-color: #c2bcab;
+    scrollbar-color-hover: #8a8475;
+    scrollbar-color-active: #555249;
+    scrollbar-background: #eae5d5;
 }
-Screen.theme-wordstar-blue #status-bar {
-    background: #00a8a8;
-    color: #000040;
+Screen.theme-paper #status-bar {
+    background: #d8d5c7;
+    color: #1c1b18;
 }
-Screen.theme-wordstar-blue #help-bar {
-    background: #00005c;
-    color: #ffff55;
-    border-bottom: solid #00a8a8;
+Screen.theme-paper #help-bar {
+    background: #eae5d5;
+    color: #555249;
+    border-bottom: solid #c9c3b2;
 }
-Screen.theme-wordstar-blue #binder-pane {
-    background: #00006e;
-    border-right: solid #00a8a8;
+Screen.theme-paper #binder-pane {
+    background: #eae5d5;
+    border-right: solid #c9c3b2;
 }
-Screen.theme-wordstar-blue #binder-header,
-Screen.theme-wordstar-blue #reference-header {
-    background: #000050;
-    color: #55ffff;
+Screen.theme-paper #binder-header,
+Screen.theme-paper #reference-header {
+    background: #dfdacc;
+    color: #3a3730;
 }
-Screen.theme-wordstar-blue #binder-tree,
-Screen.theme-wordstar-blue #main-editor,
-Screen.theme-wordstar-blue #reference-editor {
-    background: #000084;
-    color: #f4f7ff;
+Screen.theme-paper #binder-tree {
+    background: #eae5d5;
+    color: #2b2924;
 }
-Screen.theme-wordstar-blue #reference-pane {
-    background: #00006e;
-    border-left: solid #00a8a8;
+Screen.theme-paper #binder-tree > .tree--cursor {
+    background: #d8d5c7;
+    color: #1c1b18;
+    text-style: bold;
 }
-Screen.theme-wordstar-blue #message-bar {
-    background: #000050;
-    color: #ffff55;
+Screen.theme-paper #binder-tree > .tree--highlight {
+    background: #e2ddcd;
+    color: #1c1b18;
 }
-Screen.theme-wordstar-blue .modal-box {
-    background: #00006e;
-    color: #f4f7ff;
-    border: double #55ffff;
+Screen.theme-paper #binder-tree > .tree--guides {
+    color: #c2bcab;
+}
+Screen.theme-paper #editor-shell,
+Screen.theme-paper #main-editor {
+    background: #f2eede;
+    color: #1c1b18;
+}
+Screen.theme-paper #reference-pane,
+Screen.theme-paper #reference-editor {
+    background: #eeead9;
+    color: #1c1b18;
+}
+Screen.theme-paper #reference-pane {
+    border-left: solid #c9c3b2;
+}
+Screen.theme-paper #message-bar {
+    background: #eae5d5;
+    color: #555249;
+}
+Screen.theme-paper .modal-box {
+    background: #f2eede;
+    color: #1c1b18;
+    border: double #8a8475;
+}
+Screen.theme-paper Input {
+    background: #eae5d5;
+    color: #1c1b18;
+    border: tall #c9c3b2;
+}
+Screen.theme-paper Input:focus {
+    border: tall #555249;
+}
+Screen.theme-paper ListView {
+    background: #eae5d5;
+    color: #1c1b18;
+    border: solid #c9c3b2;
+}
+Screen.theme-paper ListItem.--highlight {
+    background: #d8d5c7;
+    color: #1c1b18;
+}
+
+/* ---- Theme: Dark Monochrome ---- */
+Screen.theme-dark-mono {
+    background: #15171c;
+    color: #e4e7ec;
+}
+Screen.theme-dark-mono #status-bar {
+    background: #2b303b;
+    color: #f8fafc;
+}
+Screen.theme-dark-mono #help-bar {
+    background: #1b1e25;
+    color: #98a2b3;
+    border-bottom: solid #343b48;
+}
+Screen.theme-dark-mono #binder-pane {
+    background: #181b21;
+    border-right: solid #343b48;
+}
+Screen.theme-dark-mono #binder-header,
+Screen.theme-dark-mono #reference-header {
+    background: #20242c;
+    color: #d0d5dd;
+}
+Screen.theme-dark-mono #binder-tree,
+Screen.theme-dark-mono #main-editor,
+Screen.theme-dark-mono #reference-editor {
+    background: #15171c;
+    color: #e4e7ec;
+}
+Screen.theme-dark-mono #reference-pane {
+    background: #181b21;
+    border-left: solid #343b48;
+}
+Screen.theme-dark-mono #message-bar {
+    background: #1b1e25;
+    color: #98a2b3;
+}
+Screen.theme-dark-mono .modal-box {
+    background: #1b1e25;
+    color: #e4e7ec;
+    border: double #667085;
 }
 
 /* ---- Theme: Amber CRT ---- */
@@ -291,89 +511,46 @@ Screen.theme-phosphor-green .modal-box {
     border: double #33ff66;
 }
 
-/* ---- Theme: Dark Monochrome ---- */
-Screen.theme-dark-mono {
-    background: #15171c;
-    color: #e4e7ec;
+/* ---- Theme: WordStar Classic Blue ---- */
+Screen.theme-wordstar-blue {
+    background: #000084;
+    color: #f0f4ff;
 }
-Screen.theme-dark-mono #status-bar {
-    background: #2b303b;
-    color: #f8fafc;
+Screen.theme-wordstar-blue #status-bar {
+    background: #00a8a8;
+    color: #000040;
 }
-Screen.theme-dark-mono #help-bar {
-    background: #1b1e25;
-    color: #98a2b3;
-    border-bottom: solid #343b48;
+Screen.theme-wordstar-blue #help-bar {
+    background: #00005c;
+    color: #ffff55;
+    border-bottom: solid #00a8a8;
 }
-Screen.theme-dark-mono #binder-pane {
-    background: #181b21;
-    border-right: solid #343b48;
+Screen.theme-wordstar-blue #binder-pane {
+    background: #00006e;
+    border-right: solid #00a8a8;
 }
-Screen.theme-dark-mono #binder-header,
-Screen.theme-dark-mono #reference-header {
-    background: #20242c;
-    color: #d0d5dd;
+Screen.theme-wordstar-blue #binder-header,
+Screen.theme-wordstar-blue #reference-header {
+    background: #000050;
+    color: #55ffff;
 }
-Screen.theme-dark-mono #binder-tree,
-Screen.theme-dark-mono #main-editor,
-Screen.theme-dark-mono #reference-editor {
-    background: #15171c;
-    color: #e4e7ec;
+Screen.theme-wordstar-blue #binder-tree,
+Screen.theme-wordstar-blue #main-editor,
+Screen.theme-wordstar-blue #reference-editor {
+    background: #000084;
+    color: #f4f7ff;
 }
-Screen.theme-dark-mono #reference-pane {
-    background: #181b21;
-    border-left: solid #343b48;
+Screen.theme-wordstar-blue #reference-pane {
+    background: #00006e;
+    border-left: solid #00a8a8;
 }
-Screen.theme-dark-mono #message-bar {
-    background: #1b1e25;
-    color: #98a2b3;
+Screen.theme-wordstar-blue #message-bar {
+    background: #000050;
+    color: #ffff55;
 }
-Screen.theme-dark-mono .modal-box {
-    background: #1b1e25;
-    color: #e4e7ec;
-    border: double #667085;
-}
-
-/* ---- Theme: Light Paper ---- */
-Screen.theme-light-paper {
-    background: #fbf8f1;
-    color: #1f1d1a;
-}
-Screen.theme-light-paper #status-bar {
-    background: #2b2723;
-    color: #fbf8f1;
-}
-Screen.theme-light-paper #help-bar {
-    background: #f1ece0;
-    color: #4a443b;
-    border-bottom: solid #cfc7b8;
-}
-Screen.theme-light-paper #binder-pane {
-    background: #f4efe4;
-    border-right: solid #cfc7b8;
-}
-Screen.theme-light-paper #binder-header,
-Screen.theme-light-paper #reference-header {
-    background: #e8e1d1;
-    color: #2b2723;
-}
-Screen.theme-light-paper #binder-tree,
-Screen.theme-light-paper #main-editor,
-Screen.theme-light-paper #reference-editor {
-    background: #fbf8f1;
-    color: #1f1d1a;
-}
-Screen.theme-light-paper #reference-pane {
-    background: #f4efe4;
-    border-left: solid #cfc7b8;
-}
-Screen.theme-light-paper #message-bar {
-    background: #f1ece0;
-    color: #4a443b;
-}
-Screen.theme-light-paper .modal-box {
-    background: #f4efe4;
-    color: #1f1d1a;
-    border: double #5c5449;
+Screen.theme-wordstar-blue .modal-box {
+    background: #00006e;
+    color: #f4f7ff;
+    border: double #55ffff;
 }
 """

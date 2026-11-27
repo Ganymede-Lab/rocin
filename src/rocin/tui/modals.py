@@ -27,7 +27,15 @@ from rocin.core import (
 from rocin.core.frontmatter import parse_where_clauses
 
 
-class PromptModal(ModalScreen[str | None]):
+class _ThemedModal(ModalScreen):
+    """Base modal screen that inherits Rocin's active color theme class."""
+
+    def _apply_active_theme(self) -> None:
+        theme = getattr(self.app, "active_theme", "paper")
+        self.add_class(f"theme-{theme}")
+
+
+class PromptModal(_ThemedModal):
     """Simple keyboard-driven text prompt modal."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
@@ -46,6 +54,7 @@ class PromptModal(ModalScreen[str | None]):
             yield Static(self._hint, classes="modal-hint")
 
     def on_mount(self) -> None:
+        self._apply_active_theme()
         self.query_one("#prompt-input", Input).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -55,7 +64,7 @@ class PromptModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class NewNoteModal(ModalScreen[dict[str, Any] | None]):
+class NewNoteModal(_ThemedModal):
     """Create a note/scene with template, tags, and optional custom YAML key=val fields."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
@@ -83,6 +92,7 @@ class NewNoteModal(ModalScreen[dict[str, Any] | None]):
             yield Static("Tab between fields · Enter to create · Esc to cancel", classes="modal-hint")
 
     def on_mount(self) -> None:
+        self._apply_active_theme()
         self.query_one("#nn-title", Input).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -113,7 +123,7 @@ class NewNoteModal(ModalScreen[dict[str, Any] | None]):
         self.dismiss(None)
 
 
-class QuickOpenModal(ModalScreen[Path | None]):
+class QuickOpenModal(_ThemedModal):
     """Fuzzy search + extensible YAML key=val filter modal for jumping to any note."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
@@ -135,6 +145,7 @@ class QuickOpenModal(ModalScreen[Path | None]):
             yield Static("↑/↓ select · Enter open · Esc cancel", classes="modal-hint")
 
     def on_mount(self) -> None:
+        self._apply_active_theme()
         self._populate_list()
         self.query_one("#qo-input", Input).focus()
 
@@ -193,7 +204,7 @@ class QuickOpenModal(ModalScreen[Path | None]):
         self.dismiss(None)
 
 
-class SnapshotModal(ModalScreen[str | None]):
+class SnapshotModal(_ThemedModal):
     """Inspect, diff, create, or restore plain-file snapshots for the active note."""
 
     BINDINGS = [
@@ -216,6 +227,7 @@ class SnapshotModal(ModalScreen[str | None]):
             yield Static("[N] Take snapshot now · [R] Restore selected (auto-backups current) · [Esc] Close", classes="modal-hint")
 
     def on_mount(self) -> None:
+        self._apply_active_theme()
         self._reload()
 
     def _reload(self) -> None:
@@ -260,7 +272,7 @@ class SnapshotModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class CompileModal(ModalScreen[str | None]):
+class CompileModal(_ThemedModal):
     """Compile ordered Draft Binder to Markdown, SMF HTML, or Pandoc/Typst outputs."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
@@ -287,6 +299,7 @@ class CompileModal(ModalScreen[str | None]):
             yield Static("Enter to compile · Esc to cancel", classes="modal-hint")
 
     def on_mount(self) -> None:
+        self._apply_active_theme()
         self.query_one("#cmp-fmt", Input).focus()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -304,7 +317,7 @@ class CompileModal(ModalScreen[str | None]):
         self.dismiss(None)
 
 
-class ProjectModal(ModalScreen[str | None]):
+class ProjectModal(_ThemedModal):
     """Switch active Rocin project or create a new one."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
@@ -323,6 +336,7 @@ class ProjectModal(ModalScreen[str | None]):
             yield Static("↑/↓ + Enter select existing · Type name + Enter create new · Esc cancel", classes="modal-hint")
 
     def on_mount(self) -> None:
+        self._apply_active_theme()
         lv = self.query_one("#proj-list", ListView)
         for idx, name in enumerate(self._choices):
             is_cur = (name == "global" and self._active is None) or (name == self._active)

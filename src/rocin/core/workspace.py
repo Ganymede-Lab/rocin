@@ -67,7 +67,7 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "active_project": None,
-    "theme": "wordstar-blue",
+    "theme": "paper",
     "help_level": 1,
     "column_width": 78,
     "typewriter_scroll": False,

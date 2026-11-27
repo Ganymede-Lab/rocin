@@ -10,6 +10,7 @@ from textual.widgets import TextArea
 
 from rocin.core.frontmatter import dump_document, extract_title, parse_document
 from rocin.core.workspace import count_words
+from rocin.tui.themes import build_editor_themes, resolve_theme_name
 
 
 class RocinEditor(TextArea):
@@ -23,6 +24,9 @@ class RocinEditor(TextArea):
             tab_behavior="indent",
             **kwargs,
         )
+        for ta_theme in build_editor_themes():
+            self.register_theme(ta_theme)
+        self.theme = "rocin-paper"
         self.file_path: Path | None = None
         self.meta: dict[str, Any] = {}
         self.has_frontmatter: bool = False
@@ -30,6 +34,10 @@ class RocinEditor(TextArea):
         self.typewriter_scroll: bool = False
         self.dirty: bool = False
         self._loading: bool = False
+
+    def apply_rocin_theme(self, theme_name: str) -> None:
+        resolved = resolve_theme_name(theme_name)
+        self.theme = f"rocin-{resolved}"
 
     async def _on_key(self, event: events.Key) -> None:
         interceptor = getattr(self.app, "intercept_chord_key", None)
