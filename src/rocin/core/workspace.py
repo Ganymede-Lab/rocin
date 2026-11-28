@@ -560,6 +560,28 @@ class Workspace:
         atomic_write_text(resolved, updated)
         return self.load_note(resolved)
 
+    def update_note_fields(self, path: Path, updates: dict[str, Any]) -> Note:
+        """Update arbitrary YAML frontmatter keys on a note atomically."""
+        if not updates:
+            return self.load_note(path)
+        resolved = self.ensure_inside_workspace(path, allow_global_templates=False)
+        if is_icloud_evicted(resolved) and not materialize_icloud_file(resolved):
+            raise RuntimeError(f"'{resolved.name}' is offloaded in iCloud and cannot be edited offline.")
+
+        raw = resolved.read_text(encoding="utf-8", errors="replace")
+        meta, body, has_fm = parse_document(raw)
+        for key, value in updates.items():
+            clean_key = key.strip()
+            if not clean_key:
+                continue
+            if value is None or value == "":
+                meta.pop(clean_key, None)
+            else:
+                meta[clean_key] = value
+        updated = dump_document(meta, body, include_empty_frontmatter=has_fm or bool(meta))
+        atomic_write_text(resolved, updated)
+        return self.load_note(resolved)
+
     def trash_note(self, path: Path) -> Path:
         """Safely archive a note into .trash/ inside the workspace instead of permanently deleting."""
         resolved = self.ensure_inside_workspace(path)

@@ -308,6 +308,20 @@ ModalScreen {
     border: double $accent;
 }
 
+.modal-wide {
+    width: 104;
+    max-width: 96%;
+    height: 82%;
+    max-height: 92%;
+    padding: 1 2;
+    border: double $accent;
+}
+
+.dv-table {
+    height: 1fr;
+    margin: 1 0;
+}
+
 .modal-title {
     text-style: bold;
     margin-bottom: 1;
@@ -459,6 +473,32 @@ Screen.theme-paper .diff-view {
     color: #2a2621;
     border: solid #b8ae97;
 }
+Screen.theme-paper .modal-wide {
+    background: #eae2cc;
+    color: #2a2621;
+    border: double #8a806e;
+}
+Screen.theme-paper DataTable {
+    background: #e2dac4;
+    color: #2a2621;
+    border: solid #b8ae97;
+}
+Screen.theme-paper DataTable > .datatable--header {
+    background: #d4cbb3;
+    color: #24201b;
+    text-style: bold;
+}
+Screen.theme-paper DataTable > .datatable--cursor {
+    background: #2a2621;
+    color: #eae2cc;
+    text-style: bold;
+}
+Screen.theme-paper DataTable > .datatable--even-row {
+    background: #e6dec8;
+}
+Screen.theme-paper DataTable > .datatable--odd-row {
+    background: #e2dac4;
+}
 
 /* ---- Theme: Sepia Night (Nighttime Low-Blue Dark) ---- */
 Screen.theme-sepia-night {
@@ -583,6 +623,32 @@ Screen.theme-sepia-night .diff-view {
     color: #d8cebc;
     border: solid #3a332a;
 }
+Screen.theme-sepia-night .modal-wide {
+    background: #231f1a;
+    color: #d8cebc;
+    border: double #7d7364;
+}
+Screen.theme-sepia-night DataTable {
+    background: #1e1b17;
+    color: #d8cebc;
+    border: solid #3a332a;
+}
+Screen.theme-sepia-night DataTable > .datatable--header {
+    background: #2c2721;
+    color: #eae0ce;
+    text-style: bold;
+}
+Screen.theme-sepia-night DataTable > .datatable--cursor {
+    background: #d8cebc;
+    color: #1e1b17;
+    text-style: bold;
+}
+Screen.theme-sepia-night DataTable > .datatable--even-row {
+    background: #221e19;
+}
+Screen.theme-sepia-night DataTable > .datatable--odd-row {
+    background: #1e1b17;
+}
 
 /* ---- Theme: Dark Monochrome ---- */
 Screen.theme-dark-mono {
@@ -680,6 +746,26 @@ Screen.theme-dark-mono .diff-view {
     background: #15171c;
     color: #e4e7ec;
     border: solid #343b48;
+}
+Screen.theme-dark-mono .modal-wide {
+    background: #1b1e25;
+    color: #e4e7ec;
+    border: double #667085;
+}
+Screen.theme-dark-mono DataTable {
+    background: #15171c;
+    color: #e4e7ec;
+    border: solid #343b48;
+}
+Screen.theme-dark-mono DataTable > .datatable--header {
+    background: #2b303b;
+    color: #f8fafc;
+    text-style: bold;
+}
+Screen.theme-dark-mono DataTable > .datatable--cursor {
+    background: #e4e7ec;
+    color: #15171c;
+    text-style: bold;
 }
 
 /* ---- Theme: Amber CRT ---- */
@@ -779,6 +865,26 @@ Screen.theme-amber-crt .diff-view {
     color: #ffb000;
     border: solid #996500;
 }
+Screen.theme-amber-crt .modal-wide {
+    background: #1c150a;
+    color: #ffb000;
+    border: double #ffb000;
+}
+Screen.theme-amber-crt DataTable {
+    background: #141008;
+    color: #ffb000;
+    border: solid #996500;
+}
+Screen.theme-amber-crt DataTable > .datatable--header {
+    background: #241b0c;
+    color: #ffe08a;
+    text-style: bold;
+}
+Screen.theme-amber-crt DataTable > .datatable--cursor {
+    background: #ffb000;
+    color: #141008;
+    text-style: bold;
+}
 
 /* ---- Theme: Phosphor Green ---- */
 Screen.theme-phosphor-green {
@@ -877,6 +983,26 @@ Screen.theme-phosphor-green .diff-view {
     color: #33ff66;
     border: solid #1c8c3a;
 }
+Screen.theme-phosphor-green .modal-wide {
+    background: #0b1c10;
+    color: #33ff66;
+    border: double #33ff66;
+}
+Screen.theme-phosphor-green DataTable {
+    background: #07130a;
+    color: #33ff66;
+    border: solid #1c8c3a;
+}
+Screen.theme-phosphor-green DataTable > .datatable--header {
+    background: #0e2615;
+    color: #b3ffc6;
+    text-style: bold;
+}
+Screen.theme-phosphor-green DataTable > .datatable--cursor {
+    background: #33ff66;
+    color: #07130a;
+    text-style: bold;
+}
 
 /* ---- Theme: WordStar Classic Blue ---- */
 Screen.theme-wordstar-blue {
@@ -974,5 +1100,25 @@ Screen.theme-wordstar-blue .diff-view {
     background: #000050;
     color: #f4f7ff;
     border: solid #00a8a8;
+}
+Screen.theme-wordstar-blue .modal-wide {
+    background: #00006e;
+    color: #f4f7ff;
+    border: double #55ffff;
+}
+Screen.theme-wordstar-blue DataTable {
+    background: #000050;
+    color: #f4f7ff;
+    border: solid #00a8a8;
+}
+Screen.theme-wordstar-blue DataTable > .datatable--header {
+    background: #00a8a8;
+    color: #000040;
+    text-style: bold;
+}
+Screen.theme-wordstar-blue DataTable > .datatable--cursor {
+    background: #ffff55;
+    color: #000040;
+    text-style: bold;
 }
 """

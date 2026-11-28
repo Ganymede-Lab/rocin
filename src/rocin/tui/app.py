@@ -23,6 +23,7 @@ from rocin.core import (
     Workspace,
     create_project,
     create_snapshot,
+    extract_dataview_blocks,
     get_workspace,
     is_icloud_evicted,
     list_projects,
@@ -35,6 +36,7 @@ from rocin.tui.editor import RocinEditor
 from rocin.tui.modals import (
     CompileModal,
     ConfirmModal,
+    DataviewModal,
     MoveToFolderModal,
     NewNoteModal,
     ProjectModal,
@@ -840,6 +842,40 @@ class RocinApp(App[None]):
             self._refresh_chrome()
         self.query_one("#reference-editor", RocinEditor).focus()
         self._set_message("Reference pane focused (Ctrl-Q K open note · Esc editor)")
+
+    def cmd_dataview_dialog(self) -> None:
+        self._autosave_tick()
+        main_ed = self.query_one("#main-editor", RocinEditor)
+        context_note = None
+        note_queries: list[str] = []
+        if main_ed.file_path is not None and main_ed.file_path.exists():
+            context_note = self.workspace.load_note(main_ed.file_path)
+            note_queries = extract_dataview_blocks(context_note.content)
+
+        def on_done(result: dict[str, Any] | None) -> None:
+            if not result:
+                return
+            edited_paths: list[Path] = result.get("edited") or []
+            for p in edited_paths:
+                self._reload_if_open(p)
+            if edited_paths:
+                self._rebuild_binder_tree()
+                self._refresh_chrome()
+
+            action = result.get("action")
+            target_path = result.get("path")
+            if action == "open_main" and isinstance(target_path, Path):
+                self._open_in_main(target_path)
+                self.query_one("#main-editor", RocinEditor).focus()
+                self._set_message(f"Opened {target_path.name} from Dataview")
+            elif action == "open_reference" and isinstance(target_path, Path):
+                self._open_in_reference(target_path)
+                self._set_message(f"Opened {target_path.name} in Reference Split")
+
+        self.push_screen(
+            DataviewModal(self.workspace, context_note=context_note, note_queries=note_queries),
+            on_done,
+        )
 
     def cmd_find_in_scene(self) -> None:
         ed = self._active_editor()

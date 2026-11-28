@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import shlex
 from pathlib import Path
 from typing import Any
@@ -10,9 +11,12 @@ from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import ModalScreen
-from textual.widgets import Input, Label, ListItem, ListView, Static
+from textual.widgets import DataTable, Input, Label, ListItem, ListView, Static
 
 from rocin.core import (
+    PRESET_QUERIES,
+    DataviewResult,
+    DataviewSyntaxError,
     Note,
     Snapshot,
     Workspace,
@@ -25,6 +29,7 @@ from rocin.core import (
     list_snapshots,
     matches_where,
     restore_snapshot,
+    run_dataview_query,
 )
 from rocin.core.frontmatter import parse_where_clauses
 
@@ -476,3 +481,201 @@ class ConfirmModal(_ThemedModal):
 
     def action_cancel(self) -> None:
         self.dismiss(False)
+
+
+def _coerce_yaml_input(raw: str) -> Any:
+    low = raw.strip().lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    if re.fullmatch(r"-?\d+", raw.strip()):
+        return int(raw.strip())
+    return raw
+
+
+class DataviewModal(_ThemedModal):
+    """Interactive Dataview TABLE/LIST dashboard with presets, row jump, and inline YAML edit."""
+
+    BINDINGS = [
+        ("escape", "cancel", "Close"),
+    ]
+
+    def __init__(
+        self,
+        workspace: Workspace,
+        context_note: Note | None = None,
+        note_queries: list[str] | None = None,
+    ) -> None:
+        super().__init__()
+        self._ws = workspace
+        self._context_note = context_note
+        self._note_queries = note_queries or []
+        self._initial_query = (
+            self._note_queries[0] if self._note_queries else PRESET_QUERIES[0][2]
+        )
+        self._result: DataviewResult | None = None
+        self._edited_paths: set[Path] = set()
+
+    def compose(self) -> ComposeResult:
+        preset_bits = [f"[{k}]{name}" for k, name, _ in PRESET_QUERIES]
+        if self._note_queries:
+            preset_bits.insert(0, "[0]Note Block")
+        presets_line = "  ".join(preset_bits)
+        with Vertical(classes="modal-wide"):
+            yield Label(f"Dataview — {self._ws.name}", classes="modal-title", markup=False)
+            yield Static(f"Presets: {presets_line}   ([/] Edit query)", id="dv-presets", markup=False)
+            yield Input(value=self._initial_query, placeholder="TABLE title, pov, status FROM draft WHERE ...", id="dv-query")
+            yield Static("", id="dv-status", markup=False)
+            yield DataTable(id="dv-table", classes="dv-table", cursor_type="row", zebra_stripes=True)
+            yield Static(
+                "[Enter] Open in Papyrus · [R] Open in Ref Split · [E] Edit YAML · [/] Edit Query · [Esc] Close",
+                classes="modal-hint",
+                markup=False,
+            )
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+        self._run_query(self._initial_query)
+        self.query_one("#dv-table", DataTable).focus()
+
+    def _run_query(self, query_text: str) -> None:
+        table = self.query_one("#dv-table", DataTable)
+        status = self.query_one("#dv-status", Static)
+        table.clear(columns=True)
+        try:
+            result = run_dataview_query(self._ws, query_text, context_note=self._context_note)
+        except DataviewSyntaxError as exc:
+            self._result = None
+            status.update(f"Query error: {exc}")
+            return
+
+        self._result = result
+        for col in result.columns:
+            table.add_column(col.label, key=col.field)
+        for idx, row in enumerate(result.rows):
+            table.add_row(*row.values, key=str(idx))
+
+        count = len(result.rows)
+        noun = "note" if count == 1 else "notes"
+        status.update(f"{count} {noun} matched")
+
+    def _selected_note(self) -> Note | None:
+        if self._result is None or not self._result.rows:
+            return None
+        table = self.query_one("#dv-table", DataTable)
+        row_idx = table.cursor_row
+        if row_idx is None or not (0 <= row_idx < len(self._result.rows)):
+            return None
+        return self._result.rows[row_idx].note
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        if event.input.id == "dv-query":
+            self._run_query(event.value.strip())
+            self.query_one("#dv-table", DataTable).focus()
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        note = self._selected_note()
+        if note is not None:
+            self.dismiss(
+                {
+                    "action": "open_main",
+                    "path": note.path,
+                    "edited": list(self._edited_paths),
+                }
+            )
+
+    def _open_inline_yaml_edit(self) -> None:
+        note = self._selected_note()
+        if note is None:
+            return
+
+        def on_done(raw: str | None) -> None:
+            if not raw:
+                return
+            try:
+                tokens = shlex.split(raw)
+            except ValueError:
+                tokens = raw.split()
+            updates: dict[str, Any] = {}
+            for tok in tokens:
+                if "=" in tok:
+                    k, v = tok.split("=", 1)
+                    if k.strip():
+                        updates[k.strip()] = _coerce_yaml_input(v.strip())
+            if not updates:
+                self.query_one("#dv-status", Static).update("Use key=value format (e.g. status=revise)")
+                return
+            try:
+                self._ws.update_note_fields(note.path, updates)
+            except (ValueError, RuntimeError) as exc:
+                self.query_one("#dv-status", Static).update(f"Edit failed: {exc}")
+                return
+            self._edited_paths.add(note.path.resolve())
+            q = self.query_one("#dv-query", Input).value.strip()
+            self._run_query(q)
+            self.query_one("#dv-table", DataTable).focus()
+
+        self.app.push_screen(
+            PromptModal(
+                f"Edit YAML — {note.title}",
+                placeholder='e.g. status=revise pov="Kaelen Vance" act=2 (empty value removes key)',
+            ),
+            on_done,
+        )
+
+    def on_key(self, event: events.Key) -> None:
+        inp = self.query_one("#dv-query", Input)
+        table = self.query_one("#dv-table", DataTable)
+
+        if inp.has_focus:
+            if event.key in ("down", "up"):
+                table.focus()
+                if event.key == "down":
+                    table.action_cursor_down()
+                else:
+                    table.action_cursor_up()
+                event.prevent_default()
+                event.stop()
+            return
+
+        key = event.key.lower()
+        if key == "slash" or event.character == "/":
+            inp.focus()
+            event.prevent_default()
+            event.stop()
+            return
+        if key == "r":
+            note = self._selected_note()
+            if note is not None:
+                self.dismiss(
+                    {
+                        "action": "open_reference",
+                        "path": note.path,
+                        "edited": list(self._edited_paths),
+                    }
+                )
+            event.prevent_default()
+            event.stop()
+            return
+        if key == "e":
+            self._open_inline_yaml_edit()
+            event.prevent_default()
+            event.stop()
+            return
+        if key == "0" and self._note_queries:
+            inp.value = self._note_queries[0]
+            self._run_query(self._note_queries[0])
+            event.prevent_default()
+            event.stop()
+            return
+        for preset_key, _, preset_query in PRESET_QUERIES:
+            if key == preset_key:
+                inp.value = preset_query
+                self._run_query(preset_query)
+                event.prevent_default()
+                event.stop()
+                return
+
+    def action_cancel(self) -> None:
+        self.dismiss({"action": "close", "edited": list(self._edited_paths)})

@@ -30,6 +30,7 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("b", "Focus Binder", "focus_binder"),
         ("e", "Focus Editor", "focus_editor"),
         ("v", "Focus Ref Pane", "focus_reference"),
+        ("d", "Dataview Table", "dataview_dialog"),
         ("f", "Find in Scene", "find_in_scene"),
         ("g", "Search / Filter", "quick_open"),
         ("p", "Quick Open", "quick_open"),
@@ -82,7 +83,7 @@ def render_help_ribbon(help_level: int, pending_prefix: str | None = None) -> st
     # Help level 2: classic multi-row WordStar command summary
     rows = [
         " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [M]ove [U/J]Order [X]Trash [B]Snap [H]ist [C]ompile [P]roj",
-        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [P]QuickOpen [F]ind (^L Next) [S]cratch [K]RefOpen [R]Top [C]End",
+        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [D]ataview [P]QuickOpen [F]ind (^L Next) [S]cratch [K]RefOpen [R]Top [C]End",
         " ^O LAYOUT:     [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en   | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
     ]
     return "\n".join(rows)

@@ -2,6 +2,13 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [Unreleased — 0.4.0-dev]
+
+### Added
+- **Dataview Query Engine (`rocin.core.dataview`):** Safe declarative `TABLE` / `LIST` query language (no `eval`) supporting `FROM`, `WHERE` (`=`, `!=`, `>`, `>=`, `<`, `<=`, `CONTAINS`, `!CONTAINS`, `EXISTS`, `!EXISTS`, `AND`, `OR`, `NOT`, parentheses), multi-column `SORT`, `LIMIT`, `AS` column aliases, built-in virtual fields (`title`, `kind`, `word_count`, `mtime`, `tags`, `file`, `path`), arbitrary nested YAML frontmatter fields, `{{this.<field>}}` context substitution, and ```` ```dataview ```` fenced block extraction.
+- **`scribe query` CLI command:** Run ad-hoc Dataview queries (`scribe -p <proj> query 'TABLE ...'`), execute embedded ```` ```dataview ```` blocks in a note (`--from-note`), or emit JSON (`--json`).
+- **Interactive Rocin Dataview Table (`Ctrl-Q D`):** Themed `DataTable` dashboard across all 6 themes with presets (`1`–`4`, plus `0` for active note's ```` ```dataview ```` block), live query bar (`/`), row-jump to Papyrus (`Enter`) or right-hand Reference Split (`R`), and inline YAML field editing (`E`) with atomic saves.
+
 ## [0.3.0] — 2026-11-27
 
 ### Security

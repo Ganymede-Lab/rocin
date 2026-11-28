@@ -65,6 +65,12 @@ List available snapshots for the matching note.
 Compile the ordered Draft Binder into \fBmarkdown\fR or Standard Manuscript
 Format \fBhtml\fR (built\-in), or \fBpdf\fR/\fBdocx\fR/\fBepub\fR when
 \fBtypst\fR or \fBpandoc\fR is installed.
+.TP
+.BI query " " \fR[\fP\fIquery\fP\fR]\fP\ \fR[\fP\-\-from\-note\ \fInote\fP\fR]\fP\ \fR[\fP\-\-json\fR]\fP
+Run an Obsidian\-Dataview\-inspired \fBTABLE\fR or \fBLIST\fR query across
+YAML frontmatter fields (\fBFROM\fR, \fBWHERE\fR, \fBSORT\fR, \fBLIMIT\fR),
+or execute embedded \fB```dataview\fR blocks from a note with
+\fB\-\-from\-note\fR.
 .SH ENVIRONMENT
 .TP
 .B EDITOR

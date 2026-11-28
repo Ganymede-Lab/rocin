@@ -14,12 +14,16 @@ from pathlib import Path
 from rocin import __version__
 from rocin.core import (
     BUILTIN_DIRS,
+    DataviewSyntaxError,
     Workspace,
     compile_manuscript,
     create_project,
     create_snapshot,
     default_custom_template,
     exists_or_evicted,
+    extract_dataview_blocks,
+    format_result_json,
+    format_result_text,
     get_workspace,
     is_icloud_evicted,
     list_projects,
@@ -28,6 +32,7 @@ from rocin.core import (
     materialize_icloud_file,
     matches_where,
     normalize_template_name,
+    run_dataview_query,
     sanitize_tag,
     save_config,
     validate_template_name,
@@ -49,6 +54,8 @@ KNOWN_LONG_FLAGS = {
     "author",
     "label",
     "version",
+    "json",
+    "from-note",
 }
 
 
@@ -419,6 +426,40 @@ def cmd_compile(args: argparse.Namespace) -> None:
     print(f"Compiled to {result}")
 
 
+def cmd_query(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    queries: list[str] = []
+    context_note = None
+
+    if args.from_note:
+        matches = _find_matching_notes(ws, args.from_note)
+        if not matches:
+            print(f"No notes matching '{args.from_note}'.", file=sys.stderr)
+            sys.exit(1)
+        context_note = matches[0]
+        queries = extract_dataview_blocks(context_note.content)
+        if not queries:
+            print(f"No ```dataview blocks found in '{context_note.title}'.", file=sys.stderr)
+            sys.exit(1)
+    elif args.query:
+        queries = [args.query]
+    else:
+        queries = ["TABLE title, kind, status, word_count, mtime FROM * SORT mtime DESC"]
+
+    for idx, q in enumerate(queries):
+        try:
+            res = run_dataview_query(ws, q, context_note=context_note)
+        except DataviewSyntaxError as exc:
+            print(f"Query error: {exc}", file=sys.stderr)
+            sys.exit(1)
+        if idx > 0 and not args.as_json:
+            print()
+        if args.as_json:
+            print(format_result_json(res))
+        else:
+            print(format_result_text(res))
+
+
 def normalize_argv(argv: list[str]) -> list[str]:
     normalized = []
     for arg in argv:
@@ -537,6 +578,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_comp.add_argument("--title", help="Override manuscript title")
     p_comp.add_argument("--author", help="Author name")
     p_comp.set_defaults(func=cmd_compile)
+
+    p_query = sub.add_parser("query", help="Run a Dataview TABLE/LIST query across notes")
+    p_query.add_argument("query", nargs="?", help='Dataview query, e.g. \'TABLE title, pov, status FROM draft\'')
+    p_query.add_argument(
+        "--from-note",
+        help="Execute ```dataview blocks embedded in the matching note",
+    )
+    p_query.add_argument("--json", dest="as_json", action="store_true", help="Output JSON")
+    p_query.set_defaults(func=cmd_query)
 
     return parser
 
