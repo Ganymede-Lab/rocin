@@ -1060,6 +1060,11 @@ class PropertiesModal(_ThemedModal):
             return
         spec = self._specs[idx]
         hint = f"key: {spec.name} · widget: {spec.widget}"
+        if spec.widget == "progress":
+            if spec.mode == "value":
+                hint += f" · mode: value (0..{spec.max_value}, step {spec.step})"
+            else:
+                hint += f" · mode: words (step {spec.step}w)"
         if spec.options:
             hint += f" · options: {' | '.join(spec.options)}"
         elif spec.source:
@@ -1113,7 +1118,7 @@ class PropertiesModal(_ThemedModal):
                     if spec.widget == "rating":
                         num = max(0, min(spec.max_value, num))
                     elif spec.widget == "progress":
-                        num = max(0, num)
+                        num = max(0, min(spec.max_value, num)) if spec.mode == "value" else max(0, num)
                     self._meta[spec.name] = num
                 except ValueError:
                     self.query_one("#prop-detail", Static).update(f"Expected integer for {spec.name}.")
@@ -1380,7 +1385,7 @@ class PapyrusDeckModal(_ThemedModal):
                     if spec.widget == "rating":
                         num = max(0, min(spec.max_value, num))
                     elif spec.widget == "progress":
-                        num = max(0, num)
+                        num = max(0, min(spec.max_value, num)) if spec.mode == "value" else max(0, num)
                     self._meta[spec.name] = num
                 except ValueError:
                     self.query_one("#deck-status", Static).update(f"Expected integer for {spec.name}.")

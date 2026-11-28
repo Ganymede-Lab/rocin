@@ -258,6 +258,27 @@ Screen {
     height: 1fr;
 }
 
+#papyrus-hud {
+    height: auto;
+    padding: 0 1;
+    margin-bottom: 1;
+    border-bottom: solid $accent;
+}
+
+#papyrus-hud.hidden {
+    display: none;
+}
+
+#papyrus-hud-fields {
+    height: auto;
+    text-style: bold;
+}
+
+#papyrus-hud-tools {
+    height: 1;
+    opacity: 0.8;
+}
+
 #main-editor {
     width: 100%;
     height: 1fr;
@@ -444,6 +465,16 @@ Screen.theme-paper #main-editor {
     background: #eae2cc;
     color: #2a2621;
 }
+Screen.theme-paper #papyrus-hud {
+    background: #e2dac4;
+    border-bottom: solid #c2b89f;
+}
+Screen.theme-paper #papyrus-hud-fields {
+    color: #2a2621;
+}
+Screen.theme-paper #papyrus-hud-tools {
+    color: #6e6658;
+}
 Screen.theme-paper #reference-pane,
 Screen.theme-paper #reference-editor {
     background: #e6dec8;
@@ -463,6 +494,10 @@ Screen.theme-paper .modal-box {
 }
 ModalScreen.theme-paper {
     background: rgba(42, 38, 33, 0.48);
+    scrollbar-color: #b8ae97;
+    scrollbar-color-hover: #8a806e;
+    scrollbar-color-active: #575045;
+    scrollbar-background: #e2dac4;
 }
 Screen.theme-paper Input {
     background: #e2dac4;
@@ -567,6 +602,10 @@ Screen.theme-sepia-night {
 }
 ModalScreen.theme-sepia-night {
     background: rgba(10, 9, 7, 0.65);
+    scrollbar-color: #4a4237;
+    scrollbar-color-hover: #7d7364;
+    scrollbar-color-active: #a59b8a;
+    scrollbar-background: #231f1a;
 }
 Screen.theme-sepia-night #status-bar {
     background: #2c2721;
@@ -611,6 +650,16 @@ Screen.theme-sepia-night #editor-shell,
 Screen.theme-sepia-night #main-editor {
     background: #1e1b17;
     color: #d8cebc;
+}
+Screen.theme-sepia-night #papyrus-hud {
+    background: #25211b;
+    border-bottom: solid #3a332a;
+}
+Screen.theme-sepia-night #papyrus-hud-fields {
+    color: #e2d9c8;
+}
+Screen.theme-sepia-night #papyrus-hud-tools {
+    color: #968b79;
 }
 Screen.theme-sepia-night #reference-pane,
 Screen.theme-sepia-night #reference-editor {
@@ -759,6 +808,16 @@ Screen.theme-dark-mono #reference-editor {
     background: #15171c;
     color: #e4e7ec;
 }
+Screen.theme-dark-mono #papyrus-hud {
+    background: #1b1e25;
+    border-bottom: solid #343b48;
+}
+Screen.theme-dark-mono #papyrus-hud-fields {
+    color: #f8fafc;
+}
+Screen.theme-dark-mono #papyrus-hud-tools {
+    color: #98a2b3;
+}
 Screen.theme-dark-mono #reference-pane {
     background: #181b21;
     border-left: solid #343b48;
@@ -888,6 +947,16 @@ Screen.theme-amber-crt #main-editor,
 Screen.theme-amber-crt #reference-editor {
     background: #141008;
     color: #ffb000;
+}
+Screen.theme-amber-crt #papyrus-hud {
+    background: #1e170b;
+    border-bottom: solid #996500;
+}
+Screen.theme-amber-crt #papyrus-hud-fields {
+    color: #ffe08a;
+}
+Screen.theme-amber-crt #papyrus-hud-tools {
+    color: #cc8800;
 }
 Screen.theme-amber-crt #reference-pane {
     background: #191309;
@@ -1019,6 +1088,16 @@ Screen.theme-phosphor-green #reference-editor {
     background: #07130a;
     color: #33ff66;
 }
+Screen.theme-phosphor-green #papyrus-hud {
+    background: #0c1f11;
+    border-bottom: solid #1c8c3a;
+}
+Screen.theme-phosphor-green #papyrus-hud-fields {
+    color: #b3ffc6;
+}
+Screen.theme-phosphor-green #papyrus-hud-tools {
+    color: #26b84b;
+}
 Screen.theme-phosphor-green #reference-pane {
     background: #0a190e;
     border-left: solid #1c8c3a;
@@ -1148,6 +1227,16 @@ Screen.theme-wordstar-blue #main-editor,
 Screen.theme-wordstar-blue #reference-editor {
     background: #000084;
     color: #f4f7ff;
+}
+Screen.theme-wordstar-blue #papyrus-hud {
+    background: #00005c;
+    border-bottom: solid #00a8a8;
+}
+Screen.theme-wordstar-blue #papyrus-hud-fields {
+    color: #ffff55;
+}
+Screen.theme-wordstar-blue #papyrus-hud-tools {
+    color: #55ffff;
 }
 Screen.theme-wordstar-blue #reference-pane {
     background: #00006e;

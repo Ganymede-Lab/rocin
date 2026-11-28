@@ -108,6 +108,72 @@ class TestSchemasAndValidation(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Broken character link", out.getvalue())
 
+    def test_value_mode_progress_meter_and_papyrus_hud_formatter(self) -> None:
+        from rocin.core import (
+            FieldSpec,
+            NoteSchema,
+            cycle_widget_value,
+            format_papyrus_hud_fields,
+            format_widget_value,
+        )
+
+        pct_spec = FieldSpec(
+            name="draft_completion",
+            widget="progress",
+            label="Draft Completion",
+            mode="value",
+            max_value=100,
+            step=25,
+            unit="%",
+        )
+        self.assertEqual(format_widget_value(pct_spec, 50), "[█████░░░░░]  50%")
+        self.assertEqual(cycle_widget_value(pct_spec, 75, 1, self.ws), 100)
+        self.assertEqual(cycle_widget_value(pct_spec, 100, 1, self.ws), 100)  # clamped at max
+        self.assertEqual(cycle_widget_value(pct_spec, 0, -1, self.ws), 0)  # clamped at 0
+
+        passes_spec = FieldSpec(
+            name="revision_passes",
+            widget="progress",
+            label="Revisions",
+            mode="value",
+            max_value=3,
+            step=1,
+            unit="passes",
+        )
+        self.assertEqual(format_widget_value(passes_spec, 2), "[███████░░░]  66% (2/3 passes)")
+
+        schema = NoteSchema(
+            kind="scene",
+            title="Scene Properties",
+            fields=[
+                FieldSpec(name="status", widget="select", label="Status", options=["draft", "revise"]),
+                FieldSpec(name="word_goal", widget="progress", label="Word Goal", mode="words", step=250),
+                pct_spec,
+            ],
+        )
+        hud = format_papyrus_hud_fields(
+            schema,
+            {"status": "revise", "word_goal": 100, "draft_completion": 50},
+            word_count=60,
+        )
+        self.assertIn("Status: revise", hud)
+        self.assertIn("Word Goal [██████░░░░]  60% (60/100w)", hud)
+        self.assertIn("Draft Completion [█████░░░░░]  50%", hud)
+
+        # Explicit papyrus.pinned filters and orders the strip
+        pinned_hud = format_papyrus_hud_fields(
+            schema,
+            {
+                "status": "revise",
+                "word_goal": 100,
+                "draft_completion": 50,
+                "papyrus": {"pinned": ["word_goal"]},
+            },
+            word_count=60,
+        )
+        self.assertIn("Word Goal", pinned_hud)
+        self.assertNotIn("Status:", pinned_hud)
+
 
 class TestPropertiesModalTUI(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:

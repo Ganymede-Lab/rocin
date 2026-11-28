@@ -362,6 +362,51 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertIn("region", schema.field_map())
             self.assertIn("climate", schema.field_map())
 
+    async def test_live_papyrus_header_strip_progress_and_toggle(self) -> None:
+        self.ws.update_note_fields(
+            self.scene.path,
+            {"word_goal": 20, "status": "revise", "tension": 4},
+        )
+        app = RocinApp(project="pilot-book")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            hud = app.query_one("#papyrus-hud")
+            hud_fields = app.query_one("#papyrus-hud-fields")
+            editor = app.query_one("#main-editor", RocinEditor)
+
+            # Visible by default on scenes with live YAML widgets + progress bar
+            self.assertFalse(hud.has_class("hidden"))
+            initial_hud = str(hud_fields.render())
+            self.assertIn("Status: revise", initial_hud)
+            self.assertIn("POV Character: Kaelen Vance", initial_hud)
+            self.assertIn("★★★★☆", initial_hud)
+            self.assertIn("Word Goal [", initial_hud)
+
+            # Typing more prose updates the live Word Goal progress bar immediately
+            editor.insert("\none two three four five six seven eight nine ten eleven twelve.\n")
+            await pilot.pause()
+            updated_hud = str(hud_fields.render())
+            self.assertIn("100%", updated_hud)
+
+            # Ctrl-O Y toggles Papyrus YAML Strip OFF and ON
+            await pilot.press("ctrl+o", "y")
+            await pilot.pause()
+            self.assertFalse(app.show_papyrus_hud)
+            self.assertTrue(hud.has_class("hidden"))
+
+            await pilot.press("ctrl+o", "y")
+            await pilot.pause()
+            self.assertTrue(app.show_papyrus_hud)
+            self.assertFalse(hud.has_class("hidden"))
+
+            # Zen Mode hides the HUD and restores it cleanly on exit
+            await pilot.press("ctrl+o", "z")
+            await pilot.pause()
+            self.assertTrue(hud.has_class("hidden"))
+            await pilot.press("ctrl+o", "z")
+            await pilot.pause()
+            self.assertFalse(hud.has_class("hidden"))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

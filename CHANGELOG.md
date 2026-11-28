@@ -2,6 +2,13 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.5] — 2026-11-28
+
+### Added
+- **Live Papyrus YAML Header Strip (`Ctrl-O Y`):** A collapsible, themed 2-line YAML strip pinned cleanly above the prose inside the Papyrus column displaying live-updating YAML widgets (including real-time word-goal progress bars as you type) and quick YAML tool shortcuts (`^K Y Properties`, `^O P Papyrus Deck`, `^Q D Dataview`, `^O Y Hide Strip`). Auto-hides on Scratchpad and in Zen Mode (`Ctrl-O Z`), persists via `show_papyrus_hud` in `config.yaml`, and supports custom pinning via `papyrus.pinned: [...]`.
+- **Value/Meter Progress Widgets (`mode: value`):** `progress` schema widgets now support both `mode: words` (live word count vs goal, default) and `mode: value` (numeric progress meters like Draft Completion `%` or Revision Passes `2/3 passes` with custom `max`, `step`, and `unit`), including clamping and `scribe schemas validate` range checks.
+- **Themed modal scrollbars:** Added warm `scrollbar-color` styling to `ModalScreen.theme-paper` and `ModalScreen.theme-sepia-night` so modal list scrollbars blend seamlessly with the palette.
+
 ## [0.4.4] — 2026-11-28
 
 ### Fixed

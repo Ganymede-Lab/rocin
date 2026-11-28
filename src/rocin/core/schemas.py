@@ -139,9 +139,11 @@ class FieldSpec:
     options: list[str] = field(default_factory=list)
     source: str | None = None  # for widget == "link" (e.g. "character", "location", "*")
     default: Any = None
-    max_value: int = 5  # for widget == "rating"
+    max_value: int = 5  # for widget == "rating" (1-10) or widget == "progress" mode="value"
     step: int = 1  # for widget in ("number", "progress")
     required: bool = False
+    mode: str = "words"  # for widget == "progress": "words" (live word count) or "value" (numeric meter)
+    unit: str = ""  # optional suffix for value meters / numbers (e.g. "%", "passes")
 
     def display_label(self) -> str:
         return self.label or self.name.replace("_", " ").replace("-", " ").title()
@@ -191,11 +193,21 @@ def _parse_schema_dict(
             raw_opts = spec.get("options")
             options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
             source = str(spec["source"]).strip().lower() if spec.get("source") else None
-            try:
-                max_val = max(1, min(10, int(spec.get("max", 5))))
-            except (TypeError, ValueError):
-                max_val = 5
-            default_step = 250 if widget == "progress" else 1
+            raw_mode = str(spec.get("mode") or "words").strip().lower()
+            mode = "value" if (widget == "progress" and raw_mode == "value") else "words"
+            unit = str(spec.get("unit") or "").strip()
+            if widget == "progress" and mode == "value":
+                try:
+                    max_val = max(1, int(spec.get("max", 100)))
+                except (TypeError, ValueError):
+                    max_val = 100
+                default_step = 10 if max_val >= 20 else 1
+            else:
+                try:
+                    max_val = max(1, min(10, int(spec.get("max", 5))))
+                except (TypeError, ValueError):
+                    max_val = 5
+                default_step = 250 if widget == "progress" else 1
             try:
                 step = max(1, int(spec.get("step", default_step)))
             except (TypeError, ValueError):
@@ -211,6 +223,8 @@ def _parse_schema_dict(
                     max_value=max_val,
                     step=step,
                     required=bool(spec.get("required", False)),
+                    mode=mode,
+                    unit=unit,
                 )
             )
     papyrus = raw_data.get("papyrus") if isinstance(raw_data.get("papyrus"), dict) else None
@@ -357,6 +371,22 @@ def format_widget_value(
         return f"{stars} ({num}/{spec.max_value})"
 
     if w == "progress":
+        if spec.mode == "value":
+            if value in (None, ""):
+                return f"[░░░░░░░░░░]   0% (0/{spec.max_value:,}{' ' + spec.unit if spec.unit and spec.unit != '%' else ('%' if spec.unit == '%' else '')})"
+            try:
+                cur = int(value)
+            except (TypeError, ValueError):
+                cur = 0
+            cur = max(0, min(spec.max_value, cur))
+            pct = min(100, int((cur / spec.max_value) * 100)) if spec.max_value > 0 else 0
+            filled = round(pct / 10)
+            bar = "█" * filled + "░" * (10 - filled)
+            if spec.unit == "%":
+                return f"[{bar}] {pct:3d}%"
+            suffix = f" {spec.unit}" if spec.unit else ""
+            return f"[{bar}] {pct:3d}% ({cur:,}/{spec.max_value:,}{suffix})"
+
         try:
             goal = int(value) if value is not None else 0
         except (TypeError, ValueError):
@@ -407,11 +437,15 @@ def cycle_widget_value(
 
     if w in ("number", "progress"):
         try:
-            base = int(current) if current not in (None, "") else (int(spec.default) if spec.default else 0)
+            base = int(current) if current not in (None, "") else (int(spec.default) if spec.default is not None else 0)
         except (TypeError, ValueError):
             base = 0
         next_val = base + (spec.step if delta >= 0 else -spec.step)
-        return max(0, next_val) if w == "progress" else next_val
+        if w == "progress":
+            if spec.mode == "value":
+                return max(0, min(spec.max_value, next_val))
+            return max(0, next_val)
+        return next_val
 
     if w == "select":
         opts = spec.options
@@ -505,6 +539,19 @@ def validate_workspace_schemas(
                             f"Rating '{val}' outside 0..{spec.max_value}.",
                         )
                     )
+                elif (
+                    spec.widget == "progress"
+                    and spec.mode == "value"
+                    and not (0 <= float(val) <= spec.max_value)
+                ):
+                    issues.append(
+                        ValidationIssue(
+                            note.path,
+                            note.title,
+                            spec.name,
+                            f"Progress value '{val}' outside 0..{spec.max_value}.",
+                        )
+                    )
             elif spec.widget == "link" and spec.source:
                 src = spec.source.lower()
                 if src not in link_cache:
@@ -519,3 +566,74 @@ def validate_workspace_schemas(
                         )
                     )
     return issues
+
+
+HUD_SKIP_KEYS = {"type", "title", "name", "date", "created", "tags", "papyrus"}
+
+
+def format_papyrus_hud_fields(
+    schema: NoteSchema,
+    meta: dict[str, Any],
+    word_count: int = 0,
+) -> str:
+    """Format a compact, live-updating YAML widget summary line for the Papyrus Header Strip."""
+    field_map = schema.field_map()
+    pinned: list[str] | None = None
+    note_papyrus = meta.get("papyrus")
+    if isinstance(note_papyrus, dict) and isinstance(note_papyrus.get("pinned"), list):
+        pinned = [str(k).strip() for k in note_papyrus["pinned"] if str(k).strip()]
+    elif isinstance(schema.papyrus, dict) and isinstance(schema.papyrus.get("pinned"), list):
+        pinned = [str(k).strip() for k in schema.papyrus["pinned"] if str(k).strip()]
+
+    specs_to_show: list[FieldSpec] = []
+    if pinned is not None:
+        for key in pinned:
+            specs_to_show.append(field_map.get(key, FieldSpec(name=key, widget="text")))
+    else:
+        seen: set[str] = set()
+        for spec in schema.fields:
+            val = meta.get(spec.name)
+            if val not in (None, "", []):
+                specs_to_show.append(spec)
+                seen.add(spec.name)
+        for key, val in meta.items():
+            k = str(key)
+            if k in seen or k in HUD_SKIP_KEYS or val in (None, "", []):
+                continue
+            if isinstance(val, bool):
+                w = "toggle"
+            elif isinstance(val, list):
+                w = "list"
+            elif isinstance(val, (int, float)):
+                w = "number"
+            else:
+                w = "text"
+            specs_to_show.append(FieldSpec(name=k, widget=w))
+            seen.add(k)
+
+    chips: list[str] = []
+    for spec in specs_to_show:
+        val = meta.get(spec.name)
+        label = spec.display_label()
+        if spec.widget == "progress":
+            chips.append(f"{label} {format_widget_value(spec, val, word_count=word_count)}")
+        elif spec.widget == "rating":
+            chips.append(f"{label} {format_widget_value(spec, val)}")
+        elif spec.widget == "toggle":
+            mark = "[x]" if bool(val) else "[ ]"
+            chips.append(f"{label} {mark}")
+        elif spec.widget == "list":
+            text = ", ".join(str(x) for x in val) if isinstance(val, list) else str(val or "")
+            if text:
+                chips.append(f"{label}: {text}")
+        elif val not in (None, ""):
+            unit = f" {spec.unit}" if (spec.widget == "number" and spec.unit and spec.unit != "%") else (
+                "%" if (spec.widget == "number" and spec.unit == "%") else ""
+            )
+            chips.append(f"{label}: {val}{unit}")
+        elif pinned is not None:
+            chips.append(f"{label}: (unset)")
+
+    if not chips:
+        return "No YAML properties set yet — press Ctrl-K Y to configure."
+    return "  ·  ".join(chips)

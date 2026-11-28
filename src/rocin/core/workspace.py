@@ -73,6 +73,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "column_width": 78,
     "typewriter_scroll": False,
     "show_frontmatter": False,
+    "show_papyrus_hud": True,
     "show_binder": True,
     "show_reference": False,
 }

@@ -21,15 +21,18 @@ from rocin.core import (
     ActionOutcome,
     Binder,
     BinderNode,
+    NoteSchema,
     Workspace,
     create_project,
     create_snapshot,
     extract_dataview_blocks,
+    format_papyrus_hud_fields,
     get_workspace,
     is_icloud_evicted,
     list_projects,
     load_config,
     materialize_icloud_file,
+    resolve_schema_for_note,
     save_config,
 )
 from rocin.tui.chords import CHORD_ACTION_MAP, CHORD_PREFIXES, render_help_ribbon
@@ -96,9 +99,10 @@ class RocinApp(App[None]):
         self.show_binder: bool = bool(self.config.get("show_binder", True))
         self.show_reference: bool = bool(self.config.get("show_reference", False))
         self.show_frontmatter: bool = bool(self.config.get("show_frontmatter", False))
+        self.show_papyrus_hud: bool = bool(self.config.get("show_papyrus_hud", True))
         self.typewriter_scroll: bool = bool(self.config.get("typewriter_scroll", False))
         self.zen_mode: bool = False
-        self._pre_zen_state: tuple[bool, bool, int] = (True, False, 1)
+        self._pre_zen_state: tuple[bool, bool, int, bool] = (True, False, 1, True)
 
         self.pending_prefix: str | None = None
         self.last_search: str = ""
@@ -106,6 +110,7 @@ class RocinApp(App[None]):
         self._selected_binder_path: Path | None = None
         self._other_draft_words: int = 0
         self._main_in_draft: bool = False
+        self._active_schema: NoteSchema | None = None
 
     def compose(self) -> ComposeResult:
         yield Static("", id="status-bar", markup=False)
@@ -116,6 +121,13 @@ class RocinApp(App[None]):
                 yield RocinTree("Binder", id="binder-tree")
             with Vertical(id="editor-shell"):
                 with Vertical(id="editor-column"):
+                    with Vertical(id="papyrus-hud"):
+                        yield Static("", id="papyrus-hud-fields", markup=False)
+                        yield Static(
+                            "^K Y Properties  ·  ^O P Papyrus Deck  ·  ^Q D Dataview  ·  ^O Y Hide Strip",
+                            id="papyrus-hud-tools",
+                            markup=False,
+                        )
                     yield RocinEditor(id="main-editor")
             with Vertical(id="reference-pane"):
                 yield Static(
@@ -147,6 +159,7 @@ class RocinApp(App[None]):
         self.config["show_binder"] = self.show_binder
         self.config["show_reference"] = self.show_reference
         self.config["show_frontmatter"] = self.show_frontmatter
+        self.config["show_papyrus_hud"] = self.show_papyrus_hud
         self.config["typewriter_scroll"] = self.typewriter_scroll
         save_config(self.config, root_dir=self.workspace.root_dir)
 
@@ -157,15 +170,35 @@ class RocinApp(App[None]):
         self.query_one("#main-editor", RocinEditor).apply_rocin_theme(self.active_theme)
         self.query_one("#reference-editor", RocinEditor).apply_rocin_theme(self.active_theme)
 
+    def _is_scratchpad_open(self) -> bool:
+        editor = self.query_one("#main-editor", RocinEditor)
+        if editor.file_path is None:
+            return True
+        try:
+            return editor.file_path.resolve() == self.workspace.scratchpad.resolve()
+        except OSError:
+            return False
+
+    def _refresh_active_schema(self) -> None:
+        editor = self.query_one("#main-editor", RocinEditor)
+        if editor.file_path is None or not editor.file_path.exists() or self._is_scratchpad_open():
+            self._active_schema = None
+            return
+        note = self.workspace.load_note(editor.file_path)
+        self._active_schema = resolve_schema_for_note(self.workspace, note)
+
     def _apply_layout_visibility(self) -> None:
         binder_pane = self.query_one("#binder-pane")
         ref_pane = self.query_one("#reference-pane")
         help_bar = self.query_one("#help-bar", Static)
+        hud = self.query_one("#papyrus-hud")
 
         binder_pane.set_class(not self.show_binder, "hidden")
         ref_pane.set_class(not self.show_reference, "hidden")
         hide_help = (self.help_level <= 0) and (self.pending_prefix is None)
         help_bar.set_class(hide_help, "hidden")
+        hide_hud = (not self.show_papyrus_hud) or self.zen_mode or self._is_scratchpad_open()
+        hud.set_class(hide_hud, "hidden")
 
         editor = self.query_one("#main-editor", RocinEditor)
         editor.typewriter_scroll = self.typewriter_scroll
@@ -214,6 +247,14 @@ class RocinApp(App[None]):
         ref_mod = " *MOD" if ref.dirty else ""
         ref_title = ref.doc_title if ref.file_path else "Empty (Ctrl-Q K to open)"
         self.query_one("#reference-header", Static).update(f"REF ▸ {ref_title}{ref_mod}")
+
+        hud = self.query_one("#papyrus-hud")
+        hide_hud = (not self.show_papyrus_hud) or self.zen_mode or self._is_scratchpad_open()
+        hud.set_class(hide_hud, "hidden")
+        if not hide_hud:
+            schema = self._active_schema or NoteSchema(kind="note", title="Properties", fields=[])
+            hud_text = format_papyrus_hud_fields(schema, editor.meta, word_count=scene_words)
+            self.query_one("#papyrus-hud-fields", Static).update(hud_text)
 
     # --- Binder Tree ---
     def _rebuild_binder_tree(self, select_node_id: str | None = None) -> None:
@@ -315,7 +356,9 @@ class RocinApp(App[None]):
         if editor.dirty and editor.file_path is not None:
             self._save_editor(editor, force=False)
         editor.load_file(path, show_frontmatter=self.show_frontmatter)
+        self._refresh_active_schema()
         self._recompute_draft_words()
+        self._apply_layout_visibility()
         self._refresh_chrome()
 
     def _open_in_reference(self, path: Path) -> None:
@@ -529,6 +572,7 @@ class RocinApp(App[None]):
         ed = self._active_editor()
         had_conflict = ed.conflict_mtime_ns is not None or ed.has_external_change()
         if self._save_editor(ed, force=True):
+            self._refresh_active_schema()
             self._rebuild_binder_tree()
             self._refresh_chrome()
             if not had_conflict:
@@ -615,6 +659,7 @@ class RocinApp(App[None]):
                     ed.load_file(target, show_frontmatter=ed.show_frontmatter)
                 else:
                     ed.clear_document()
+        self._refresh_active_schema()
 
     def cmd_rename_node(self) -> None:
         node = self.binder.find_node(self._selected_binder_node_id) if self._selected_binder_node_id else None
@@ -811,6 +856,7 @@ class RocinApp(App[None]):
         def on_done(changed: bool | None) -> None:
             if changed and ed.file_path is not None:
                 ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                self._refresh_active_schema()
                 self._rebuild_binder_tree()
                 self._refresh_chrome()
                 self._set_message(f"Updated YAML properties on {ed.file_path.name}")
@@ -1006,6 +1052,7 @@ class RocinApp(App[None]):
                 return
             if outcome.meta_changed and ed.file_path is not None:
                 ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                self._refresh_active_schema()
                 self._rebuild_binder_tree()
                 self._refresh_chrome()
             if outcome.insert_text:
@@ -1090,16 +1137,37 @@ class RocinApp(App[None]):
         self._save_preferences()
         self._set_message(f"Theme: {THEME_LABELS[self.active_theme]}")
 
+    def cmd_toggle_papyrus_hud(self) -> None:
+        self.show_papyrus_hud = not self.show_papyrus_hud
+        if self.show_papyrus_hud:
+            self.zen_mode = False
+            self._refresh_active_schema()
+        self._apply_layout_visibility()
+        self._save_preferences()
+        self._refresh_chrome()
+        self._set_message(f"Papyrus YAML Strip: {'ON' if self.show_papyrus_hud else 'OFF'}")
+
     def cmd_toggle_zen(self) -> None:
         if not self.zen_mode:
-            self._pre_zen_state = (self.show_binder, self.show_reference, self.help_level)
+            self._pre_zen_state = (
+                self.show_binder,
+                self.show_reference,
+                self.help_level,
+                self.show_papyrus_hud,
+            )
             self.show_binder = False
             self.show_reference = False
             self.help_level = 0
+            self.show_papyrus_hud = False
             self.zen_mode = True
             self._set_message("Zen Mode ON (Ctrl-O Z to restore)")
         else:
-            self.show_binder, self.show_reference, self.help_level = self._pre_zen_state
+            (
+                self.show_binder,
+                self.show_reference,
+                self.help_level,
+                self.show_papyrus_hud,
+            ) = self._pre_zen_state
             self.zen_mode = False
             self._set_message("Zen Mode OFF")
         self._apply_layout_visibility()

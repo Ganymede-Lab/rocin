@@ -115,11 +115,21 @@ def _parse_widget_item(item: Any) -> FieldSpec | None:
     raw_opts = item.get("options")
     options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
     source = str(item["source"]).strip().lower() if item.get("source") else None
-    try:
-        max_val = max(1, min(10, int(item.get("max", 5))))
-    except (TypeError, ValueError):
-        max_val = 5
-    default_step = 250 if wtype == "progress" else 1
+    raw_mode = str(item.get("mode") or "words").strip().lower()
+    mode = "value" if (wtype == "progress" and raw_mode == "value") else "words"
+    unit = str(item.get("unit") or "").strip()
+    if wtype == "progress" and mode == "value":
+        try:
+            max_val = max(1, int(item.get("max", 100)))
+        except (TypeError, ValueError):
+            max_val = 100
+        default_step = 10 if max_val >= 20 else 1
+    else:
+        try:
+            max_val = max(1, min(10, int(item.get("max", 5))))
+        except (TypeError, ValueError):
+            max_val = 5
+        default_step = 250 if wtype == "progress" else 1
     try:
         step = max(1, int(item.get("step", default_step)))
     except (TypeError, ValueError):
@@ -134,6 +144,8 @@ def _parse_widget_item(item: Any) -> FieldSpec | None:
         max_value=max_val,
         step=step,
         required=bool(item.get("required", False)),
+        mode=mode,
+        unit=unit,
     )
 
 
