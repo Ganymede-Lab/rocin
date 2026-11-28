@@ -41,6 +41,7 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("k", "Open in Ref Pane", "open_in_reference"),
     ],
     "ctrl+o": [
+        ("p", "Papyrus Deck", "papyrus_deck"),
         ("b", "Toggle Binder", "toggle_binder"),
         ("r", "Toggle Ref Split", "toggle_reference"),
         ("f", "Toggle Raw YAML", "toggle_frontmatter"),
@@ -85,6 +86,6 @@ def render_help_ribbon(help_level: int, pending_prefix: str | None = None) -> st
     rows = [
         " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [M]ove [U/J]Order [X]Trash [Y]AML [B]Snap [H]ist [C]ompile [P]roj",
         " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [D]ataview [P]QuickOpen [F]ind (^L Next) [S]cratch [K]RefOpen [R]Top [C]End",
-        " ^O LAYOUT:     [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en   | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
+        " ^O LAYOUT:     [P]apyrusDeck [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
     ]
     return "\n".join(rows)

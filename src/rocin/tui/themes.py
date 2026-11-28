@@ -322,6 +322,27 @@ ModalScreen {
     margin: 1 0;
 }
 
+.deck-section-label {
+    text-style: bold;
+    margin-top: 1;
+}
+
+.deck-widgets {
+    height: 7;
+    margin: 0 0 1 0;
+}
+
+.deck-table {
+    height: 1fr;
+    min-height: 6;
+    margin: 0 0 1 0;
+}
+
+.deck-actions {
+    padding: 0 1;
+    text-style: bold;
+}
+
 .modal-title {
     text-style: bold;
     margin-bottom: 1;

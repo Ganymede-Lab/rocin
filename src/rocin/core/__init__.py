@@ -33,6 +33,16 @@ from rocin.core.icloud import (
     materialize_icloud_file,
     path_from_icloud_placeholder,
 )
+from rocin.core.papyrus import (
+    ALLOWED_ACTIONS,
+    ActionOutcome,
+    PapyrusActionSpec,
+    PapyrusDeckSpec,
+    PapyrusTableSpec,
+    execute_papyrus_action,
+    interpolate_this,
+    resolve_papyrus_deck,
+)
 from rocin.core.schemas import (
     ALLOWED_WIDGET_TYPES,
     BUILTIN_SCHEMAS,
@@ -75,7 +85,9 @@ from rocin.core.workspace import (
 )
 
 __all__ = [
+    "ALLOWED_ACTIONS",
     "ALLOWED_WIDGET_TYPES",
+    "ActionOutcome",
     "BUILTIN_DIRS",
     "BUILTIN_SCHEMAS",
     "Binder",
@@ -89,6 +101,9 @@ __all__ = [
     "Note",
     "NoteSchema",
     "PRESET_QUERIES",
+    "PapyrusActionSpec",
+    "PapyrusDeckSpec",
+    "PapyrusTableSpec",
     "RESERVED_TEMPLATE_NAMES",
     "Snapshot",
     "ValidationIssue",
@@ -104,6 +119,7 @@ __all__ = [
     "diff_snapshot",
     "discover_schemas",
     "dump_document",
+    "execute_papyrus_action",
     "extract_dataview_blocks",
     "extract_tags",
     "extract_title",
@@ -115,6 +131,7 @@ __all__ = [
     "get_root_dir",
     "get_workspace",
     "icloud_placeholder_for",
+    "interpolate_this",
     "is_icloud_evicted",
     "is_icloud_placeholder",
     "list_projects",
@@ -129,6 +146,7 @@ __all__ = [
     "path_from_icloud_placeholder",
     "render_template",
     "resolve_link_options",
+    "resolve_papyrus_deck",
     "resolve_schema_for_note",
     "restore_snapshot",
     "run_dataview_query",

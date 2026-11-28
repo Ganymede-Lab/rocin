@@ -18,6 +18,7 @@ from textual.widgets.tree import TreeNode
 
 from rocin import __version__
 from rocin.core import (
+    ActionOutcome,
     Binder,
     BinderNode,
     Workspace,
@@ -39,6 +40,7 @@ from rocin.tui.modals import (
     DataviewModal,
     MoveToFolderModal,
     NewNoteModal,
+    PapyrusDeckModal,
     ProjectModal,
     PromptModal,
     PropertiesModal,
@@ -959,6 +961,51 @@ class RocinApp(App[None]):
             self._set_message("Logged quick note to scratchpad.md")
 
         self.push_screen(PromptModal("Quick Capture to Scratchpad", placeholder="Jot a fleeting idea..."), on_done)
+
+    def cmd_papyrus_deck(self) -> None:
+        ed = self._active_editor()
+        if ed.file_path is None or not ed.file_path.exists():
+            self._set_message("No active file for Papyrus Deck.")
+            return
+        self._save_editor(ed, force=False)
+        note = self.workspace.load_note(ed.file_path)
+
+        def on_done(outcome: ActionOutcome | None) -> None:
+            if outcome is None:
+                return
+            if outcome.meta_changed and ed.file_path is not None:
+                ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                self._rebuild_binder_tree()
+                self._refresh_chrome()
+            if outcome.insert_text:
+                ed.insert(outcome.insert_text)
+                ed.focus()
+            if outcome.open_reference is not None:
+                self._open_in_reference(outcome.open_reference)
+            if outcome.open_main is not None:
+                self._open_in_main(outcome.open_main)
+                self.query_one("#main-editor", RocinEditor).focus()
+            for mode in outcome.toggle_modes:
+                if mode == "zen":
+                    self.cmd_toggle_zen()
+                elif mode == "binder":
+                    self.cmd_toggle_binder()
+                elif mode == "reference":
+                    self.cmd_toggle_reference()
+                elif mode == "frontmatter":
+                    self.cmd_toggle_frontmatter()
+                elif mode == "typewriter":
+                    self.cmd_toggle_typewriter()
+                elif mode == "theme":
+                    self.cmd_cycle_theme()
+            if outcome.run_query:
+                self.push_screen(
+                    DataviewModal(self.workspace, context_note=note, note_queries=[outcome.run_query])
+                )
+            if outcome.message:
+                self._set_message(outcome.message)
+
+        self.push_screen(PapyrusDeckModal(self.workspace, note), on_done)
 
     def cmd_toggle_binder(self) -> None:
         self.show_binder = not self.show_binder

@@ -2,9 +2,10 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
-## [Unreleased — 0.4.0-dev]
+## [0.4.0] — 2026-11-28
 
 ### Added
+- **Papyrus Pop-up Windows (`rocin.core.papyrus` & `Ctrl-O P`):** YAML-framed interactive pop-up decks over the Papyrus editor combining live editable YAML widgets, selectable embedded Dataview tables (with `open_main`, `open_reference`, or `insert_link` row actions), and 1-keystroke declarative actions (`1`–`9`) from a strict security allowlist (`set_field`, `cycle_field`, `snapshot`, `open_reference`, `open_main`, `insert_snippet`, `insert_link`, `run_query`, `toggle_view`, bounded `batch`). Configurable per-note via frontmatter `papyrus:`, per-kind in `schemas/<kind>.yaml`, or ready immediately with built-in Scene/Character Decks.
 - **Dataview Query Engine (`rocin.core.dataview`):** Safe declarative `TABLE` / `LIST` query language (no `eval`) supporting `FROM`, `WHERE` (`=`, `!=`, `>`, `>=`, `<`, `<=`, `CONTAINS`, `!CONTAINS`, `EXISTS`, `!EXISTS`, `AND`, `OR`, `NOT`, parentheses), multi-column `SORT`, `LIMIT`, `AS` column aliases, built-in virtual fields (`title`, `kind`, `word_count`, `mtime`, `tags`, `file`, `path`), arbitrary nested YAML frontmatter fields, `{{this.<field>}}` context substitution, and ```` ```dataview ```` fenced block extraction.
 - **`scribe query` CLI command:** Run ad-hoc Dataview queries (`scribe -p <proj> query 'TABLE ...'`), execute embedded ```` ```dataview ```` blocks in a note (`--from-note`), or emit JSON (`--json`).
 - **Interactive Rocin Dataview Table (`Ctrl-Q D`):** Themed `DataTable` dashboard across all 6 themes with presets (`1`–`4`, plus `0` for active note's ```` ```dataview ```` block), live query bar (`/`), row-jump to Papyrus (`Enter`) or right-hand Reference Split (`R`), and inline YAML field editing (`E`) with atomic saves.

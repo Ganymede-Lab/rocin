@@ -15,10 +15,12 @@ from textual.widgets import DataTable, Input, Label, ListItem, ListView, Static
 
 from rocin.core import (
     PRESET_QUERIES,
+    ActionOutcome,
     DataviewResult,
     DataviewSyntaxError,
     FieldSpec,
     Note,
+    PapyrusDeckSpec,
     Snapshot,
     Workspace,
     compile_manuscript,
@@ -27,10 +29,12 @@ from rocin.core import (
     cycle_widget_value,
     detect_compile_backends,
     diff_snapshot,
+    execute_papyrus_action,
     format_widget_value,
     list_projects,
     list_snapshots,
     matches_where,
+    resolve_papyrus_deck,
     resolve_schema_for_note,
     restore_snapshot,
     run_dataview_query,
@@ -906,3 +910,300 @@ class PropertiesModal(_ThemedModal):
                 self.query_one("#prop-detail", Static).update(f"Save error: {exc}")
                 return
         self.dismiss(True)
+
+
+class PapyrusDeckModal(_ThemedModal):
+    """YAML-framed Papyrus Pop-up Window combining live widgets, selectable tables, and safe actions."""
+
+    BINDINGS = [
+        ("escape", "save_and_close", "Close"),
+    ]
+
+    def __init__(self, workspace: Workspace, note: Note) -> None:
+        super().__init__()
+        self._ws = workspace
+        self._note = note
+        self._deck: PapyrusDeckSpec = resolve_papyrus_deck(workspace, note)
+        self._meta: dict[str, Any] = dict(note.meta)
+        self._changed = False
+        self._table_idx = 0
+        self._table_result: DataviewResult | None = None
+
+    def compose(self) -> ComposeResult:
+        action_str = "   ".join(
+            f"[{a.key}] {a.label}" for a in self._deck.actions if a.key
+        ) or "(No custom actions configured)"
+        with Vertical(classes="modal-wide"):
+            yield Label(
+                f"PAPYRUS DECK — {self._deck.title} · {self._note.title} ({self._deck.source})",
+                classes="modal-title",
+                markup=False,
+            )
+            if self._deck.widgets:
+                yield Static("PROPERTIES  (↑/↓ field · ←/→/Space cycle · Enter edit)", classes="deck-section-label", markup=False)
+                yield ListView(id="deck-widgets", classes="deck-widgets")
+            if self._deck.tables:
+                yield Static("", id="deck-table-label", classes="deck-section-label", markup=False)
+                yield DataTable(id="deck-table", classes="deck-table", cursor_type="row", zebra_stripes=True)
+            yield Static(f"ACTIONS:  {action_str}", id="deck-actions", classes="deck-actions", markup=False)
+            yield Static("", id="deck-status", markup=False)
+            yield Static(
+                "[Tab] Switch Panel · [1-9] Run Action · [T] Next Table · [R] Open Row in Ref · [S/Esc] Save & Return",
+                classes="modal-hint",
+                markup=False,
+            )
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+        if self._deck.widgets:
+            self._render_widgets(select_idx=0)
+        if self._deck.tables:
+            self._render_table()
+        if self._deck.widgets:
+            self.query_one("#deck-widgets", ListView).focus()
+        elif self._deck.tables:
+            self.query_one("#deck-table", DataTable).focus()
+
+    def _effective_note(self) -> Note:
+        return Note(
+            kind=self._note.kind,
+            path=self._note.path,
+            rel_path=self._note.rel_path,
+            title=self._note.title,
+            tags=self._note.tags,
+            meta=self._meta,
+            body=self._note.body,
+            content=self._note.content,
+            mtime=self._note.mtime,
+            word_count=self._note.word_count,
+            evicted=self._note.evicted,
+        )
+
+    def _render_widgets(self, select_idx: int | None = None) -> None:
+        if not self._deck.widgets:
+            return
+        lv = self.query_one("#deck-widgets", ListView)
+        cur = select_idx if select_idx is not None else (lv.index or 0)
+        lv.clear()
+        w = max(12, max(len(s.display_label()) for s in self._deck.widgets))
+        for spec in self._deck.widgets:
+            rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
+            lv.append(ListItem(Label(f"{spec.display_label():{w}}  {rendered}", markup=False)))
+        lv.index = max(0, min(cur, len(self._deck.widgets) - 1))
+
+    def _render_table(self) -> None:
+        if not self._deck.tables:
+            return
+        spec = self._deck.tables[self._table_idx]
+        idx_tag = f" ({self._table_idx + 1}/{len(self._deck.tables)} · [T] next)" if len(self._deck.tables) > 1 else ""
+        self.query_one("#deck-table-label", Static).update(
+            f"TABLE: {spec.label}{idx_tag}  [Enter → {spec.on_select}]"
+        )
+        table = self.query_one("#deck-table", DataTable)
+        table.clear(columns=True)
+        try:
+            res = run_dataview_query(self._ws, spec.query, context_note=self._effective_note())
+        except DataviewSyntaxError as exc:
+            self._table_result = None
+            self.query_one("#deck-status", Static).update(f"Table query error: {exc}")
+            return
+        self._table_result = res
+        for col in res.columns:
+            table.add_column(col.label, key=col.field)
+        for idx, row in enumerate(res.rows):
+            table.add_row(*row.values, key=str(idx))
+
+    def _persist_meta_if_changed(self) -> bool:
+        if not self._changed:
+            return False
+        updates: dict[str, Any] = {}
+        all_keys = set(self._note.meta.keys()) | set(self._meta.keys())
+        for k in all_keys:
+            if k not in self._meta:
+                updates[k] = None
+            elif self._note.meta.get(k) != self._meta[k]:
+                updates[k] = self._meta[k]
+        if updates:
+            self._ws.update_note_fields(self._note.path, updates)
+            self._note = self._ws.load_note(self._note.path)
+            self._meta = dict(self._note.meta)
+            self._changed = False
+            return True
+        return False
+
+    def _step_widget(self, delta: int) -> None:
+        if not self._deck.widgets:
+            return
+        lv = self.query_one("#deck-widgets", ListView)
+        if lv.index is None or not (0 <= lv.index < len(self._deck.widgets)):
+            return
+        idx = lv.index
+        spec = self._deck.widgets[idx]
+        if spec.widget in ("text", "list"):
+            self._edit_widget(idx)
+            return
+        self._meta[spec.name] = cycle_widget_value(spec, self._meta.get(spec.name), delta, self._ws)
+        self._changed = True
+        self._render_widgets(select_idx=idx)
+        if self._deck.tables:
+            self._render_table()
+
+    def _edit_widget(self, idx: int) -> None:
+        spec = self._deck.widgets[idx]
+        cur_val = self._meta.get(spec.name)
+        initial = ", ".join(str(x) for x in cur_val) if isinstance(cur_val, list) else ("" if cur_val is None else str(cur_val))
+
+        def on_done(raw: str | None) -> None:
+            if raw is None:
+                return
+            if raw == "":
+                self._meta.pop(spec.name, None)
+            elif spec.widget == "toggle":
+                self._meta[spec.name] = raw.strip().lower() in ("true", "yes", "1", "on")
+            elif spec.widget == "list":
+                self._meta[spec.name] = [p.strip() for p in raw.split(",") if p.strip()]
+            elif spec.widget in ("number", "progress", "rating"):
+                try:
+                    num = int(raw.strip())
+                    if spec.widget == "rating":
+                        num = max(0, min(spec.max_value, num))
+                    elif spec.widget == "progress":
+                        num = max(0, num)
+                    self._meta[spec.name] = num
+                except ValueError:
+                    self.query_one("#deck-status", Static).update(f"Expected integer for {spec.name}.")
+                    return
+            else:
+                self._meta[spec.name] = _coerce_yaml_input(raw)
+            self._changed = True
+            self._render_widgets(select_idx=idx)
+            if self._deck.tables:
+                self._render_table()
+            self.query_one("#deck-widgets", ListView).focus()
+
+        self.app.push_screen(
+            PromptModal(f"Edit '{spec.display_label()}' ({spec.name})", initial=initial),
+            on_done,
+        )
+
+    def _selected_table_note(self) -> Note | None:
+        if self._table_result is None or not self._table_result.rows:
+            return None
+        table = self.query_one("#deck-table", DataTable)
+        row_idx = table.cursor_row
+        if row_idx is None or not (0 <= row_idx < len(self._table_result.rows)):
+            return None
+        return self._table_result.rows[row_idx].note
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        if self._deck.widgets:
+            lv = self.query_one("#deck-widgets", ListView)
+            if lv.index is not None and 0 <= lv.index < len(self._deck.widgets):
+                self._edit_widget(lv.index)
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        note = self._selected_table_note()
+        if note is None or not self._deck.tables:
+            return
+        saved = self._persist_meta_if_changed()
+        mode = self._deck.tables[self._table_idx].on_select
+        outcome = ActionOutcome(meta_changed=saved, close_deck=True)
+        if mode == "open_reference":
+            outcome.open_reference = note.path
+            outcome.message = f"Opened '{note.title}' in Reference Split"
+        elif mode == "insert_link":
+            outcome.insert_text = f"[[{note.title}]]"
+            outcome.message = f"Inserted link [[{note.title}]]"
+        else:
+            outcome.open_main = note.path
+            outcome.message = f"Opened '{note.title}' in Papyrus"
+        self.dismiss(outcome)
+
+    def _trigger_action_key(self, key: str) -> bool:
+        match = next((a for a in self._deck.actions if a.key.lower() == key), None)
+        if match is None:
+            return False
+        # Persist any in-flight widget edits before running snapshot/open actions
+        saved_before = self._persist_meta_if_changed()
+        outcome = execute_papyrus_action(
+            self._ws,
+            self._note,
+            self._meta,
+            match,
+            widget_specs=self._deck.widgets,
+        )
+        if outcome.meta_changed:
+            self._changed = True
+            self._persist_meta_if_changed()
+            self._render_widgets()
+            if self._deck.tables:
+                self._render_table()
+        outcome.meta_changed = outcome.meta_changed or saved_before
+        if outcome.close_deck:
+            self.dismiss(outcome)
+            return True
+        self.query_one("#deck-status", Static).update(outcome.message)
+        return True
+
+    def on_key(self, event: events.Key) -> None:
+        key = event.key.lower()
+
+        # 1-9 declarative action hotkeys work from either panel
+        if key in "123456789" and self._trigger_action_key(key):
+            event.prevent_default()
+            event.stop()
+            return
+
+        if key == "t" and len(self._deck.tables) > 1:
+            self._table_idx = (self._table_idx + 1) % len(self._deck.tables)
+            self._render_table()
+            event.prevent_default()
+            event.stop()
+            return
+
+        if key == "s":
+            self.action_save_and_close()
+            event.prevent_default()
+            event.stop()
+            return
+
+        # Panel-specific shortcuts
+        if self._deck.widgets and self.query_one("#deck-widgets", ListView).has_focus:
+            if key in ("right", "space"):
+                self._step_widget(1)
+                event.prevent_default()
+                event.stop()
+                return
+            if key == "left":
+                self._step_widget(-1)
+                event.prevent_default()
+                event.stop()
+                return
+            if key == "e":
+                lv = self.query_one("#deck-widgets", ListView)
+                if lv.index is not None:
+                    self._edit_widget(lv.index)
+                event.prevent_default()
+                event.stop()
+                return
+
+        if self._deck.tables and self.query_one("#deck-table", DataTable).has_focus:
+            if key == "r":
+                note = self._selected_table_note()
+                if note is not None:
+                    saved = self._persist_meta_if_changed()
+                    self.dismiss(
+                        ActionOutcome(
+                            meta_changed=saved,
+                            open_reference=note.path,
+                            message=f"Opened '{note.title}' in Reference Split",
+                            close_deck=True,
+                        )
+                    )
+                event.prevent_default()
+                event.stop()
+                return
+
+    def action_save_and_close(self) -> None:
+        saved = self._persist_meta_if_changed()
+        self.dismiss(ActionOutcome(meta_changed=saved, message="Papyrus Deck saved." if saved else ""))
