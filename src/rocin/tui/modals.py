@@ -745,19 +745,27 @@ class PropertiesModal(_ThemedModal):
         self._render_rows(select_idx=0)
         self.query_one("#prop-list", ListView).focus()
 
+    def _format_row(self, spec: FieldSpec, name_w: int) -> str:
+        val = self._meta.get(spec.name)
+        rendered = format_widget_value(spec, val, word_count=self._note.word_count)
+        return f"{spec.display_label():{name_w}}  {rendered}"
+
     def _render_rows(self, select_idx: int | None = None) -> None:
         lv = self.query_one("#prop-list", ListView)
         cur_idx = select_idx if select_idx is not None else (lv.index or 0)
-        lv.clear()
         if not self._specs:
+            lv.clear()
             self.query_one("#prop-detail", Static).update("No fields yet. Press [A] to add a YAML key.")
             return
         name_w = max(12, max(len(s.display_label()) for s in self._specs))
-        for spec in self._specs:
-            val = self._meta.get(spec.name)
-            rendered = format_widget_value(spec, val, word_count=self._note.word_count)
-            row_text = f"{spec.display_label():{name_w}}  {rendered}"
-            lv.append(ListItem(Label(row_text, markup=False)))
+        # Update existing rows in-place when count matches (zero flicker / scroll jump)
+        if len(lv.children) == len(self._specs):
+            for idx, spec in enumerate(self._specs):
+                lv.children[idx].query_one(Label).update(self._format_row(spec, name_w))
+        else:
+            lv.clear()
+            for spec in self._specs:
+                lv.append(ListItem(Label(self._format_row(spec, name_w), markup=False)))
         clamped = max(0, min(cur_idx, len(self._specs) - 1))
         lv.index = clamped
         self._update_detail(clamped)
@@ -926,6 +934,7 @@ class PapyrusDeckModal(_ThemedModal):
         self._deck: PapyrusDeckSpec = resolve_papyrus_deck(workspace, note)
         self._meta: dict[str, Any] = dict(note.meta)
         self._changed = False
+        self._any_persisted = False
         self._table_idx = 0
         self._table_result: DataviewResult | None = None
 
@@ -984,11 +993,16 @@ class PapyrusDeckModal(_ThemedModal):
             return
         lv = self.query_one("#deck-widgets", ListView)
         cur = select_idx if select_idx is not None else (lv.index or 0)
-        lv.clear()
         w = max(12, max(len(s.display_label()) for s in self._deck.widgets))
-        for spec in self._deck.widgets:
-            rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
-            lv.append(ListItem(Label(f"{spec.display_label():{w}}  {rendered}", markup=False)))
+        if len(lv.children) == len(self._deck.widgets):
+            for idx, spec in enumerate(self._deck.widgets):
+                rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
+                lv.children[idx].query_one(Label).update(f"{spec.display_label():{w}}  {rendered}")
+        else:
+            lv.clear()
+            for spec in self._deck.widgets:
+                rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
+                lv.append(ListItem(Label(f"{spec.display_label():{w}}  {rendered}", markup=False)))
         lv.index = max(0, min(cur, len(self._deck.widgets) - 1))
 
     def _render_table(self) -> None:
@@ -1024,10 +1038,15 @@ class PapyrusDeckModal(_ThemedModal):
             elif self._note.meta.get(k) != self._meta[k]:
                 updates[k] = self._meta[k]
         if updates:
-            self._ws.update_note_fields(self._note.path, updates)
+            try:
+                self._ws.update_note_fields(self._note.path, updates)
+            except (ValueError, RuntimeError) as exc:
+                self.query_one("#deck-status", Static).update(f"Save error: {exc}")
+                return False
             self._note = self._ws.load_note(self._note.path)
             self._meta = dict(self._note.meta)
             self._changed = False
+            self._any_persisted = True
             return True
         return False
 
@@ -1107,7 +1126,7 @@ class PapyrusDeckModal(_ThemedModal):
             return
         saved = self._persist_meta_if_changed()
         mode = self._deck.tables[self._table_idx].on_select
-        outcome = ActionOutcome(meta_changed=saved, close_deck=True)
+        outcome = ActionOutcome(meta_changed=saved or self._any_persisted, close_deck=True)
         if mode == "open_reference":
             outcome.open_reference = note.path
             outcome.message = f"Opened '{note.title}' in Reference Split"
@@ -1135,10 +1154,11 @@ class PapyrusDeckModal(_ThemedModal):
         if outcome.meta_changed:
             self._changed = True
             self._persist_meta_if_changed()
+            self._any_persisted = True
             self._render_widgets()
             if self._deck.tables:
                 self._render_table()
-        outcome.meta_changed = outcome.meta_changed or saved_before
+        outcome.meta_changed = outcome.meta_changed or saved_before or self._any_persisted
         if outcome.close_deck:
             self.dismiss(outcome)
             return True
@@ -1149,7 +1169,7 @@ class PapyrusDeckModal(_ThemedModal):
         key = event.key.lower()
 
         # 1-9 declarative action hotkeys work from either panel
-        if key in "123456789" and self._trigger_action_key(key):
+        if len(key) == 1 and key in "123456789" and self._trigger_action_key(key):
             event.prevent_default()
             event.stop()
             return
@@ -1194,7 +1214,7 @@ class PapyrusDeckModal(_ThemedModal):
                     saved = self._persist_meta_if_changed()
                     self.dismiss(
                         ActionOutcome(
-                            meta_changed=saved,
+                            meta_changed=saved or self._any_persisted,
                             open_reference=note.path,
                             message=f"Opened '{note.title}' in Reference Split",
                             close_deck=True,
@@ -1206,4 +1226,5 @@ class PapyrusDeckModal(_ThemedModal):
 
     def action_save_and_close(self) -> None:
         saved = self._persist_meta_if_changed()
-        self.dismiss(ActionOutcome(meta_changed=saved, message="Papyrus Deck saved." if saved else ""))
+        changed = saved or self._any_persisted
+        self.dismiss(ActionOutcome(meta_changed=changed, message="Papyrus Deck saved." if changed else ""))

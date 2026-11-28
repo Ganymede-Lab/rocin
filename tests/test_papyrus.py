@@ -114,9 +114,21 @@ class TestPapyrusDeckTUI(unittest.IsolatedAsyncioTestCase):
             reloaded = self.ws.load_note(self.scene.path)
             self.assertEqual(reloaded.meta.get("status"), "revise")
             snaps = list_snapshots(self.ws, self.scene.path)
-            self.assertTrue(any("marked-revised" in s.label for s in snaps))
+            marked_snaps = [s for s in snaps if "marked-revised" in s.label]
+            self.assertTrue(marked_snaps)
+            # Snapshot itself captured the updated `status: revise` (not stale `draft`)!
+            self.assertIn("status: revise", marked_snaps[0].path.read_text(encoding="utf-8"))
 
-            # Press [1] (Open POV in Ref Split -> opens Kaelen Vance and closes deck)
+            # Close with Esc after non-closing action -> Papyrus reloads updated metadata cleanly!
+            await pilot.press("escape")
+            await pilot.pause()
+            main_ed = app.query_one("#main-editor", RocinEditor)
+            self.assertEqual(main_ed.meta.get("status"), "revise")
+            self.assertFalse(main_ed.has_external_change())
+
+            # Reopen Deck and press [1] (Open POV in Ref Split -> opens Kaelen Vance and closes deck)
+            await pilot.press("ctrl+o", "p")
+            await pilot.pause()
             await pilot.press("1")
             await pilot.pause()
             ref_ed = app.query_one("#reference-editor", RocinEditor)

@@ -863,15 +863,7 @@ class RocinApp(App[None]):
         self.query_one("#reference-editor", RocinEditor).focus()
         self._set_message("Reference pane focused (Ctrl-Q K open note · Esc editor)")
 
-    def cmd_dataview_dialog(self) -> None:
-        self._autosave_tick()
-        main_ed = self.query_one("#main-editor", RocinEditor)
-        context_note = None
-        note_queries: list[str] = []
-        if main_ed.file_path is not None and main_ed.file_path.exists():
-            context_note = self.workspace.load_note(main_ed.file_path)
-            note_queries = extract_dataview_blocks(context_note.content)
-
+    def _open_dataview_modal(self, context_note: Any = None, note_queries: list[str] | None = None) -> None:
         def on_done(result: dict[str, Any] | None) -> None:
             if not result:
                 return
@@ -896,6 +888,16 @@ class RocinApp(App[None]):
             DataviewModal(self.workspace, context_note=context_note, note_queries=note_queries),
             on_done,
         )
+
+    def cmd_dataview_dialog(self) -> None:
+        self._autosave_tick()
+        main_ed = self.query_one("#main-editor", RocinEditor)
+        context_note = None
+        note_queries: list[str] = []
+        if main_ed.file_path is not None and main_ed.file_path.exists():
+            context_note = self.workspace.load_note(main_ed.file_path)
+            note_queries = extract_dataview_blocks(context_note.content)
+        self._open_dataview_modal(context_note=context_note, note_queries=note_queries)
 
     def cmd_find_in_scene(self) -> None:
         ed = self._active_editor()
@@ -999,9 +1001,7 @@ class RocinApp(App[None]):
                 elif mode == "theme":
                     self.cmd_cycle_theme()
             if outcome.run_query:
-                self.push_screen(
-                    DataviewModal(self.workspace, context_note=note, note_queries=[outcome.run_query])
-                )
+                self._open_dataview_modal(context_note=note, note_queries=[outcome.run_query])
             if outcome.message:
                 self._set_message(outcome.message)
 

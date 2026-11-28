@@ -2,6 +2,15 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.1] — 2026-11-28
+
+### Fixed
+- **Papyrus Deck batch snapshot ordering:** Flush pending `set_field` YAML edits to disk before a `snapshot` step runs inside a `batch` action so snapshots capture the updated metadata.
+- **Papyrus editor reload after non-closing Deck actions:** Track `_any_persisted` on `PapyrusDeckModal` so pressing `Esc` after a non-closing YAML-mutating action reloads Papyrus immediately without stale `mtime_ns`.
+- **Papyrus Deck `run_query` callback:** Reuse `_open_dataview_modal()` when a Deck action launches Dataview so selecting rows or inline-editing YAML works identically to `Ctrl-Q D`.
+- **In-place widget row updates:** Update existing `ListView` labels in-place inside `PropertiesModal` and `PapyrusDeckModal` when stepping widgets with `←`/`→`/`Space` (zero flicker or scroll jump).
+- **Deck hotkey & save guards:** Require exact single-character match for `1`–`9` hotkeys and surface offline/iCloud save errors cleanly in `#deck-status`.
+
 ## [0.4.0] — 2026-11-28
 
 ### Added

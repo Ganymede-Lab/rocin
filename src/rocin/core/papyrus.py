@@ -368,8 +368,18 @@ def execute_papyrus_action(
 
     if act == "batch":
         messages: list[str] = []
+        pending_updates: dict[str, Any] = {}
         for step in action_spec.steps[:MAX_BATCH_STEPS]:
+            # Flush pending YAML edits to disk before taking a snapshot so snapshot reflects them
+            if step.action == "snapshot" and pending_updates:
+                workspace.update_note_fields(note.path, pending_updates)
+                pending_updates.clear()
+            before_meta = dict(meta)
             sub = execute_papyrus_action(workspace, note, meta, step, widget_specs=widget_specs)
+            if sub.meta_changed:
+                for k, v in meta.items():
+                    if before_meta.get(k) != v:
+                        pending_updates[k] = v
             if sub.message:
                 messages.append(sub.message)
             outcome.meta_changed = outcome.meta_changed or sub.meta_changed
@@ -383,6 +393,8 @@ def execute_papyrus_action(
                 outcome.run_query = sub.run_query
             outcome.toggle_modes.extend(sub.toggle_modes)
             outcome.close_deck = outcome.close_deck or sub.close_deck
+        if pending_updates:
+            workspace.update_note_fields(note.path, pending_updates)
         outcome.message = " · ".join(messages) or f"Ran '{action_spec.label}'."
         return outcome
 
