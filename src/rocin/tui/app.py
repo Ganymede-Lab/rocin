@@ -41,6 +41,7 @@ from rocin.tui.modals import (
     NewNoteModal,
     ProjectModal,
     PromptModal,
+    PropertiesModal,
     QuickOpenModal,
     SnapshotModal,
 )
@@ -782,6 +783,23 @@ class RocinApp(App[None]):
                 self._set_message(msg)
 
         self.push_screen(SnapshotModal(self.workspace, ed.file_path), on_done)
+
+    def cmd_properties_dialog(self) -> None:
+        ed = self._active_editor()
+        if ed.file_path is None or not ed.file_path.exists():
+            self._set_message("No active file for YAML properties.")
+            return
+        self._save_editor(ed, force=False)
+        note = self.workspace.load_note(ed.file_path)
+
+        def on_done(changed: bool | None) -> None:
+            if changed and ed.file_path is not None:
+                ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                self._rebuild_binder_tree()
+                self._refresh_chrome()
+                self._set_message(f"Updated YAML properties on {ed.file_path.name}")
+
+        self.push_screen(PropertiesModal(self.workspace, note), on_done)
 
     def cmd_compile_dialog(self) -> None:
         self._autosave_tick()

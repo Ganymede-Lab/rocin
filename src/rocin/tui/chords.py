@@ -23,6 +23,7 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("x", "Trash/Remove", "trash_node"),
         ("b", "Snapshot Scene", "create_snapshot"),
         ("h", "Snapshot History", "snapshot_history"),
+        ("y", "YAML Properties", "properties_dialog"),
         ("c", "Compile", "compile_dialog"),
         ("p", "Switch Project", "project_dialog"),
     ],
@@ -82,7 +83,7 @@ def render_help_ribbon(help_level: int, pending_prefix: str | None = None) -> st
 
     # Help level 2: classic multi-row WordStar command summary
     rows = [
-        " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [M]ove [U/J]Order [X]Trash [B]Snap [H]ist [C]ompile [P]roj",
+        " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [M]ove [U/J]Order [X]Trash [Y]AML [B]Snap [H]ist [C]ompile [P]roj",
         " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [D]ataview [P]QuickOpen [F]ind (^L Next) [S]cratch [K]RefOpen [R]Top [C]End",
         " ^O LAYOUT:     [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en   | ^P FMT: [B]old [S]Ital [H]dr [Q]uote [D]Break",
     ]

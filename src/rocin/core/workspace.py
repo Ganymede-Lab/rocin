@@ -62,6 +62,7 @@ RESERVED_TEMPLATE_NAMES = {
     "projects",
     "draft",
     "exports",
+    "schemas",
 }
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -343,9 +344,10 @@ class Workspace:
         if resolved == base_resolved or base_resolved in resolved.parents:
             return resolved
         if allow_global_templates:
-            tpl_resolved = self.global_templates_dir.resolve()
-            if resolved == tpl_resolved or tpl_resolved in resolved.parents:
-                return resolved
+            for global_dir in (self.global_templates_dir, self.root_dir / "schemas"):
+                g_resolved = global_dir.resolve()
+                if resolved == g_resolved or g_resolved in resolved.parents:
+                    return resolved
         raise ValueError(f"Refusing to access path outside workspace: {resolved}")
 
     def get_kind_dir(self, kind: str) -> Path:
@@ -385,7 +387,7 @@ class Workspace:
     def iter_note_dirs(self) -> list[tuple[str, Path]]:
         if not self.base_dir.exists():
             return []
-        skip = {"templates", "projects", "exports"}
+        skip = {"templates", "projects", "exports", "schemas"}
         found: list[tuple[str, Path]] = []
         for entry in sorted(self.base_dir.iterdir(), key=lambda p: p.name.lower()):
             if entry.is_symlink() or not entry.is_dir():

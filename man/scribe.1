@@ -71,6 +71,11 @@ Run an Obsidian\-Dataview\-inspired \fBTABLE\fR or \fBLIST\fR query across
 YAML frontmatter fields (\fBFROM\fR, \fBWHERE\fR, \fBSORT\fR, \fBLIMIT\fR),
 or execute embedded \fB```dataview\fR blocks from a note with
 \fB\-\-from\-note\fR.
+.TP
+.BR schemas " [\fBlist\fP | \fBnew\fP \fIkind\fP [\fB\-\-no\-edit\fP] | \fBedit\fP \fIkind\fP | \fBvalidate\fP [\fIkind\fP]]"
+Manage declarative YAML UI schemas under \fIschemas/<kind>.yaml\fR (global or
+per\-project) and validate notes against their configured select options,
+types, and entity links.
 .SH ENVIRONMENT
 .TP
 .B EDITOR

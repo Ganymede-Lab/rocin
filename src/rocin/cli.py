@@ -18,8 +18,10 @@ from rocin.core import (
     Workspace,
     compile_manuscript,
     create_project,
+    create_schema_file,
     create_snapshot,
     default_custom_template,
+    discover_schemas,
     exists_or_evicted,
     extract_dataview_blocks,
     format_result_json,
@@ -36,6 +38,7 @@ from rocin.core import (
     sanitize_tag,
     save_config,
     validate_template_name,
+    validate_workspace_schemas,
 )
 from rocin.core.frontmatter import parse_where_clauses
 
@@ -460,6 +463,57 @@ def cmd_query(args: argparse.Namespace) -> None:
             print(format_result_text(res))
 
 
+def cmd_schemas_list(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    schemas = discover_schemas(ws)
+    if not schemas:
+        print("No schemas found.")
+        return
+    width = max(len(k) for k in schemas)
+    for kind, schema in sorted(schemas.items()):
+        widgets = ", ".join(f"{f.name}:{f.widget}" for f in schema.fields) or "(none)"
+        print(f"{kind:{width}}  [{schema.origin:8}]  {widgets}")
+
+
+def cmd_schemas_new(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    try:
+        path = create_schema_file(ws, args.name, overwrite=False)
+    except (ValueError, FileExistsError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    print(f"Created schema {path}")
+    if not args.no_edit:
+        open_in_editor(ws, path)
+
+
+def cmd_schemas_edit(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    kind = normalize_template_name(args.name)
+    schemas = discover_schemas(ws)
+    if kind in schemas and schemas[kind].path is not None:
+        open_in_editor(ws, schemas[kind].path)
+        return
+    try:
+        path = create_schema_file(ws, kind, overwrite=False)
+    except (ValueError, FileExistsError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    print(f"Materialized schema to {path}")
+    open_in_editor(ws, path)
+
+
+def cmd_schemas_validate(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    issues = validate_workspace_schemas(ws, kind_filter=args.kind)
+    if not issues:
+        print("All notes match their YAML schemas.")
+        return
+    for issue in issues:
+        print(f"[INVALID] {issue.note_title} ({issue.note_path.name}) · {issue.field}: {issue.message}")
+    sys.exit(1)
+
+
 def normalize_argv(argv: list[str]) -> list[str]:
     normalized = []
     for arg in argv:
@@ -587,6 +641,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_query.add_argument("--json", dest="as_json", action="store_true", help="Output JSON")
     p_query.set_defaults(func=cmd_query)
+
+    p_sch = sub.add_parser("schemas", help="List, create, edit, or validate YAML UI schemas")
+    p_sch.set_defaults(func=cmd_schemas_list)
+    sch_sub = p_sch.add_subparsers(dest="schemas_command")
+
+    p_sch_list = sch_sub.add_parser("list", help="List available YAML UI schemas")
+    p_sch_list.set_defaults(func=cmd_schemas_list)
+
+    p_sch_new = sch_sub.add_parser("new", help="Create a custom YAML UI schema file")
+    p_sch_new.add_argument("name", help="Template/kind name (e.g. scene, location)")
+    p_sch_new.add_argument("--no-edit", action="store_true", help="Create schema without opening editor")
+    p_sch_new.set_defaults(func=cmd_schemas_new)
+
+    p_sch_edit = sch_sub.add_parser("edit", help="Edit a YAML UI schema (materializing built-in if needed)")
+    p_sch_edit.add_argument("name", help="Schema kind name")
+    p_sch_edit.set_defaults(func=cmd_schemas_edit)
+
+    p_sch_val = sch_sub.add_parser("validate", help="Validate notes against their YAML schemas")
+    p_sch_val.add_argument("kind", nargs="?", help="Optional kind filter (e.g. scene, character)")
+    p_sch_val.set_defaults(func=cmd_schemas_validate)
 
     return parser
 
