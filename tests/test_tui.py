@@ -286,6 +286,82 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(cm.query_one("#cmp-fmt").value, "html")
             await pilot.press("escape")
 
+    async def test_fish_shell_autocomplete_and_custom_papyrus_type_creation(self) -> None:
+        from rocin.core import resolve_schema_for_note
+        from rocin.tui.modals import NewNoteModal, NewPapyrusTypeModal
+
+        app = RocinApp(project="pilot-book")
+        async with app.run_test(size=(120, 44)) as pilot:
+            await pilot.pause()
+            editor = app.query_one("#main-editor", RocinEditor)
+
+            # 1. Fish-shell ghost autocomplete: type 'ch' in Papyrus Type, press Right -> 'character',
+            # while Tab remains dedicated to moving to the next field (#nn-tags)
+            await pilot.press("ctrl+k", "n")
+            await pilot.pause()
+            nn = app.screen
+            self.assertIsInstance(nn, NewNoteModal)
+            tpl_inp = nn.query_one("#nn-template")
+            tpl_inp.focus()
+            tpl_inp.value = ""
+            await pilot.pause()
+            await pilot.press("c", "h")
+            await pilot.pause()
+            self.assertIn("character", str(nn.query_one("#nn-type-strip").render()))
+            await pilot.press("right")
+            await pilot.pause()
+            self.assertEqual(tpl_inp.value, "character")
+            self.assertIn("[character]", str(nn.query_one("#nn-type-strip").render()))
+
+            # Tab still navigates to #nn-tags without interfering with autocomplete
+            await pilot.press("tab")
+            await pilot.pause()
+            self.assertTrue(nn.query_one("#nn-tags").has_focus)
+
+            # 2. Brand-new custom Papyrus type ('location') via Ctrl-N preserves title and creates
+            # both project template + matching YAML UI schema
+            nn.query_one("#nn-title").value = "Sunken Spire"
+            tpl_inp.focus()
+            tpl_inp.value = "location"
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertIs(app.screen, nn)
+            self.assertIn("Ctrl-N", str(nn.query_one("#nn-error").render()))
+
+            # Press Ctrl-N -> opens NewPapyrusTypeModal pre-filled with 'location'
+            await pilot.press("ctrl+n")
+            await pilot.pause()
+            npt = app.screen
+            self.assertIsInstance(npt, NewPapyrusTypeModal)
+            self.assertEqual(npt.query_one("#npt-name").value, "location")
+            self.assertEqual(npt.query_one("#npt-scope").value, "project")
+            npt.query_one("#npt-fields").value = "region, climate"
+            await pilot.press("enter")
+            await pilot.pause()
+
+            # Returned to NewNoteModal with 'location' selected & title preserved
+            self.assertIs(app.screen, nn)
+            self.assertEqual(nn.query_one("#nn-title").value, "Sunken Spire")
+            self.assertEqual(nn.query_one("#nn-template").value, "location")
+            self.assertIn("[location]", str(nn.query_one("#nn-type-strip").render()))
+            self.assertTrue((self.ws.templates_dir / "location.md").exists())
+            self.assertTrue((self.ws.base_dir / "schemas" / "location.yaml").exists())
+
+            # Press Enter -> creates the new 'location' note and resolves its custom schema
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertNotIsInstance(app.screen, NewNoteModal)
+            self.assertEqual(editor.meta.get("type"), "location")
+            self.assertIn("region", editor.meta)
+            self.assertIn("climate", editor.meta)
+            assert editor.file_path is not None
+            created_note = self.ws.load_note(editor.file_path)
+            schema = resolve_schema_for_note(self.ws, created_note)
+            self.assertEqual(schema.origin, "project")
+            self.assertIn("region", schema.field_map())
+            self.assertIn("climate", schema.field_map())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

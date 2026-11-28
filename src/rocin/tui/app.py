@@ -582,7 +582,7 @@ class RocinApp(App[None]):
             self._refresh_chrome()
             self._set_message(f"Created {note.rel_path}")
 
-        self.push_screen(NewNoteModal(templates, default_tpl), on_done)
+        self.push_screen(NewNoteModal(templates, default_tpl, workspace=self.workspace), on_done)
 
     def cmd_new_folder(self) -> None:
         def on_done(title: str | None) -> None:

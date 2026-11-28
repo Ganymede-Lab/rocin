@@ -524,6 +524,111 @@ class Workspace:
 
         return self.load_note(target_path, kind=kind)
 
+    def create_papyrus_type(
+        self,
+        raw_name: str,
+        fields: list[str] | None = None,
+        scope: str = "project",
+    ) -> tuple[Path, Path]:
+        """Create a custom Papyrus type (template .md + matching UI schema .yaml)."""
+        name, err = validate_template_name(raw_name)
+        if err or name is None:
+            raise ValueError(err or f"Invalid Papyrus type '{raw_name}'.")
+
+        clean_scope = scope.strip().lower()
+        use_project = self.is_project and clean_scope != "global"
+        tpl_dir = self.templates_dir if use_project else self.global_templates_dir
+        schema_dir = (self.base_dir / "schemas") if use_project else (self.root_dir / "schemas")
+
+        tpl_path = tpl_dir / f"{name}.md"
+        if exists_or_evicted(tpl_path):
+            raise FileExistsError(f"Papyrus type '{name}' already exists at {tpl_path.name}.")
+
+        clean_fields: list[str] = []
+        seen_fields: set[str] = set()
+        reserved_keys = {"type", "title", "name", "date", "created", "tags", "status", "papyrus"}
+        for raw_field in fields or []:
+            key = re.sub(r"[^a-z0-9_-]+", "_", raw_field.strip().lower()).strip("_-")
+            if key and key not in reserved_keys and key not in seen_fields:
+                clean_fields.append(key)
+                seen_fields.add(key)
+
+        tag_value = f" {sanitize_tag(name)}" if name and name[0].isalpha() else ""
+        fm_lines = [
+            "---",
+            f"type: {name}",
+            'title: "{{TITLE}}"',
+            "date: {{DATE}}",
+            "status: draft",
+            f"tags:{tag_value}",
+        ]
+        for key in clean_fields:
+            fm_lines.append(f'{key}: ""')
+        fm_lines.append("---")
+
+        body_lines = ["", "# {{TITLE}}", ""]
+        for key in clean_fields:
+            pretty = key.replace("_", " ").replace("-", " ").title()
+            body_lines.append(f"- **{pretty}:** ")
+        if clean_fields:
+            body_lines.append("")
+
+        tpl_content = "\n".join(fm_lines + body_lines) + "\n"
+        atomic_write_text(tpl_path, tpl_content)
+
+        schema_path = schema_dir / f"{name}.yaml"
+        if not exists_or_evicted(schema_path):
+            pretty_kind = name.replace("_", " ").replace("-", " ").title()
+            schema_data: dict[str, Any] = {
+                "title": f"{pretty_kind} Properties",
+                "fields": {
+                    "status": {
+                        "widget": "select",
+                        "label": "Status",
+                        "options": ["idea", "draft", "active", "canon"],
+                        "default": "draft",
+                    },
+                },
+                "papyrus": {
+                    "title": f"{pretty_kind} Deck",
+                    "widgets": ["status", *clean_fields[:4]],
+                    "tables": [
+                        {
+                            "label": f"All {pretty_kind} Notes",
+                            "query": f"TABLE title, status, word_count AS Words FROM {name} SORT title ASC",
+                            "on_select": "open_reference",
+                        }
+                    ],
+                    "actions": [
+                        {
+                            "key": "1",
+                            "label": "Mark Canon",
+                            "action": "set_field",
+                            "field": "status",
+                            "value": "canon",
+                        },
+                        {
+                            "key": "2",
+                            "label": "Snapshot",
+                            "action": "snapshot",
+                            "label_tag": "deck",
+                        },
+                    ],
+                },
+            }
+            for key in clean_fields:
+                schema_data["fields"][key] = {
+                    "widget": "text",
+                    "label": key.replace("_", " ").replace("-", " ").title(),
+                }
+            if yaml is not None:
+                schema_text = yaml.safe_dump(schema_data, sort_keys=False, allow_unicode=True)
+            else:
+                schema_text = f"title: {pretty_kind} Properties\nfields: {{}}\n"
+            atomic_write_text(schema_path, schema_text)
+
+        return tpl_path, schema_path
+
     def save_note_text(self, path: Path, content: str) -> Note:
         resolved = self.ensure_inside_workspace(path)
         atomic_write_text(resolved, content)

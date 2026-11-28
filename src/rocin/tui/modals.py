@@ -12,6 +12,7 @@ from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import ModalScreen
+from textual.suggester import SuggestFromList
 from textual.widgets import DataTable, Input, Label, ListItem, ListView, Static
 
 from rocin.core import (
@@ -90,13 +91,109 @@ class PromptModal(_ThemedModal):
         self.dismiss(None)
 
 
-class NewNoteModal(_ThemedModal):
-    """Create a note/scene with template, tags, and optional custom YAML key=val fields."""
+class NewPapyrusTypeModal(_ThemedModal):
+    """Create a custom Papyrus type (template + matching YAML UI schema) in-app."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
-    def __init__(self, templates: list[str], default_template: str) -> None:
+    def __init__(self, workspace: Workspace, initial_name: str = "") -> None:
         super().__init__()
+        self._ws = workspace
+        self._initial_name = initial_name.strip().lower()
+        self._scopes: list[str] = ["project", "global"] if workspace.is_project else ["global"]
+
+    def compose(self) -> ComposeResult:
+        default_scope = self._scopes[0]
+        scope_hint = "project | global  (↑/↓ toggle)" if len(self._scopes) > 1 else "global (active workspace)"
+        with Vertical(classes="modal-box"):
+            yield Label("Create Custom Papyrus Type", classes="modal-title", markup=False)
+            yield Static("Type Name (required — letters, digits, hyphens)", classes="field-label", markup=False)
+            yield Input(
+                value=self._initial_name,
+                placeholder="e.g. location, faction, lore, magic-system",
+                id="npt-name",
+            )
+            yield Static("Starter YAML Fields (optional — comma-separated)", classes="field-label", markup=False)
+            yield Input(
+                placeholder="e.g. region, climate, faction",
+                id="npt-fields",
+            )
+            yield Static(f"Scope — {scope_hint}", classes="field-label", markup=False)
+            yield Input(
+                value=default_scope,
+                placeholder="project or global",
+                id="npt-scope",
+                suggester=SuggestFromList(self._scopes, case_sensitive=False),
+            )
+            yield Static("", id="npt-error", classes="modal-error hidden", markup=False)
+            yield Static(
+                "Tab next field · → accept autocomplete · ↑/↓ toggle scope · Enter create · Esc cancel",
+                classes="modal-hint",
+                markup=False,
+            )
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+        name_inp = self.query_one("#npt-name", Input)
+        if self._initial_name:
+            self.query_one("#npt-fields", Input).focus()
+        else:
+            name_inp.focus()
+
+    def _set_error(self, msg: str) -> None:
+        err = self.query_one("#npt-error", Static)
+        err.update(msg)
+        err.set_class(not bool(msg), "hidden")
+
+    def on_key(self, event: events.Key) -> None:
+        scope_inp = self.query_one("#npt-scope", Input)
+        if scope_inp.has_focus and event.key in ("up", "down") and len(self._scopes) > 1:
+            cur = scope_inp.value.strip().lower()
+            idx = (self._scopes.index(cur) + 1) % len(self._scopes) if cur in self._scopes else 0
+            chosen = self._scopes[idx]
+            scope_inp.value = chosen
+            scope_inp.cursor_position = len(chosen)
+            self._set_error("")
+            event.prevent_default()
+            event.stop()
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        raw_name = self.query_one("#npt-name", Input).value.strip()
+        raw_fields = self.query_one("#npt-fields", Input).value.strip()
+        raw_scope = self.query_one("#npt-scope", Input).value.strip().lower() or self._scopes[0]
+        if raw_scope not in self._scopes:
+            self._set_error(f"Scope must be {' or '.join(self._scopes)}.")
+            self.query_one("#npt-scope", Input).focus()
+            return
+        fields = [part.strip() for part in raw_fields.split(",") if part.strip()] if raw_fields else []
+        try:
+            self._ws.create_papyrus_type(raw_name, fields=fields, scope=raw_scope)
+        except (ValueError, FileExistsError) as exc:
+            self._set_error(str(exc))
+            self.query_one("#npt-name", Input).focus()
+            return
+        self.dismiss(raw_name.strip().lower())
+
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
+
+class NewNoteModal(_ThemedModal):
+    """Create a note/scene with template, tags, and optional custom YAML key=val fields."""
+
+    BINDINGS = [
+        ("escape", "cancel", "Cancel"),
+        ("ctrl+n", "new_type", "New Papyrus Type"),
+    ]
+
+    def __init__(
+        self,
+        templates: list[str],
+        default_template: str,
+        workspace: Workspace | None = None,
+    ) -> None:
+        super().__init__()
+        self._ws = workspace
         self._templates = list(templates)
         self._default_template = default_template
         self._suggested_template: str | None = None
@@ -108,7 +205,7 @@ class NewNoteModal(_ThemedModal):
             yield Static("Title (required)", classes="field-label", markup=False)
             yield Input(placeholder="e.g. Kaelen Vance or Opening Scene", id="nn-title")
             yield Static(
-                f"Papyrus Type / Template — {tpl_list}  (↑/↓ cycle or type)",
+                "Papyrus Type  (type + → autocomplete · ↑/↓ pick · Ctrl-N new custom type)",
                 classes="field-label",
                 markup=False,
             )
@@ -116,7 +213,9 @@ class NewNoteModal(_ThemedModal):
                 value=self._default_template,
                 placeholder=f"Choose or type: {tpl_list}",
                 id="nn-template",
+                suggester=SuggestFromList(self._templates, case_sensitive=False),
             )
+            yield Static("", id="nn-type-strip", classes="type-strip", markup=False)
             yield Static("Tags (optional — space-separated)", classes="field-label", markup=False)
             yield Input(placeholder="e.g. :scene :act1 :draft", id="nn-tags")
             yield Static("Custom YAML Frontmatter (optional — key=value)", classes="field-label", markup=False)
@@ -126,19 +225,33 @@ class NewNoteModal(_ThemedModal):
             )
             yield Static("", id="nn-error", classes="modal-error hidden", markup=False)
             yield Static(
-                "Tab next field · ↑/↓ cycle Papyrus type · Enter create · Esc cancel",
+                "Tab next field · → accept autocomplete · ↑/↓ pick type · Ctrl-N new type · Enter create · Esc cancel",
                 classes="modal-hint",
                 markup=False,
             )
 
     def on_mount(self) -> None:
         self._apply_active_theme()
+        self._refresh_type_strip(self._default_template)
         self.query_one("#nn-title", Input).focus()
 
     def _set_error(self, message: str) -> None:
         err = self.query_one("#nn-error", Static)
         err.update(message)
         err.set_class(not bool(message), "hidden")
+
+    def _refresh_type_strip(self, raw: str) -> None:
+        strip = self.query_one("#nn-type-strip", Static)
+        cleaned = raw.strip().lower()
+        exact = next((t for t in self._templates if t.lower() == cleaned), None)
+        if cleaned and exact is None:
+            matches = [t for t in self._templates if cleaned in t.lower()]
+            display_list = matches if matches else self._templates
+        else:
+            display_list = self._templates
+        chips = [f"[{t}]" if exact and t == exact else t for t in display_list]
+        suffix = "  |  Ctrl-N: + New type" if self._ws is not None else ""
+        strip.update("Types:  " + "  ".join(chips) + suffix)
 
     def _resolve_template(self, raw: str) -> tuple[str | None, str | None]:
         """Match raw template input against available templates or return a close suggestion."""
@@ -171,11 +284,48 @@ class NewNoteModal(_ThemedModal):
             if cur in lowered:
                 idx = (lowered.index(cur) + delta) % len(self._templates)
             else:
-                idx = 0 if delta >= 0 else len(self._templates) - 1
+                # Prefer cycling through prefix matches if user started typing
+                prefix_matches = [t for t in self._templates if cur and t.lower().startswith(cur)]
+                pool = prefix_matches if prefix_matches else self._templates
+                chosen = pool[0] if delta >= 0 else pool[-1]
+                tpl_inp.value = chosen
+                tpl_inp.cursor_position = len(chosen)
+                self._refresh_type_strip(chosen)
+                self._set_error("")
+                return
             chosen = self._templates[idx]
         tpl_inp.value = chosen
         tpl_inp.cursor_position = len(chosen)
+        self._refresh_type_strip(chosen)
         self._set_error("")
+
+    def action_new_type(self) -> None:
+        if self._ws is None:
+            return
+        raw_tpl = self.query_one("#nn-template", Input).value.strip()
+        matched, _ = self._resolve_template(raw_tpl)
+        prefill = "" if matched is not None else raw_tpl
+
+        def on_created(new_name: str | None) -> None:
+            if not new_name:
+                self.query_one("#nn-template", Input).focus()
+                return
+            assert self._ws is not None
+            self._templates = sorted(self._ws.discover_templates().keys())
+            tpl_inp = self.query_one("#nn-template", Input)
+            tpl_inp.suggester = SuggestFromList(self._templates, case_sensitive=False)
+            tpl_inp.value = new_name
+            tpl_inp.cursor_position = len(new_name)
+            self._suggested_template = None
+            self._refresh_type_strip(new_name)
+            self._set_error("")
+            # Return focus to Title if empty, otherwise back to Papyrus Type
+            if not self.query_one("#nn-title", Input).value.strip():
+                self.query_one("#nn-title", Input).focus()
+            else:
+                tpl_inp.focus()
+
+        self.app.push_screen(NewPapyrusTypeModal(self._ws, initial_name=prefill), on_created)
 
     def on_key(self, event: events.Key) -> None:
         tpl_inp = self.query_one("#nn-template", Input)
@@ -186,6 +336,7 @@ class NewNoteModal(_ThemedModal):
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "nn-template":
+            self._refresh_type_strip(event.value)
             matched, _ = self._resolve_template(event.value)
             if matched is not None:
                 self._suggested_template = None
@@ -205,15 +356,16 @@ class NewNoteModal(_ThemedModal):
         matched_template, suggestion = self._resolve_template(raw_template)
         if matched_template is None:
             self._suggested_template = suggestion
-            tpl_list = ", ".join(self._templates)
+            new_hint = " · Ctrl-N create custom type" if self._ws is not None else ""
             if suggestion:
                 self._set_error(
                     f"Unknown Papyrus type '{raw_template}' — did you mean '{suggestion}'? "
-                    f"Press ↑/↓ to accept or cycle ({tpl_list})."
+                    f"(↑/↓ accept{new_hint})"
                 )
             else:
                 self._set_error(
-                    f"Unknown Papyrus type '{raw_template}'. Available: {tpl_list} (press ↑/↓ to cycle)."
+                    f"Papyrus type '{raw_template}' doesn't exist yet — "
+                    f"press Ctrl-N to create it or ↑/↓ to pick an existing type."
                 )
             self.query_one("#nn-template", Input).focus()
             return
@@ -443,8 +595,13 @@ class CompileModal(_ThemedModal):
         )
         with Vertical(classes="modal-box"):
             yield Label(f"Compile Manuscript — {self._ws.name}", classes="modal-title", markup=False)
-            yield Static(f"Output Format — {avail}  (↑/↓ cycle)", classes="field-label", markup=False)
-            yield Input(value="markdown", placeholder="markdown | html | pdf | docx | epub", id="cmp-fmt")
+            yield Static(f"Output Format — {avail}  (→ autocomplete · ↑/↓ cycle)", classes="field-label", markup=False)
+            yield Input(
+                value="markdown",
+                placeholder="markdown | html | pdf | docx | epub",
+                id="cmp-fmt",
+                suggester=SuggestFromList(self._formats, case_sensitive=False),
+            )
             yield Static("Manuscript Title", classes="field-label", markup=False)
             yield Input(value=self._ws.name.replace("-", " ").title(), placeholder="Manuscript Title", id="cmp-title")
             yield Static("Author Name (optional)", classes="field-label", markup=False)

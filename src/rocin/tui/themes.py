@@ -356,6 +356,12 @@ ModalScreen {
     text-style: bold;
 }
 
+.type-strip {
+    height: auto;
+    padding: 0 1;
+    opacity: 0.9;
+}
+
 .modal-error {
     padding: 0 1;
     margin-top: 1;
@@ -504,6 +510,10 @@ Screen.theme-paper ListView > ListItem.-highlight {
 }
 Screen.theme-paper .field-label {
     color: #575045;
+}
+Screen.theme-paper .type-strip {
+    color: #423c33;
+    background: #e2dac4;
 }
 Screen.theme-paper .modal-error {
     color: #9e2a2b;
@@ -695,6 +705,10 @@ Screen.theme-sepia-night DataTable > .datatable--even-row {
 Screen.theme-sepia-night .field-label {
     color: #b8ae9c;
 }
+Screen.theme-sepia-night .type-strip {
+    color: #c7bba5;
+    background: #2a251e;
+}
 Screen.theme-sepia-night .modal-error {
     color: #f2a07b;
     background: #3a231c;
@@ -768,7 +782,8 @@ Screen.theme-dark-mono Input:focus {
     border: solid #98a2b3;
     background-tint: transparent;
 }
-Screen.theme-dark-mono Input > .input--placeholder {
+Screen.theme-dark-mono Input > .input--placeholder,
+Screen.theme-dark-mono Input > .input--suggestion {
     color: #667085;
 }
 Screen.theme-dark-mono Input > .input--cursor {
@@ -817,6 +832,10 @@ Screen.theme-dark-mono DataTable > .datatable--header {
 }
 Screen.theme-dark-mono .field-label {
     color: #98a2b3;
+}
+Screen.theme-dark-mono .type-strip {
+    color: #cbd5e1;
+    background: #20242c;
 }
 Screen.theme-dark-mono .modal-error {
     color: #fca5a5;
@@ -893,7 +912,8 @@ Screen.theme-amber-crt Input:focus {
     border: solid #ffb000;
     background-tint: transparent;
 }
-Screen.theme-amber-crt Input > .input--placeholder {
+Screen.theme-amber-crt Input > .input--placeholder,
+Screen.theme-amber-crt Input > .input--suggestion {
     color: #8c6200;
 }
 Screen.theme-amber-crt Input > .input--cursor {
@@ -942,6 +962,10 @@ Screen.theme-amber-crt DataTable > .datatable--header {
 }
 Screen.theme-amber-crt .field-label {
     color: #ffd166;
+}
+Screen.theme-amber-crt .type-strip {
+    color: #ffe08a;
+    background: #241b0c;
 }
 Screen.theme-amber-crt .modal-error {
     color: #141008;
@@ -1018,7 +1042,8 @@ Screen.theme-phosphor-green Input:focus {
     border: solid #33ff66;
     background-tint: transparent;
 }
-Screen.theme-phosphor-green Input > .input--placeholder {
+Screen.theme-phosphor-green Input > .input--placeholder,
+Screen.theme-phosphor-green Input > .input--suggestion {
     color: #1c8c3a;
 }
 Screen.theme-phosphor-green Input > .input--cursor {
@@ -1067,6 +1092,10 @@ Screen.theme-phosphor-green DataTable > .datatable--header {
 }
 Screen.theme-phosphor-green .field-label {
     color: #99ffb3;
+}
+Screen.theme-phosphor-green .type-strip {
+    color: #b3ffc6;
+    background: #0e2615;
 }
 Screen.theme-phosphor-green .modal-error {
     color: #07130a;
@@ -1143,7 +1172,8 @@ Screen.theme-wordstar-blue Input:focus {
     border: solid #ffff55;
     background-tint: transparent;
 }
-Screen.theme-wordstar-blue Input > .input--placeholder {
+Screen.theme-wordstar-blue Input > .input--placeholder,
+Screen.theme-wordstar-blue Input > .input--suggestion {
     color: #7799cc;
 }
 Screen.theme-wordstar-blue Input > .input--cursor {
@@ -1192,6 +1222,10 @@ Screen.theme-wordstar-blue DataTable > .datatable--header {
 }
 Screen.theme-wordstar-blue .field-label {
     color: #55ffff;
+}
+Screen.theme-wordstar-blue .type-strip {
+    color: #ffff55;
+    background: #000050;
 }
 Screen.theme-wordstar-blue .modal-error {
     color: #ffff55;

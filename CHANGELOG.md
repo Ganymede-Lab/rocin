@@ -2,6 +2,13 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.3] — 2026-11-28
+
+### Added
+- **Fish-shell Ghost Autocomplete + Live Type Strip (`NewNoteModal`):** Added Textual `SuggestFromList` ghost-text autocomplete to the Papyrus Type input (`→` accepts completion while `Tab`/`Shift-Tab` remain 100% dedicated to field navigation), paired with a live-filtered `Types:` chip strip and `↑`/`↓` cycling directly below the box.
+- **In-app Custom Papyrus Type Creator (`Ctrl-N` in `NewNoteModal` / `Workspace.create_papyrus_type()`):** Create custom Papyrus types (e.g. `location`, `faction`, `lore`) on the fly — pre-filling any unknown name you typed, prompting for optional starter YAML fields and `project`/`global` scope, and automatically generating both `templates/<type>.md` and a matching `schemas/<type>.yaml` (complete with `Ctrl-K Y` widgets and a ready-to-use `Ctrl-O P` Papyrus Deck).
+- **Theme polish for ghost suggestions & type strip:** Styled `Input > .input--suggestion` and `.type-strip` across all 6 Rocin themes and enabled `→` ghost autocomplete on `CompileModal`'s format input.
+
 ## [0.4.2] — 2026-11-28
 
 ### Improved
