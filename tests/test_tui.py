@@ -205,6 +205,87 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(editor.conflict_mtime_ns)
             self.assertIn("Local unsaved edit.", cur_path.read_text(encoding="utf-8"))
 
+    async def test_modal_labels_inline_template_validation_and_quick_open_highlight(self) -> None:
+        from rocin.tui.modals import CompileModal, NewNoteModal, QuickOpenModal
+
+        app = RocinApp(project="pilot-book")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            editor = app.query_one("#main-editor", RocinEditor)
+
+            # Open NewNoteModal: verify persistent field labels above all 4 inputs
+            await pilot.press("ctrl+k", "n")
+            await pilot.pause()
+            nn = app.screen
+            self.assertIsInstance(nn, NewNoteModal)
+            labels = list(nn.query(".field-label"))
+            self.assertEqual(len(labels), 4)
+
+            # Misspelling 'character' as 'charachter' keeps modal open, preserves form values,
+            # focuses #nn-template, and suggests 'character' inline
+            nn.query_one("#nn-title").value = "Kaelen Vance"
+            nn.query_one("#nn-template").value = "charachter"
+            nn.query_one("#nn-tags").value = ":hero"
+            await pilot.press("enter")
+            await pilot.pause()
+
+            # Still on NewNoteModal — input not lost!
+            self.assertIs(app.screen, nn)
+            self.assertEqual(nn.query_one("#nn-title").value, "Kaelen Vance")
+            self.assertEqual(nn.query_one("#nn-tags").value, ":hero")
+            self.assertTrue(nn.query_one("#nn-template").has_focus)
+            err_widget = nn.query_one("#nn-error")
+            self.assertFalse(err_widget.has_class("hidden"))
+            self.assertIn("did you mean 'character'", str(err_widget.render()))
+
+            # Pressing Down arrow accepts the suggested template 'character' and clears error
+            await pilot.press("down")
+            await pilot.pause()
+            self.assertEqual(nn.query_one("#nn-template").value, "character")
+            self.assertTrue(err_widget.has_class("hidden"))
+
+            # Pressing Down again cycles to the next template, Up returns to 'character'
+            await pilot.press("down")
+            await pilot.pause()
+            self.assertNotEqual(nn.query_one("#nn-template").value, "character")
+            await pilot.press("up")
+            await pilot.pause()
+            self.assertEqual(nn.query_one("#nn-template").value, "character")
+
+            # Pressing Enter now creates the character sheet cleanly
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertNotIsInstance(app.screen, NewNoteModal)
+            self.assertEqual(editor.meta.get("type"), "character")
+            self.assertEqual(editor.meta.get("name"), "Kaelen Vance")
+
+            # QuickOpenModal: filtering keeps item 0 visibly highlighted (ListItem.highlighted == True)
+            await pilot.press("ctrl+q", "p")
+            await pilot.pause()
+            qo = app.screen
+            self.assertIsInstance(qo, QuickOpenModal)
+            self.assertEqual(len(list(qo.query(".field-label"))), 1)
+            qo.query_one("#qo-input").value = "Kaelen"
+            await pilot.pause()
+            lv = qo.query_one("#qo-list")
+            self.assertEqual(lv.index, 0)
+            self.assertGreaterEqual(len(lv.children), 1)
+            self.assertTrue(lv.children[0].highlighted)
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # CompileModal: has labels and cycles formats with Down/Up
+            await pilot.press("ctrl+k", "c")
+            await pilot.pause()
+            cm = app.screen
+            self.assertIsInstance(cm, CompileModal)
+            self.assertEqual(len(list(cm.query(".field-label"))), 3)
+            self.assertEqual(cm.query_one("#cmp-fmt").value, "markdown")
+            await pilot.press("down")
+            await pilot.pause()
+            self.assertEqual(cm.query_one("#cmp-fmt").value, "html")
+            await pilot.press("escape")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

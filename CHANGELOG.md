@@ -2,6 +2,16 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.2] — 2026-11-28
+
+### Improved
+- **Persistent field labels above every modal input:** Added `.field-label` helper labels above every text box in `NewNoteModal`, `QuickOpenModal`, `CompileModal`, `ProjectModal`, `DataviewModal`, and `PromptModal` so fields stay clearly identified even after you start typing.
+- **Inline Papyrus type validation, fuzzy typo suggestions, and `↑`/`↓` cycling (`NewNoteModal`):** Misspelling a template (e.g. `charachter`) now keeps the modal open with your title, tags, and YAML intact, focuses the template field, and suggests the closest match (`did you mean 'character'?`) inline—press `↑`/`↓` to accept the suggestion or cycle through all available templates while still supporting freehand entry.
+- **Compile format cycling (`CompileModal`):** Press `↑`/`↓` on the format field to cycle between available output formats (`markdown`, `html`, and installed `pdf`/`docx`/`epub` backends).
+
+### Fixed
+- **Quick Open & Snapshot list highlight sync:** Awaited `ListView.clear()` before appending filtered results so the top matched row stays visibly highlighted immediately as you type, and strengthened unfocused list-selection contrast on the `paper` theme.
+
 ## [0.4.1] — 2026-11-28
 
 ### Fixed

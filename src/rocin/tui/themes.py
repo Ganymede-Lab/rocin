@@ -300,10 +300,11 @@ ModalScreen {
 }
 
 .modal-box {
-    width: 72;
+    width: 74;
     max-width: 92%;
     height: auto;
-    max-height: 85%;
+    max-height: 90%;
+    overflow-y: auto;
     padding: 1 2;
     border: double $accent;
 }
@@ -346,6 +347,23 @@ ModalScreen {
 .modal-title {
     text-style: bold;
     margin-bottom: 1;
+}
+
+.field-label {
+    height: 1;
+    padding: 0 0 0 1;
+    margin-top: 1;
+    text-style: bold;
+}
+
+.modal-error {
+    padding: 0 1;
+    margin-top: 1;
+    text-style: bold;
+}
+
+.modal-error.hidden {
+    display: none;
 }
 
 .modal-hint {
@@ -480,9 +498,16 @@ Screen.theme-paper ListView > ListItem.-hovered {
     color: #24201b;
 }
 Screen.theme-paper ListView > ListItem.-highlight {
-    background: #d4cbb3;
+    background: #cfc4a8;
     color: #24201b;
     text-style: bold;
+}
+Screen.theme-paper .field-label {
+    color: #575045;
+}
+Screen.theme-paper .modal-error {
+    color: #9e2a2b;
+    background: #e6d3c8;
 }
 Screen.theme-paper ListView:focus > ListItem.-highlight {
     background: #2a2621;
@@ -667,6 +692,13 @@ Screen.theme-sepia-night DataTable > .datatable--cursor {
 Screen.theme-sepia-night DataTable > .datatable--even-row {
     background: #221e19;
 }
+Screen.theme-sepia-night .field-label {
+    color: #b8ae9c;
+}
+Screen.theme-sepia-night .modal-error {
+    color: #f2a07b;
+    background: #3a231c;
+}
 Screen.theme-sepia-night DataTable > .datatable--odd-row {
     background: #1e1b17;
 }
@@ -782,6 +814,13 @@ Screen.theme-dark-mono DataTable > .datatable--header {
     background: #2b303b;
     color: #f8fafc;
     text-style: bold;
+}
+Screen.theme-dark-mono .field-label {
+    color: #98a2b3;
+}
+Screen.theme-dark-mono .modal-error {
+    color: #fca5a5;
+    background: #3b1d24;
 }
 Screen.theme-dark-mono DataTable > .datatable--cursor {
     background: #e4e7ec;
@@ -901,6 +940,13 @@ Screen.theme-amber-crt DataTable > .datatable--header {
     color: #ffe08a;
     text-style: bold;
 }
+Screen.theme-amber-crt .field-label {
+    color: #ffd166;
+}
+Screen.theme-amber-crt .modal-error {
+    color: #141008;
+    background: #ffb000;
+}
 Screen.theme-amber-crt DataTable > .datatable--cursor {
     background: #ffb000;
     color: #141008;
@@ -1019,6 +1065,13 @@ Screen.theme-phosphor-green DataTable > .datatable--header {
     color: #b3ffc6;
     text-style: bold;
 }
+Screen.theme-phosphor-green .field-label {
+    color: #99ffb3;
+}
+Screen.theme-phosphor-green .modal-error {
+    color: #07130a;
+    background: #33ff66;
+}
 Screen.theme-phosphor-green DataTable > .datatable--cursor {
     background: #33ff66;
     color: #07130a;
@@ -1136,6 +1189,13 @@ Screen.theme-wordstar-blue DataTable > .datatable--header {
     background: #00a8a8;
     color: #000040;
     text-style: bold;
+}
+Screen.theme-wordstar-blue .field-label {
+    color: #55ffff;
+}
+Screen.theme-wordstar-blue .modal-error {
+    color: #ffff55;
+    background: #880000;
 }
 Screen.theme-wordstar-blue DataTable > .datatable--cursor {
     background: #ffff55;

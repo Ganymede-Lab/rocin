@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 import shlex
 from pathlib import Path
@@ -61,16 +62,20 @@ class PromptModal(_ThemedModal):
         placeholder: str = "",
         initial: str = "",
         hint: str = "Enter to confirm · Esc to cancel",
+        field_label: str = "",
     ) -> None:
         super().__init__()
         self._title = title
         self._placeholder = placeholder
         self._initial = initial
         self._hint = hint
+        self._field_label = field_label
 
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
             yield Label(self._title, classes="modal-title", markup=False)
+            if self._field_label:
+                yield Static(self._field_label, classes="field-label", markup=False)
             yield Input(value=self._initial, placeholder=self._placeholder, id="prompt-input")
             yield Static(self._hint, classes="modal-hint", markup=False)
 
@@ -92,26 +97,36 @@ class NewNoteModal(_ThemedModal):
 
     def __init__(self, templates: list[str], default_template: str) -> None:
         super().__init__()
-        self._templates = templates
+        self._templates = list(templates)
         self._default_template = default_template
+        self._suggested_template: str | None = None
 
     def compose(self) -> ComposeResult:
         tpl_list = ", ".join(self._templates)
         with Vertical(classes="modal-box"):
             yield Label("New Note / Scene", classes="modal-title", markup=False)
-            yield Input(placeholder="Title (required)", id="nn-title")
+            yield Static("Title (required)", classes="field-label", markup=False)
+            yield Input(placeholder="e.g. Kaelen Vance or Opening Scene", id="nn-title")
+            yield Static(
+                f"Papyrus Type / Template — {tpl_list}  (↑/↓ cycle or type)",
+                classes="field-label",
+                markup=False,
+            )
             yield Input(
                 value=self._default_template,
-                placeholder=f"Template ({tpl_list})",
+                placeholder=f"Choose or type: {tpl_list}",
                 id="nn-template",
             )
-            yield Input(placeholder="Tags (optional, e.g. :scene :draft)", id="nn-tags")
+            yield Static("Tags (optional — space-separated)", classes="field-label", markup=False)
+            yield Input(placeholder="e.g. :scene :act1 :draft", id="nn-tags")
+            yield Static("Custom YAML Frontmatter (optional — key=value)", classes="field-label", markup=False)
             yield Input(
-                placeholder='Custom YAML fields (optional, e.g. pov="Kaelen Vance" status=draft)',
+                placeholder='e.g. pov="Kaelen Vance" status=draft',
                 id="nn-yaml",
             )
+            yield Static("", id="nn-error", classes="modal-error hidden", markup=False)
             yield Static(
-                "Tab between fields · Enter to create · Esc to cancel",
+                "Tab next field · ↑/↓ cycle Papyrus type · Enter create · Esc cancel",
                 classes="modal-hint",
                 markup=False,
             )
@@ -120,12 +135,89 @@ class NewNoteModal(_ThemedModal):
         self._apply_active_theme()
         self.query_one("#nn-title", Input).focus()
 
+    def _set_error(self, message: str) -> None:
+        err = self.query_one("#nn-error", Static)
+        err.update(message)
+        err.set_class(not bool(message), "hidden")
+
+    def _resolve_template(self, raw: str) -> tuple[str | None, str | None]:
+        """Match raw template input against available templates or return a close suggestion."""
+        cleaned = raw.strip()
+        if not cleaned:
+            return self._default_template, None
+        lookup = {t.lower(): t for t in self._templates}
+        low = cleaned.lower()
+        if low in lookup:
+            return lookup[low], None
+        lowered_list = list(lookup.keys())
+        prefix_hits = [lookup[k] for k in lowered_list if k.startswith(low)]
+        if prefix_hits:
+            return None, prefix_hits[0]
+        close = difflib.get_close_matches(low, lowered_list, n=1, cutoff=0.5)
+        if close:
+            return None, lookup[close[0]]
+        return None, None
+
+    def _cycle_template(self, delta: int) -> None:
+        if not self._templates:
+            return
+        tpl_inp = self.query_one("#nn-template", Input)
+        if self._suggested_template and self._suggested_template in self._templates:
+            chosen = self._suggested_template
+            self._suggested_template = None
+        else:
+            cur = tpl_inp.value.strip().lower()
+            lowered = [t.lower() for t in self._templates]
+            if cur in lowered:
+                idx = (lowered.index(cur) + delta) % len(self._templates)
+            else:
+                idx = 0 if delta >= 0 else len(self._templates) - 1
+            chosen = self._templates[idx]
+        tpl_inp.value = chosen
+        tpl_inp.cursor_position = len(chosen)
+        self._set_error("")
+
+    def on_key(self, event: events.Key) -> None:
+        tpl_inp = self.query_one("#nn-template", Input)
+        if tpl_inp.has_focus and event.key in ("up", "down"):
+            self._cycle_template(1 if event.key == "down" else -1)
+            event.prevent_default()
+            event.stop()
+
+    def on_input_changed(self, event: Input.Changed) -> None:
+        if event.input.id == "nn-template":
+            matched, _ = self._resolve_template(event.value)
+            if matched is not None:
+                self._suggested_template = None
+                self._set_error("")
+        elif event.input.id == "nn-title" and event.value.strip():
+            err = self.query_one("#nn-error", Static)
+            if "title" in str(err.render()).lower():
+                self._set_error("")
+
     def on_input_submitted(self, event: Input.Submitted) -> None:
         title = self.query_one("#nn-title", Input).value.strip()
         if not title:
+            self._set_error("Please enter a title before creating.")
             self.query_one("#nn-title", Input).focus()
             return
-        template = self.query_one("#nn-template", Input).value.strip() or self._default_template
+        raw_template = self.query_one("#nn-template", Input).value.strip()
+        matched_template, suggestion = self._resolve_template(raw_template)
+        if matched_template is None:
+            self._suggested_template = suggestion
+            tpl_list = ", ".join(self._templates)
+            if suggestion:
+                self._set_error(
+                    f"Unknown Papyrus type '{raw_template}' — did you mean '{suggestion}'? "
+                    f"Press ↑/↓ to accept or cycle ({tpl_list})."
+                )
+            else:
+                self._set_error(
+                    f"Unknown Papyrus type '{raw_template}'. Available: {tpl_list} (press ↑/↓ to cycle)."
+                )
+            self.query_one("#nn-template", Input).focus()
+            return
+
         tags = self.query_one("#nn-tags", Input).value.strip().split()
         raw_yaml = self.query_one("#nn-yaml", Input).value.strip()
         extra_meta: dict[str, str] = {}
@@ -142,7 +234,7 @@ class NewNoteModal(_ThemedModal):
         self.dismiss(
             {
                 "title": title,
-                "template": template,
+                "template": matched_template,
                 "tags": tags,
                 "extra_meta": extra_meta,
             }
@@ -166,26 +258,27 @@ class QuickOpenModal(_ThemedModal):
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
             yield Label(self._title, classes="modal-title", markup=False)
+            yield Static("Filter (title, :tag, body text, or YAML key=value)", classes="field-label", markup=False)
             yield Input(
-                placeholder="Filter by title, :tag, text, or YAML key=val (e.g. pov=Kaelen)",
+                placeholder="e.g. test  or  :act1  or  pov=Kaelen",
                 id="qo-input",
             )
             yield ListView(id="qo-list", classes="modal-list")
             yield Static("↑/↓ select · Enter open · Esc cancel", classes="modal-hint", markup=False)
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._apply_active_theme()
-        self._populate_list()
+        await self._populate_list()
         self.query_one("#qo-input", Input).focus()
 
-    def _populate_list(self) -> None:
+    async def _populate_list(self) -> None:
         lv = self.query_one("#qo-list", ListView)
-        lv.clear()
+        await lv.clear()
         for note in self._filtered[:60]:
             tags = " ".join(note.tags)
             cloud = " [iCloud]" if note.evicted else ""
             label = f"[{note.kind}] {note.title}{cloud}  {tags}  ({note.word_count}w)"
-            lv.append(ListItem(Label(label, markup=False)))
+            await lv.append(ListItem(Label(label, markup=False)))
         if self._filtered:
             lv.index = 0
 
@@ -200,11 +293,11 @@ class QuickOpenModal(_ThemedModal):
             event.prevent_default()
             event.stop()
 
-    def on_input_changed(self, event: Input.Changed) -> None:
+    async def on_input_changed(self, event: Input.Changed) -> None:
         raw = event.value.strip()
         if not raw:
             self._filtered = list(self._all_notes)
-            self._populate_list()
+            await self._populate_list()
             return
 
         where_tokens: list[str] = []
@@ -232,7 +325,7 @@ class QuickOpenModal(_ThemedModal):
             if all(tok in haystack for tok in text_tokens):
                 results.append(note)
         self._filtered = results
-        self._populate_list()
+        await self._populate_list()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         if self._filtered:
@@ -277,19 +370,19 @@ class SnapshotModal(_ThemedModal):
                 markup=False,
             )
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._apply_active_theme()
-        self._reload()
+        await self._reload()
 
-    def _reload(self) -> None:
+    async def _reload(self) -> None:
         self._snapshots = list_snapshots(self._ws, self._note_path)
         lv = self.query_one("#snap-list", ListView)
-        lv.clear()
+        await lv.clear()
         if not self._snapshots:
             self.query_one("#snap-diff", Static).update("No snapshots yet. Press [N] to take one.")
             return
         for snap in self._snapshots:
-            lv.append(ListItem(Label(f"{snap.display_name}  ({snap.size} B)", markup=False)))
+            await lv.append(ListItem(Label(f"{snap.display_name}  ({snap.size} B)", markup=False)))
         lv.index = 0
         self._show_diff(0)
         lv.focus()
@@ -306,9 +399,9 @@ class SnapshotModal(_ThemedModal):
         if lv.index is not None:
             self._show_diff(lv.index)
 
-    def action_new_snap(self) -> None:
+    async def action_new_snap(self) -> None:
         snap = create_snapshot(self._ws, self._note_path, label="manual")
-        self._reload()
+        await self._reload()
         self.query_one("#snap-diff", Static).update(f"Created snapshot: {snap.path.name}")
 
     def action_restore(self) -> None:
@@ -331,29 +424,52 @@ class CompileModal(_ThemedModal):
     def __init__(self, workspace: Workspace) -> None:
         super().__init__()
         self._ws = workspace
+        backends = detect_compile_backends()
+        self._formats: list[str] = ["markdown", "html"]
+        if backends["typst"] or backends["pandoc"]:
+            self._formats.append("pdf")
+        if backends["pandoc"]:
+            self._formats.extend(["docx", "epub"])
+        self._backends = backends
 
     def compose(self) -> ComposeResult:
-        backends = detect_compile_backends()
         extra = []
-        if backends["typst"]:
+        if self._backends["typst"]:
             extra.append("pdf (typst)")
-        if backends["pandoc"]:
+        if self._backends["pandoc"]:
             extra.append("docx/epub/pdf (pandoc)")
         avail = "markdown, html" + (
             f", {', '.join(extra)}" if extra else " (install pandoc/typst for pdf/docx/epub)"
         )
         with Vertical(classes="modal-box"):
             yield Label(f"Compile Manuscript — {self._ws.name}", classes="modal-title", markup=False)
-            yield Static(f"Available formats: {avail}", markup=False)
-            yield Input(value="markdown", placeholder="Format: markdown | html | pdf | docx | epub", id="cmp-fmt")
+            yield Static(f"Output Format — {avail}  (↑/↓ cycle)", classes="field-label", markup=False)
+            yield Input(value="markdown", placeholder="markdown | html | pdf | docx | epub", id="cmp-fmt")
+            yield Static("Manuscript Title", classes="field-label", markup=False)
             yield Input(value=self._ws.name.replace("-", " ").title(), placeholder="Manuscript Title", id="cmp-title")
-            yield Input(placeholder="Author Name (optional)", id="cmp-author")
-            yield Static("", id="cmp-error", markup=False)
-            yield Static("Enter to compile · Esc to cancel", classes="modal-hint", markup=False)
+            yield Static("Author Name (optional)", classes="field-label", markup=False)
+            yield Input(placeholder="Author Name", id="cmp-author")
+            yield Static("", id="cmp-error", classes="modal-error hidden", markup=False)
+            yield Static("Tab next field · ↑/↓ cycle format · Enter compile · Esc cancel", classes="modal-hint", markup=False)
 
     def on_mount(self) -> None:
         self._apply_active_theme()
         self.query_one("#cmp-fmt", Input).focus()
+
+    def on_key(self, event: events.Key) -> None:
+        fmt_inp = self.query_one("#cmp-fmt", Input)
+        if fmt_inp.has_focus and event.key in ("up", "down") and self._formats:
+            cur = fmt_inp.value.strip().lower()
+            delta = 1 if event.key == "down" else -1
+            idx = (self._formats.index(cur) + delta) % len(self._formats) if cur in self._formats else 0
+            chosen = self._formats[idx]
+            fmt_inp.value = chosen
+            fmt_inp.cursor_position = len(chosen)
+            err = self.query_one("#cmp-error", Static)
+            err.update("")
+            err.add_class("hidden")
+            event.prevent_default()
+            event.stop()
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         fmt = self.query_one("#cmp-fmt", Input).value.strip() or "markdown"
@@ -362,7 +478,9 @@ class CompileModal(_ThemedModal):
         try:
             out = compile_manuscript(self._ws, fmt=fmt, title=title, author=author)
         except (ValueError, RuntimeError) as exc:
-            self.query_one("#cmp-error", Static).update(f"Error: {exc}")
+            err = self.query_one("#cmp-error", Static)
+            err.update(f"Error: {exc}")
+            err.remove_class("hidden")
             return
         self.dismiss(f"Compiled ({fmt}) -> {out}")
 
@@ -383,9 +501,11 @@ class ProjectModal(_ThemedModal):
     def compose(self) -> ComposeResult:
         with Vertical(classes="modal-box"):
             yield Label("Projects — Switch or Create", classes="modal-title", markup=False)
+            yield Static("Existing Projects (↑/↓ + Enter to switch)", classes="field-label", markup=False)
             yield ListView(id="proj-list", classes="modal-list")
-            yield Input(placeholder="Or type a new project name and press Enter (e.g. winter-crown)", id="proj-new")
-            yield Static("", id="proj-error", markup=False)
+            yield Static("Create New Project (lowercase letters, digits, hyphens)", classes="field-label", markup=False)
+            yield Input(placeholder="e.g. winter-crown", id="proj-new")
+            yield Static("", id="proj-error", classes="modal-error hidden", markup=False)
             yield Static(
                 "↑/↓ + Enter select existing · Tab + type name + Enter create new · Esc cancel",
                 classes="modal-hint",
@@ -415,7 +535,9 @@ class ProjectModal(_ThemedModal):
         try:
             ws = create_project(raw)
         except (ValueError, FileExistsError) as exc:
-            self.query_one("#proj-error", Static).update(str(exc))
+            err = self.query_one("#proj-error", Static)
+            err.update(str(exc))
+            err.remove_class("hidden")
             return
         self.dismiss(ws.project)
 
@@ -533,6 +655,7 @@ class DataviewModal(_ThemedModal):
         with Vertical(classes="modal-wide"):
             yield Label(f"Dataview — {self._ws.name}", classes="modal-title", markup=False)
             yield Static(f"Presets: {presets_line}   ([/] Edit query)", id="dv-presets", markup=False)
+            yield Static("Dataview Query (press / to edit · Enter to run)", classes="field-label", markup=False)
             yield Input(value=self._initial_query, placeholder="TABLE title, pov, status FROM draft WHERE ...", id="dv-query")
             yield Static("", id="dv-status", markup=False)
             yield DataTable(id="dv-table", classes="dv-table", cursor_type="row", zebra_stripes=True)
@@ -627,7 +750,8 @@ class DataviewModal(_ThemedModal):
         self.app.push_screen(
             PromptModal(
                 f"Edit YAML — {note.title}",
-                placeholder='e.g. status=revise pov="Kaelen Vance" act=2 (empty value removes key)',
+                placeholder='e.g. status=revise pov="Kaelen Vance" act=2',
+                field_label="YAML updates (key=value; empty value removes key)",
             ),
             on_done,
         )
@@ -840,7 +964,11 @@ class PropertiesModal(_ThemedModal):
             self.query_one("#prop-list", ListView).focus()
 
         self.app.push_screen(
-            PromptModal(f"Edit '{spec.display_label()}' ({spec.name})", initial=initial),
+            PromptModal(
+                f"Edit '{spec.display_label()}' ({spec.name})",
+                initial=initial,
+                field_label="Value (leave blank to clear)",
+            ),
             on_done,
         )
 
@@ -859,7 +987,11 @@ class PropertiesModal(_ThemedModal):
             self.query_one("#prop-list", ListView).focus()
 
         self.app.push_screen(
-            PromptModal("Add Custom YAML Field", placeholder="key=value (e.g. weather=frost act=2)"),
+            PromptModal(
+                "Add Custom YAML Field",
+                placeholder="e.g. weather=frost",
+                field_label="Custom field (key=value)",
+            ),
             on_done,
         )
 
@@ -1101,7 +1233,11 @@ class PapyrusDeckModal(_ThemedModal):
             self.query_one("#deck-widgets", ListView).focus()
 
         self.app.push_screen(
-            PromptModal(f"Edit '{spec.display_label()}' ({spec.name})", initial=initial),
+            PromptModal(
+                f"Edit '{spec.display_label()}' ({spec.name})",
+                initial=initial,
+                field_label="Value (leave blank to clear)",
+            ),
             on_done,
         )
 

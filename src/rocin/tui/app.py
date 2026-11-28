@@ -597,7 +597,14 @@ class RocinApp(App[None]):
             self._rebuild_binder_tree(select_node_id=created.id)
             self._set_message(f"Added Binder folder: {title}")
 
-        self.push_screen(PromptModal("New Chapter / Part Folder", placeholder="e.g. Chapter 1: Winter"), on_done)
+        self.push_screen(
+            PromptModal(
+                "New Chapter / Part Folder",
+                placeholder="e.g. Chapter 1: Winter",
+                field_label="Folder name",
+            ),
+            on_done,
+        )
 
     def _reload_if_open(self, path: Path) -> None:
         target = path.resolve()
@@ -639,7 +646,10 @@ class RocinApp(App[None]):
             self._refresh_chrome()
             self._set_message(f"Renamed to '{new_title}'")
 
-        self.push_screen(PromptModal("Rename Binder Item", initial=current_title), on_done)
+        self.push_screen(
+            PromptModal("Rename Binder Item", initial=current_title, field_label="New title"),
+            on_done,
+        )
 
     def cmd_move_to_folder(self) -> None:
         if not self._selected_binder_node_id:
@@ -767,7 +777,11 @@ class RocinApp(App[None]):
             self._set_message(f"Snapshot saved: {snap.path.name}")
 
         self.push_screen(
-            PromptModal("Snapshot Scene", placeholder="Optional label (e.g. before-rewrite)"),
+            PromptModal(
+                "Snapshot Scene",
+                placeholder="e.g. before-rewrite",
+                field_label="Snapshot label (optional)",
+            ),
             on_done,
         )
 
@@ -911,7 +925,15 @@ class RocinApp(App[None]):
             else:
                 self._set_message(f"No match for '{term}'")
 
-        self.push_screen(PromptModal("Find in Scene", placeholder="Search text", initial=self.last_search), on_done)
+        self.push_screen(
+            PromptModal(
+                "Find in Scene",
+                placeholder="Search text",
+                initial=self.last_search,
+                field_label="Find text in current document",
+            ),
+            on_done,
+        )
 
     def cmd_find_next(self) -> None:
         if not self.last_search:
@@ -962,7 +984,14 @@ class RocinApp(App[None]):
                 ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
             self._set_message("Logged quick note to scratchpad.md")
 
-        self.push_screen(PromptModal("Quick Capture to Scratchpad", placeholder="Jot a fleeting idea..."), on_done)
+        self.push_screen(
+            PromptModal(
+                "Quick Capture to Scratchpad",
+                placeholder="Jot a fleeting idea...",
+                field_label="Note text (appended to scratchpad.md)",
+            ),
+            on_done,
+        )
 
     def cmd_papyrus_deck(self) -> None:
         ed = self._active_editor()
