@@ -293,9 +293,18 @@ def resolve_papyrus_deck(workspace: Workspace, note: Note) -> PapyrusDeckSpec:
 
     widgets: list[FieldSpec] = []
     tables: list[PapyrusTableSpec] = []
+    schema_fields = schema.field_map()
     if isinstance(raw_cfg.get("widgets"), list):
         for item in raw_cfg["widgets"]:
-            if isinstance(item, dict) and str(item.get("type") or "").strip().lower() == "table":
+            if isinstance(item, str):
+                fname = item.strip()
+                if not fname:
+                    continue
+                if fname in schema_fields:
+                    widgets.append(schema_fields[fname])
+                else:
+                    widgets.append(FieldSpec(name=fname, widget="text"))
+            elif isinstance(item, dict) and str(item.get("type") or "").strip().lower() == "table":
                 tbl = _parse_table_item(item)
                 if tbl is not None:
                     tables.append(tbl)
@@ -427,7 +436,12 @@ def execute_papyrus_action(
         return outcome
 
     if act == "snapshot":
-        raw_label = str(params.get("label") or "papyrus")
+        raw_label = str(
+            params.get("snapshot_label")
+            or params.get("label_tag")
+            or params.get("label")
+            or "papyrus"
+        )
         label = interpolate_this(raw_label, note, meta_override=meta)
         snap = create_snapshot(workspace, note.path, label=label)
         outcome.message = f"Snapshot saved: {snap.path.name}"

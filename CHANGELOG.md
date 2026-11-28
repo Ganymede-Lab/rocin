@@ -2,6 +2,14 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.4] — 2026-11-28
+
+### Fixed
+- **Custom Papyrus Type Deck widgets:** Support string field-name shorthands (`widgets: [status, ...]`) in `papyrus:` Deck YAML configs (resolving each name against the note's schema) so custom Papyrus Types created via `Ctrl-N` display their full editable `PROPERTIES` widget panel at the top of `Ctrl-O P`.
+- **Snapshot `label_tag` in Papyrus Deck actions:** Read `snapshot_label` / `label_tag` parameters when running `snapshot` actions from a Deck.
+- **Properties Modal highlight after `[A] Add key`:** Append newly added YAML field rows in-place instead of calling async `ListView.clear()`, so the selection bar lands cleanly on the newly added field instead of jumping to row 0.
+- **Modal field label wrapping:** Switched `.field-label` to `height: auto` and tightened `NewNoteModal` / `CompileModal` labels so long hints never clip on the right edge.
+
 ## [0.4.3] — 2026-11-28
 
 ### Added

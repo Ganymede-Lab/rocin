@@ -76,6 +76,25 @@ class TestPapyrusCoreAndSecurity(unittest.TestCase):
         res = execute_papyrus_action(self.ws, note, dict(note.meta), deck.actions[0])
         self.assertEqual(res.insert_text, "\n> Epigraph (Kaelen Vance)\n")
 
+    def test_custom_papyrus_type_schema_resolves_shorthand_widgets_and_snapshot_tag(self) -> None:
+        self.ws.create_papyrus_type("vehicles", fields=["drive", "class"], scope="project")
+        veh = self.ws.create_note("Ramdeck", template="vehicles")
+        deck = resolve_papyrus_deck(self.ws, veh)
+
+        self.assertEqual(deck.source, "schema")
+        widget_names = [w.name for w in deck.widgets]
+        self.assertIn("status", widget_names)
+        self.assertIn("drive", widget_names)
+        self.assertIn("class", widget_names)
+        status_widget = next(w for w in deck.widgets if w.name == "status")
+        self.assertEqual(status_widget.widget, "select")
+
+        snap_action = next(a for a in deck.actions if a.action == "snapshot")
+        res = execute_papyrus_action(self.ws, veh, dict(veh.meta), snap_action, widget_specs=deck.widgets)
+        self.assertIn("Snapshot saved", res.message)
+        snaps = list_snapshots(self.ws, veh.path)
+        self.assertTrue(any("deck" in s.label for s in snaps))
+
 
 class TestPapyrusDeckTUI(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:

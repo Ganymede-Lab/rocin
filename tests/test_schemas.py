@@ -155,6 +155,11 @@ class TestPropertiesModalTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.press("enter")
             await pilot.pause()
 
+            # Newly added field must be highlighted at the bottom of the list (not snapped to row 0)
+            lv = app.screen.query_one("#prop-list")
+            self.assertEqual(lv.index, len(lv.children) - 1)
+            self.assertTrue(lv.children[lv.index].highlighted)
+
             # Save & close with Escape
             await pilot.press("escape")
             await pilot.pause()

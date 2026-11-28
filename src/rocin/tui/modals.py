@@ -1040,10 +1040,13 @@ class PropertiesModal(_ThemedModal):
             self.query_one("#prop-detail", Static).update("No fields yet. Press [A] to add a YAML key.")
             return
         name_w = max(12, max(len(s.display_label()) for s in self._specs))
-        # Update existing rows in-place when count matches (zero flicker / scroll jump)
-        if len(lv.children) == len(self._specs):
-            for idx, spec in enumerate(self._specs):
-                lv.children[idx].query_one(Label).update(self._format_row(spec, name_w))
+        # Update existing rows in-place and append only newly added rows (avoids async lv.clear() highlight race)
+        existing_count = len(lv.children)
+        if existing_count <= len(self._specs):
+            for idx in range(existing_count):
+                lv.children[idx].query_one(Label).update(self._format_row(self._specs[idx], name_w))
+            for idx in range(existing_count, len(self._specs)):
+                lv.append(ListItem(Label(self._format_row(self._specs[idx], name_w), markup=False)))
         else:
             lv.clear()
             for spec in self._specs:
