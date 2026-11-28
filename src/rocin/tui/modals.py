@@ -205,7 +205,7 @@ class NewNoteModal(_ThemedModal):
             yield Static("Title (required)", classes="field-label", markup=False)
             yield Input(placeholder="e.g. Kaelen Vance or Opening Scene", id="nn-title")
             yield Static(
-                "Papyrus Type  (type + → autocomplete · ↑/↓ pick · Ctrl-N new custom type)",
+                "Papyrus Type (→ autocomplete · ↑/↓ pick · Ctrl-N new)",
                 classes="field-label",
                 markup=False,
             )
@@ -595,7 +595,8 @@ class CompileModal(_ThemedModal):
         )
         with Vertical(classes="modal-box"):
             yield Label(f"Compile Manuscript — {self._ws.name}", classes="modal-title", markup=False)
-            yield Static(f"Output Format — {avail}  (→ autocomplete · ↑/↓ cycle)", classes="field-label", markup=False)
+            yield Static("Output Format (→ autocomplete · ↑/↓ cycle)", classes="field-label", markup=False)
+            yield Static(f"Available: {avail}", classes="type-strip", markup=False)
             yield Input(
                 value="markdown",
                 placeholder="markdown | html | pdf | docx | epub",

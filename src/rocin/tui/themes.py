@@ -350,7 +350,7 @@ ModalScreen {
 }
 
 .field-label {
-    height: 1;
+    height: auto;
     padding: 0 0 0 1;
     margin-top: 1;
     text-style: bold;
