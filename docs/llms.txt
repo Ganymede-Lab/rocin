@@ -14,7 +14,9 @@
 - **iCloud-safe & zero lock-in**: Handles macOS `.icloud` evicted stubs via `brctl download`, atomic writes, `mtime_ns` conflict snapshots, and local directory override (`ROCIN_DIR`).
 
 ## Install & Links
-- Install: `pipx install git+https://github.com/Ganymede-Lab/rocin.git` (Python 3.11+)
+- Install (Homebrew, macOS & Linux): `brew install ganymede-lab/tap/rocin` (includes `rocin`, `scribe`, `man rocin`, and `man scribe`)
+- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0`
+- Homebrew Tap: https://github.com/Ganymede-Lab/homebrew-tap
 - Website: https://ganymede-lab.github.io/rocin/
 - Full AI/LLM Reference: https://ganymede-lab.github.io/rocin/llms-full.txt
 - Repository: https://github.com/Ganymede-Lab/rocin

@@ -1,12 +1,14 @@
 # Rocin — Complete Technical Reference (Papyrus Workspace, Ledger & Scribe CLI)
 
 - **Name:** Rocin (`rocin` TUI + `scribe` CLI, featuring the Papyrus editor canvas, Papyrus Decks, and Ledger YAML queries)
-- **Version:** 0.4.12
+- **Version:** 0.5.0
 - **License:** MIT
 - **Language & Stack:** Python 3.11+, Textual TUI, PyYAML
-- **Platforms:** macOS (with native iCloud Drive `.icloud` stub safety) and Linux (via `ROCIN_DIR`)
+- **Platforms:** macOS (with native iCloud Drive `.icloud` stub safety) and Linux (automatic `~/Rocin` fallback or `ROCIN_DIR`)
+- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0`
 - **Website:** https://ganymede-lab.github.io/rocin/
 - **Repository:** https://github.com/Ganymede-Lab/rocin
+- **Homebrew Tap:** https://github.com/Ganymede-Lab/homebrew-tap
 
 ## 1. What Problem Rocin Solves
 Long-form writers and worldbuilders often face a forced trade-off: Scrivener offers a great Binder and manuscript compilation but uses a proprietary desktop UI; Obsidian offers YAML metadata, Dataview, and WikiLinks but requires Electron and third-party JavaScript plugins; classic terminal editors like Vim or WordStar are fast and distraction-free but lack chapter organization, live word-goal widgets, and queryable worldbuilding databases.
@@ -40,7 +42,7 @@ By default on macOS, workspaces live under `~/Library/Mobile Documents/com~apple
 - **Live Papyrus YAML Header Strip (`Ctrl-O Y` toggle, auto-hidden in Zen Mode `Ctrl-O Z`):** Displays active schema/pinned YAML widgets and real-time word-goal progress bars above the prose on every keystroke, plus a live incoming backlinks count (`^K L Links (N)`).
 - **Papyrus Pop-Up Decks (`Ctrl-O P`):** Declarative YAML-framed pop-up windows defined per note (`papyrus:` frontmatter), per type (`schemas/<kind>.yaml`), or built-in defaults.
   - Creation presets in `Ctrl-K N`: `default`, `scene-command`, `revision-desk`, `research-hub` (World & Lore lookup into Reference Split + `[[WikiLink]]` inserter), and `custom` (opens the visual Window Builder).
-  - Visual Window Builder (`[C]` inside `Ctrl-O P`): Customize title, widgets, pinned header fields, Dataview table query (validated inline), row action (`open_reference | open_main | insert_link`), and action preset, saved directly to YAML frontmatter.
+  - Visual Window Builder (`[C]` inside `Ctrl-O P`): Customize title, widgets, pinned header fields, Ledger table query (validated inline), row action (`open_reference | open_main | insert_link`), and action preset, saved directly to YAML frontmatter.
   - Multi-window frontmatter (`papyrus.windows: [...]`): Switch between multiple named pop-up windows on one note with `[` and `]`.
   - Strict security allowlist for actions (zero `eval`/shell execution): `set_field`, `cycle_field`, `snapshot`, `open_reference`, `open_main`, `insert_snippet`, `insert_link`, `run_query`, `toggle_view`, and bounded `batch` (max 10 steps).
 - **In-App Custom Papyrus Types (`Ctrl-N` inside `Ctrl-K N`):** Uses Fish-shell ghost autocomplete (`→` accepts completion while `Tab` stays dedicated to form navigation) and scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` per-project by default (or global).
@@ -87,7 +89,7 @@ Global flag: `-p <project>` / `--project <project>`
 - `Ctrl-J` / `F1`: Cycle Help Levels `0` (pure prose), `1` (compact ribbon), `2` (full multi-row menu)
 - `F2` / `F3` / `F4` (or `Ctrl-Q B / E / V`, `Esc` to editor): Focus Binder / Papyrus / Reference Split
 - `Ctrl-K`: `S` Save · `D` Save & Quit · `Q` Quit · `N` New Note · `F` New Chapter · `R` Rename · `M` Move to Folder · `U/J` Reorder · `X` Safe Trash · `Y` YAML Properties · `L` Links & Backlinks · `B` Snapshot · `H` Snapshot History · `C` Compile (`O` Open / `R` Finder) · `P` Projects
-- `Ctrl-Q`: `B/E/V` Focus · `D` Dataview · `L` Follow Link · `P/G` Quick Open & YAML Filter · `F` Find (`Ctrl-L` Next) · `K` Open in Ref · `S` Quick Scratch · `R/C` Top/Bottom
+- `Ctrl-Q`: `B/E/V` Focus · `D` Ledger Table · `L` Follow Link · `P/G` Quick Open & YAML Filter · `F` Find (`Ctrl-L` Next) · `K` Open in Ref · `S` Quick Scratch · `R/C` Top/Bottom
 - `Ctrl-O`: `P` Papyrus Deck · `Y` YAML Header Strip · `B` Binder · `R` Ref Split · `F` Raw YAML · `W` Typewriter Scroll · `T` Theme · `Z` Zen Mode
 - `Ctrl-P`: `B` Bold · `S` Italic · `H` Heading · `Q` Blockquote · `D` Scene Break (`* * *`)
 

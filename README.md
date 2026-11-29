@@ -2,7 +2,7 @@
 
 **WordStar 4.0 chords · Scrivener-style Binder · Papyrus YAML Workspace · Scribe CLI**
 
-[![Version](https://img.shields.io/badge/version-0.4.12-2a2621?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.5.0-2a2621?style=flat-square)](CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/license-MIT-575045?style=flat-square)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-8a806e?style=flat-square)](pyproject.toml)
 [![Website](https://img.shields.io/badge/docs-GitHub%20Pages-2a2621?style=flat-square)](https://ganymede-lab.github.io/rocin/)
@@ -61,10 +61,18 @@ scribe -p book-of-moons compile -f html --title "Book of Moons"
 
 ## Installation
 
-Requires **Python 3.11+**. Recommended install via [`pipx`](https://pipx.pypa.io/):
+### Homebrew (macOS & Linux — Recommended)
+
+Installs `rocin`, the standalone `scribe` CLI, and both manual pages (`man rocin`, `man scribe`):
 
 ```bash
-pipx install git+https://github.com/Ganymede-Lab/rocin.git
+brew install ganymede-lab/tap/rocin
+```
+
+### pipx (Python 3.11+)
+
+```bash
+pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0
 ```
 
 Or install locally from a clone:
@@ -76,7 +84,7 @@ pipx install -e .
 ```
 
 ### Workspace Location
-By default on macOS, Rocin stores projects in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/`, shown in Finder as **iCloud Drive / Scribe**). Override anytime via:
+On macOS with iCloud Drive enabled, Rocin stores projects in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/`, shown in Finder as **iCloud Drive / Scribe**). On Linux or macOS machines without iCloud Drive, Rocin automatically falls back to `~/Rocin/`. Override anytime via:
 
 ```bash
 export ROCIN_DIR="$HOME/Rocin"

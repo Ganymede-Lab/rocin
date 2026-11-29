@@ -44,7 +44,7 @@
         "applicationCategory": "UtilitiesApplication",
         "applicationSubCategory": "Word Processor",
         "operatingSystem": "macOS, Linux",
-        "softwareVersion": "0.4.12",
+        "softwareVersion": "0.5.0",
         "programmingLanguage": "Python",
         "softwareRequirements": "Python 3.11+",
         "isAccessibleForFree": true,
@@ -506,50 +506,46 @@ scribe -p book-of-moons compile -f html \
           <li class="card">
             <div class="step-head">
               <span class="step-num">1</span>
-              <h3>Check prerequisites (Python 3.11+ &amp; pipx)</h3>
+              <h3>Install via Homebrew (macOS &amp; Linux)</h3>
             </div>
-            <p>Verify Python 3.11+ and install <code>pipx</code> for your OS:</p>
+            <p>One command installs <code>rocin</code>, <code>scribe</code>, Python, and both <code>man</code> pages:</p>
 
             <div class="terminal-card stack-gap">
               <div class="terminal-bar">
-                <span>macOS (Homebrew)</span>
-                <button type="button" class="copy-btn" data-copy="python3 --version&#10;brew install pipx &amp;&amp; pipx ensurepath">Copy</button>
+                <span>Homebrew (Recommended)</span>
+                <button type="button" class="copy-btn" data-copy="brew install ganymede-lab/tap/rocin">Copy</button>
               </div>
-<pre tabindex="0" role="region" aria-label="Check Python and install pipx on macOS"><code>python3 --version
-brew install pipx &amp;&amp; pipx ensurepath</code></pre>
-            </div>
-
-            <div class="terminal-card stack-gap">
-              <div class="terminal-bar">
-                <span>Linux (Debian / Ubuntu)</span>
-                <button type="button" class="copy-btn" data-copy="python3 --version&#10;sudo apt install pipx &amp;&amp; pipx ensurepath">Copy</button>
-              </div>
-<pre tabindex="0" role="region" aria-label="Check Python and install pipx on Debian or Ubuntu Linux"><code>python3 --version
-sudo apt install pipx &amp;&amp; pipx ensurepath</code></pre>
+<pre tabindex="0" role="region" aria-label="Install Rocin and Scribe via Homebrew"><code>brew install ganymede-lab/tap/rocin</code></pre>
             </div>
 
             <p class="fine-note">
-              On Fedora use <code>sudo dnf install pipx</code>; on Arch use <code>sudo pacman -S python-pipx</code>.
-              <strong>Open a new terminal window</strong> after <code>pipx ensurepath</code> so <code>rocin</code>
-              and <code>scribe</code> are on your <code>PATH</code>.
+              Upgrade anytime with <code>brew update &amp;&amp; brew upgrade rocin</code>.
             </p>
           </li>
 
           <li class="card">
             <div class="step-head">
               <span class="step-num">2</span>
-              <h3>Install Rocin &amp; Scribe</h3>
+              <h3>Or install with pipx (Python 3.11+)</h3>
             </div>
-            <p>Install the tagged release (<code>v0.4.12</code>) from GitHub:</p>
+            <p>No Homebrew? Install <code>pipx</code> for your OS, then install tagged release <code>v0.5.0</code>:</p>
             <div class="terminal-card stack-gap">
               <div class="terminal-bar">
-                <span>Install v0.4.12</span>
-                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.4.12">Copy</button>
+                <span>Linux (Debian / Ubuntu)</span>
+                <button type="button" class="copy-btn" data-copy="sudo apt install pipx &amp;&amp; pipx ensurepath">Copy</button>
               </div>
-<pre tabindex="0" role="region" aria-label="Install Rocin v0.4.12 via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.4.12</code></pre>
+<pre tabindex="0" role="region" aria-label="Install pipx on Debian or Ubuntu Linux"><code>sudo apt install pipx &amp;&amp; pipx ensurepath</code></pre>
+            </div>
+            <div class="terminal-card stack-gap">
+              <div class="terminal-bar">
+                <span>Install v0.5.0 via pipx</span>
+                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0">Copy</button>
+              </div>
+<pre tabindex="0" role="region" aria-label="Install Rocin v0.5.0 via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0</code></pre>
             </div>
             <p class="fine-note">
-              Want the latest development version from <code>main</code> instead? Omit <code>@v0.4.12</code> from the URL.
+              On Fedora use <code>sudo dnf install pipx</code>; on Arch use <code>sudo pacman -S python-pipx</code>.
+              Open a new terminal window after <code>pipx ensurepath</code>. Omit <code>@v0.5.0</code> for the latest development version from <code>main</code>.
             </p>
           </li>
 
@@ -587,12 +583,11 @@ sudo apt install pipx &amp;&amp; pipx ensurepath</code></pre>
         <div class="storage-callout">
           <h3>Where your files live (iCloud Drive vs. local folder)</h3>
           <p>
-            On macOS, Rocin saves projects inside <strong>iCloud Drive &rarr; Scribe</strong>
+            On macOS with iCloud Drive enabled, Rocin saves projects inside <strong>iCloud Drive &rarr; Scribe</strong>
             (<code>~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/</code>) so your drafts sync
             automatically across Macs while staying readable in Finder, iA Writer, or Vim.
-            Prefer a regular local folder—or running on Linux? Add
-            <code>export ROCIN_DIR="$HOME/Rocin"</code> to your <code>~/.zshrc</code> or
-            <code>~/.bashrc</code>.
+            On Linux or Macs without iCloud Drive, Rocin automatically uses <code>~/Rocin/</code>—or set
+            <code>export ROCIN_DIR="$HOME/Rocin"</code> to choose any folder.
           </p>
           <p>
             Need help or hit a snag? Check <code>man rocin</code>, <code>man scribe</code>, or
