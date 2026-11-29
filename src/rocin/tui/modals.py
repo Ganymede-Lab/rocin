@@ -16,6 +16,9 @@ from textual.suggester import SuggestFromList
 from textual.widgets import DataTable, Input, Label, ListItem, ListView, Static
 
 from rocin.core import (
+    PAPYRUS_ACTION_PRESETS,
+    PAPYRUS_WINDOW_PRESET_HINTS,
+    PAPYRUS_WINDOW_PRESET_NAMES,
     PRESET_QUERIES,
     ActionOutcome,
     DataviewResult,
@@ -25,6 +28,7 @@ from rocin.core import (
     PapyrusDeckSpec,
     Snapshot,
     Workspace,
+    build_papyrus_preset,
     compile_manuscript,
     create_project,
     create_snapshot,
@@ -36,7 +40,9 @@ from rocin.core import (
     list_projects,
     list_snapshots,
     matches_where,
+    parse_query,
     resolve_papyrus_deck,
+    resolve_papyrus_windows,
     resolve_schema_for_note,
     restore_snapshot,
     run_dataview_query,
@@ -197,6 +203,8 @@ class NewNoteModal(_ThemedModal):
         self._templates = list(templates)
         self._default_template = default_template
         self._suggested_template: str | None = None
+        self._window_presets = list(PAPYRUS_WINDOW_PRESET_NAMES)
+        self._suggested_window: str | None = None
 
     def compose(self) -> ComposeResult:
         tpl_list = ", ".join(self._templates)
@@ -216,6 +224,18 @@ class NewNoteModal(_ThemedModal):
                 suggester=SuggestFromList(self._templates, case_sensitive=False),
             )
             yield Static("", id="nn-type-strip", classes="type-strip", markup=False)
+            yield Static(
+                "Papyrus Window (→ autocomplete · ↑/↓ pick preset or custom)",
+                classes="field-label",
+                markup=False,
+            )
+            yield Input(
+                value="default",
+                placeholder="default | scene-command | revision-desk | research-hub | custom",
+                id="nn-window",
+                suggester=SuggestFromList(self._window_presets, case_sensitive=False),
+            )
+            yield Static("", id="nn-window-strip", classes="type-strip", markup=False)
             yield Static("Tags (optional — space-separated)", classes="field-label", markup=False)
             yield Input(placeholder="e.g. :scene :act1 :draft", id="nn-tags")
             yield Static("Custom YAML Frontmatter (optional — key=value)", classes="field-label", markup=False)
@@ -225,7 +245,7 @@ class NewNoteModal(_ThemedModal):
             )
             yield Static("", id="nn-error", classes="modal-error hidden", markup=False)
             yield Static(
-                "Tab next field · → accept autocomplete · ↑/↓ pick type · Ctrl-N new type · Enter create · Esc cancel",
+                "Tab next field · → autocomplete · ↑/↓ pick · Ctrl-N new type · Enter create · Esc cancel",
                 classes="modal-hint",
                 markup=False,
             )
@@ -233,6 +253,7 @@ class NewNoteModal(_ThemedModal):
     def on_mount(self) -> None:
         self._apply_active_theme()
         self._refresh_type_strip(self._default_template)
+        self._refresh_window_strip("default")
         self.query_one("#nn-title", Input).focus()
 
     def _set_error(self, message: str) -> None:
@@ -252,6 +273,48 @@ class NewNoteModal(_ThemedModal):
         chips = [f"[{t}]" if exact and t == exact else t for t in display_list]
         suffix = "  |  Ctrl-N: + New type" if self._ws is not None else ""
         strip.update("Types:  " + "  ".join(chips) + suffix)
+
+    def _refresh_window_strip(self, raw: str) -> None:
+        strip = self.query_one("#nn-window-strip", Static)
+        cleaned = raw.strip().lower() or "default"
+        exact = next((p for p in self._window_presets if p == cleaned), None)
+        chips = [f"[{p}]" if exact and p == exact else p for p in self._window_presets]
+        hint = PAPYRUS_WINDOW_PRESET_HINTS.get(exact or "", "")
+        line = "Windows:  " + "  ".join(chips)
+        if hint:
+            line += f"\n{hint}"
+        strip.update(line)
+
+    def _resolve_window_preset(self, raw: str) -> tuple[str | None, str | None]:
+        cleaned = raw.strip().lower()
+        if not cleaned:
+            return "default", None
+        if cleaned in self._window_presets:
+            return cleaned, None
+        prefix_hits = [p for p in self._window_presets if p.startswith(cleaned)]
+        if prefix_hits:
+            return None, prefix_hits[0]
+        close = difflib.get_close_matches(cleaned, self._window_presets, n=1, cutoff=0.5)
+        if close:
+            return None, close[0]
+        return None, None
+
+    def _cycle_window_preset(self, delta: int) -> None:
+        win_inp = self.query_one("#nn-window", Input)
+        if self._suggested_window and self._suggested_window in self._window_presets:
+            chosen = self._suggested_window
+            self._suggested_window = None
+        else:
+            cur = win_inp.value.strip().lower()
+            if cur in self._window_presets:
+                idx = (self._window_presets.index(cur) + delta) % len(self._window_presets)
+                chosen = self._window_presets[idx]
+            else:
+                chosen = self._window_presets[0] if delta >= 0 else self._window_presets[-1]
+        win_inp.value = chosen
+        win_inp.cursor_position = len(chosen)
+        self._refresh_window_strip(chosen)
+        self._set_error("")
 
     def _resolve_template(self, raw: str) -> tuple[str | None, str | None]:
         """Match raw template input against available templates or return a close suggestion."""
@@ -333,6 +396,12 @@ class NewNoteModal(_ThemedModal):
             self._cycle_template(1 if event.key == "down" else -1)
             event.prevent_default()
             event.stop()
+            return
+        win_inp = self.query_one("#nn-window", Input)
+        if win_inp.has_focus and event.key in ("up", "down"):
+            self._cycle_window_preset(1 if event.key == "down" else -1)
+            event.prevent_default()
+            event.stop()
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "nn-template":
@@ -340,6 +409,12 @@ class NewNoteModal(_ThemedModal):
             matched, _ = self._resolve_template(event.value)
             if matched is not None:
                 self._suggested_template = None
+                self._set_error("")
+        elif event.input.id == "nn-window":
+            self._refresh_window_strip(event.value)
+            matched, _ = self._resolve_window_preset(event.value)
+            if matched is not None:
+                self._suggested_window = None
                 self._set_error("")
         elif event.input.id == "nn-title" and event.value.strip():
             err = self.query_one("#nn-error", Static)
@@ -370,9 +445,24 @@ class NewNoteModal(_ThemedModal):
             self.query_one("#nn-template", Input).focus()
             return
 
+        raw_window = self.query_one("#nn-window", Input).value.strip()
+        matched_window, win_sugg = self._resolve_window_preset(raw_window)
+        if matched_window is None:
+            self._suggested_window = win_sugg
+            if win_sugg:
+                self._set_error(
+                    f"Unknown Papyrus window '{raw_window}' — did you mean '{win_sugg}'? (↑/↓ accept)"
+                )
+            else:
+                self._set_error(
+                    f"Unknown Papyrus window '{raw_window}'. Choose: {', '.join(self._window_presets)}."
+                )
+            self.query_one("#nn-window", Input).focus()
+            return
+
         tags = self.query_one("#nn-tags", Input).value.strip().split()
         raw_yaml = self.query_one("#nn-yaml", Input).value.strip()
-        extra_meta: dict[str, str] = {}
+        extra_meta: dict[str, Any] = {}
         if raw_yaml:
             try:
                 tokens = shlex.split(raw_yaml)
@@ -387,6 +477,7 @@ class NewNoteModal(_ThemedModal):
             {
                 "title": title,
                 "template": matched_template,
+                "papyrus_window": matched_window,
                 "tags": tags,
                 "extra_meta": extra_meta,
             }
@@ -1218,6 +1309,199 @@ class PropertiesModal(_ThemedModal):
         self.dismiss(True)
 
 
+class PapyrusWindowBuilderModal(_ThemedModal):
+    """Interactive YAML frontmatter Pop-up Window Builder for framing a note's Papyrus Deck."""
+
+    BINDINGS = [("escape", "cancel", "Cancel")]
+
+    ROW_ACTIONS = ["open_reference", "open_main", "insert_link"]
+    ACTION_PRESETS = ["keep", "research-hub", "scene-command", "revision-desk", "minimal"]
+
+    def __init__(self, workspace: Workspace, note: Note, window_index: int = 0) -> None:
+        super().__init__()
+        self._ws = workspace
+        self._note = note
+        self._window_index = window_index
+        windows = resolve_papyrus_windows(workspace, note)
+        self._idx = max(0, min(window_index, len(windows) - 1))
+        self._current_deck = windows[self._idx]
+
+    def compose(self) -> ComposeResult:
+        cur = self._current_deck
+        widget_csv = ", ".join(w.name for w in cur.widgets)
+        raw_pap = self._note.meta.get("papyrus") if isinstance(self._note.meta.get("papyrus"), dict) else {}
+        pinned_list = raw_pap.get("pinned") if isinstance(raw_pap.get("pinned"), list) else []
+        pinned_csv = ", ".join(str(k) for k in pinned_list)
+        tbl = cur.tables[0] if cur.tables else None
+        tbl_label = tbl.label if tbl else "World & Lore Index"
+        tbl_query = tbl.query if tbl else 'TABLE title, kind, status FROM * SORT title ASC LIMIT 20'
+        tbl_action = tbl.on_select if tbl else "open_reference"
+
+        with Vertical(classes="modal-box"):
+            yield Label(f"Papyrus Window Builder — {self._note.title}", classes="modal-title", markup=False)
+            yield Static("Window Title", classes="field-label", markup=False)
+            yield Input(value=cur.title, placeholder="e.g. First Dawn Research Hub", id="pwb-title")
+            yield Static("Widgets (comma-separated YAML keys)", classes="field-label", markup=False)
+            yield Input(value=widget_csv, placeholder="e.g. status, pov, word_goal, tension", id="pwb-widgets")
+            yield Static("Pinned on Papyrus Strip (optional — comma-separated)", classes="field-label", markup=False)
+            yield Input(value=pinned_csv, placeholder="Leave blank for automatic", id="pwb-pinned")
+            yield Static("Table Label (optional)", classes="field-label", markup=False)
+            yield Input(value=tbl_label, placeholder="e.g. World & Lore Index", id="pwb-table-label")
+            yield Static("Table Dataview Query (leave blank for no table)", classes="field-label", markup=False)
+            yield Input(value=tbl_query, placeholder="TABLE title, kind, status FROM * SORT title ASC", id="pwb-table-query")
+            yield Static("Table Row Action (→ autocomplete · ↑/↓ pick)", classes="field-label", markup=False)
+            yield Input(
+                value=tbl_action,
+                placeholder="open_reference | open_main | insert_link",
+                id="pwb-table-action",
+                suggester=SuggestFromList(self.ROW_ACTIONS, case_sensitive=False),
+            )
+            yield Static("Quick Actions Preset (→ autocomplete · ↑/↓ pick)", classes="field-label", markup=False)
+            yield Input(
+                value="keep",
+                placeholder="keep | research-hub | scene-command | revision-desk | minimal",
+                id="pwb-actions",
+                suggester=SuggestFromList(self.ACTION_PRESETS, case_sensitive=False),
+            )
+            yield Static("", id="pwb-error", classes="modal-error hidden", markup=False)
+            yield Static(
+                "Tab next field · → autocomplete · ↑/↓ pick · Enter save to YAML frontmatter · Esc cancel",
+                classes="modal-hint",
+                markup=False,
+            )
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+        self.query_one("#pwb-title", Input).focus()
+
+    def _set_error(self, msg: str) -> None:
+        err = self.query_one("#pwb-error", Static)
+        err.update(msg)
+        err.set_class(not bool(msg), "hidden")
+
+    def _cycle_choice(self, inp_id: str, choices: list[str], delta: int) -> None:
+        inp = self.query_one(inp_id, Input)
+        cur = inp.value.strip().lower()
+        idx = (choices.index(cur) + delta) % len(choices) if cur in choices else 0
+        chosen = choices[idx]
+        inp.value = chosen
+        inp.cursor_position = len(chosen)
+        self._set_error("")
+
+    def on_key(self, event: events.Key) -> None:
+        if event.key not in ("up", "down"):
+            return
+        delta = 1 if event.key == "down" else -1
+        if self.query_one("#pwb-table-action", Input).has_focus:
+            self._cycle_choice("#pwb-table-action", self.ROW_ACTIONS, delta)
+            event.prevent_default()
+            event.stop()
+        elif self.query_one("#pwb-actions", Input).has_focus:
+            self._cycle_choice("#pwb-actions", self.ACTION_PRESETS, delta)
+            event.prevent_default()
+            event.stop()
+
+    def _serialize_existing_actions(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for act in self._current_deck.actions:
+            entry: dict[str, Any] = {
+                "key": act.key,
+                "label": act.label,
+                "action": act.action,
+                **act.params,
+            }
+            if act.steps:
+                entry["steps"] = [
+                    {"action": s.action, **s.params} for s in act.steps
+                ]
+            out.append(entry)
+        return out
+
+    def on_input_submitted(self, event: Input.Submitted) -> None:
+        title = self.query_one("#pwb-title", Input).value.strip() or f"{self._note.title} Deck"
+        raw_widgets = self.query_one("#pwb-widgets", Input).value.strip()
+        widgets = [part.strip() for part in raw_widgets.split(",") if part.strip()]
+        raw_pinned = self.query_one("#pwb-pinned", Input).value.strip()
+        pinned = [part.strip() for part in raw_pinned.split(",") if part.strip()]
+        tbl_label = self.query_one("#pwb-table-label", Input).value.strip() or "Table"
+        tbl_query = self.query_one("#pwb-table-query", Input).value.strip()
+        tbl_action = self.query_one("#pwb-table-action", Input).value.strip().lower() or "open_reference"
+        action_preset = self.query_one("#pwb-actions", Input).value.strip().lower() or "keep"
+
+        if tbl_action not in self.ROW_ACTIONS:
+            self._set_error(f"Table Row Action must be one of: {', '.join(self.ROW_ACTIONS)}.")
+            self.query_one("#pwb-table-action", Input).focus()
+            return
+        if action_preset not in self.ACTION_PRESETS:
+            self._set_error(f"Quick Actions Preset must be one of: {', '.join(self.ACTION_PRESETS)}.")
+            self.query_one("#pwb-actions", Input).focus()
+            return
+        if tbl_query:
+            try:
+                parse_query(tbl_query)
+            except DataviewSyntaxError as exc:
+                self._set_error(f"Dataview query error: {exc}")
+                self.query_one("#pwb-table-query", Input).focus()
+                return
+
+        tables: list[dict[str, Any]] = []
+        if tbl_query:
+            tables.append(
+                {
+                    "label": tbl_label,
+                    "query": tbl_query,
+                    "on_select": tbl_action,
+                }
+            )
+            # Preserve any additional tables beyond table 0 when editing an existing multi-table deck
+            for extra_tbl in self._current_deck.tables[1:]:
+                tables.append(
+                    {
+                        "label": extra_tbl.label,
+                        "query": extra_tbl.query,
+                        "on_select": extra_tbl.on_select,
+                    }
+                )
+
+        if action_preset == "keep":
+            actions = self._serialize_existing_actions()
+        else:
+            actions = [dict(a) for a in PAPYRUS_ACTION_PRESETS[action_preset]]
+
+        window_dict: dict[str, Any] = {
+            "title": title,
+            "widgets": widgets,
+            "tables": tables,
+            "actions": actions,
+        }
+        if pinned:
+            window_dict["pinned"] = pinned
+
+        existing_pap = self._note.meta.get("papyrus")
+        if isinstance(existing_pap, dict) and isinstance(existing_pap.get("windows"), list):
+            new_pap = dict(existing_pap)
+            win_list = list(existing_pap["windows"])
+            if 0 <= self._idx < len(win_list):
+                win_list[self._idx] = window_dict
+            else:
+                win_list.append(window_dict)
+            new_pap["windows"] = win_list
+            if pinned:
+                new_pap["pinned"] = pinned
+        else:
+            new_pap = window_dict
+
+        try:
+            self._ws.update_note_fields(self._note.path, {"papyrus": new_pap})
+        except (ValueError, RuntimeError) as exc:
+            self._set_error(f"Save error: {exc}")
+            return
+        self.dismiss(True)
+
+    def action_cancel(self) -> None:
+        self.dismiss(False)
+
+
 class PapyrusDeckModal(_ThemedModal):
     """YAML-framed Papyrus Pop-up Window combining live widgets, selectable tables, and safe actions."""
 
@@ -1225,46 +1509,82 @@ class PapyrusDeckModal(_ThemedModal):
         ("escape", "save_and_close", "Close"),
     ]
 
-    def __init__(self, workspace: Workspace, note: Note) -> None:
+    def __init__(self, workspace: Workspace, note: Note, window_index: int = 0) -> None:
         super().__init__()
         self._ws = workspace
         self._note = note
-        self._deck: PapyrusDeckSpec = resolve_papyrus_deck(workspace, note)
+        self._windows: list[PapyrusDeckSpec] = resolve_papyrus_windows(workspace, note)
+        self._window_idx = max(0, min(window_index, len(self._windows) - 1))
         self._meta: dict[str, Any] = dict(note.meta)
         self._changed = False
         self._any_persisted = False
         self._table_idx = 0
         self._table_result: DataviewResult | None = None
 
-    def compose(self) -> ComposeResult:
+    @property
+    def _deck(self) -> PapyrusDeckSpec:
+        return self._windows[self._window_idx]
+
+    def _title_line(self) -> str:
+        win_tag = (
+            f" [{self._window_idx + 1}/{len(self._windows)} · [/] switch]"
+            if len(self._windows) > 1
+            else ""
+        )
+        return f"PAPYRUS DECK — {self._deck.title}{win_tag} · {self._note.title} ({self._deck.source})"
+
+    def _actions_line(self) -> str:
         action_str = "   ".join(
             f"[{a.key}] {a.label}" for a in self._deck.actions if a.key
         ) or "(No custom actions configured)"
+        return f"ACTIONS:  {action_str}"
+
+    def compose(self) -> ComposeResult:
         with Vertical(classes="modal-wide"):
-            yield Label(
-                f"PAPYRUS DECK — {self._deck.title} · {self._note.title} ({self._deck.source})",
-                classes="modal-title",
+            yield Label(self._title_line(), id="deck-title", classes="modal-title", markup=False)
+            yield Static(
+                "PROPERTIES  (↑/↓ field · ←/→/Space cycle · Enter edit)",
+                id="deck-widgets-label",
+                classes="deck-section-label",
                 markup=False,
             )
-            if self._deck.widgets:
-                yield Static("PROPERTIES  (↑/↓ field · ←/→/Space cycle · Enter edit)", classes="deck-section-label", markup=False)
-                yield ListView(id="deck-widgets", classes="deck-widgets")
-            if self._deck.tables:
-                yield Static("", id="deck-table-label", classes="deck-section-label", markup=False)
-                yield DataTable(id="deck-table", classes="deck-table", cursor_type="row", zebra_stripes=True)
-            yield Static(f"ACTIONS:  {action_str}", id="deck-actions", classes="deck-actions", markup=False)
+            yield ListView(id="deck-widgets", classes="deck-widgets")
+            yield Static("", id="deck-table-label", classes="deck-section-label", markup=False)
+            yield DataTable(id="deck-table", classes="deck-table", cursor_type="row", zebra_stripes=True)
+            yield Static(self._actions_line(), id="deck-actions", classes="deck-actions", markup=False)
             yield Static("", id="deck-status", markup=False)
             yield Static(
-                "[Tab] Switch Panel · [1-9] Run Action · [T] Next Table · [R] Open Row in Ref · [S/Esc] Save & Return",
+                "[Tab] Panel · [1-9] Action · [T] Table · [C] Customize Window · [R] Ref Split · [S/Esc] Save",
                 classes="modal-hint",
                 markup=False,
             )
 
-    def on_mount(self) -> None:
+    def _sync_panel_visibility(self) -> None:
+        has_w = bool(self._deck.widgets)
+        has_t = bool(self._deck.tables)
+        self.query_one("#deck-widgets-label").set_class(not has_w, "hidden")
+        self.query_one("#deck-widgets").set_class(not has_w, "hidden")
+        self.query_one("#deck-table-label").set_class(not has_t, "hidden")
+        self.query_one("#deck-table").set_class(not has_t, "hidden")
+
+    async def on_mount(self) -> None:
         self._apply_active_theme()
+        await self._refresh_window_view()
+
+    async def _refresh_window_view(self) -> None:
+        self.query_one("#deck-title", Label).update(self._title_line())
+        self.query_one("#deck-actions", Static).update(self._actions_line())
+        self._sync_panel_visibility()
         if self._deck.widgets:
-            self._render_widgets(select_idx=0)
+            lv = self.query_one("#deck-widgets", ListView)
+            await lv.clear()
+            w = max(12, max(len(s.display_label()) for s in self._deck.widgets))
+            for spec in self._deck.widgets:
+                rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
+                await lv.append(ListItem(Label(f"{spec.display_label():{w}}  {rendered}", markup=False)))
+            lv.index = 0
         if self._deck.tables:
+            self._table_idx = 0
             self._render_table()
         if self._deck.widgets:
             self.query_one("#deck-widgets", ListView).focus()
@@ -1467,11 +1787,32 @@ class PapyrusDeckModal(_ThemedModal):
         self.query_one("#deck-status", Static).update(outcome.message)
         return True
 
-    def on_key(self, event: events.Key) -> None:
+    async def on_key(self, event: events.Key) -> None:
         key = event.key.lower()
 
         # 1-9 declarative action hotkeys work from either panel
         if len(key) == 1 and key in "123456789" and self._trigger_action_key(key):
+            event.prevent_default()
+            event.stop()
+            return
+
+        if key == "c":
+            saved = self._persist_meta_if_changed()
+            self.dismiss(
+                ActionOutcome(
+                    meta_changed=saved or self._any_persisted,
+                    customize_window=True,
+                    window_index=self._window_idx,
+                )
+            )
+            event.prevent_default()
+            event.stop()
+            return
+
+        if len(self._windows) > 1 and (event.character in ("[", "]") or key in ("left_square_bracket", "right_square_bracket")):
+            delta = -1 if (event.character == "[" or key == "left_square_bracket") else 1
+            self._window_idx = (self._window_idx + delta) % len(self._windows)
+            await self._refresh_window_view()
             event.prevent_default()
             event.stop()
             return

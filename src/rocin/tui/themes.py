@@ -201,6 +201,10 @@ Screen {
     layout: vertical;
 }
 
+.hidden {
+    display: none;
+}
+
 #status-bar {
     height: 1;
     dock: top;

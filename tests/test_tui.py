@@ -219,7 +219,7 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             nn = app.screen
             self.assertIsInstance(nn, NewNoteModal)
             labels = list(nn.query(".field-label"))
-            self.assertEqual(len(labels), 4)
+            self.assertEqual(len(labels), 5)
 
             # Misspelling 'character' as 'charachter' keeps modal open, preserves form values,
             # focuses #nn-template, and suggests 'character' inline
@@ -313,10 +313,10 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(tpl_inp.value, "character")
             self.assertIn("[character]", str(nn.query_one("#nn-type-strip").render()))
 
-            # Tab still navigates to #nn-tags without interfering with autocomplete
+            # Tab still navigates to the next field (#nn-window) without interfering with autocomplete
             await pilot.press("tab")
             await pilot.pause()
-            self.assertTrue(nn.query_one("#nn-tags").has_focus)
+            self.assertTrue(nn.query_one("#nn-window").has_focus)
 
             # 2. Brand-new custom Papyrus type ('location') via Ctrl-N preserves title and creates
             # both project template + matching YAML UI schema

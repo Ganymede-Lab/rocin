@@ -23,6 +23,7 @@ from rocin.core import (
     BinderNode,
     NoteSchema,
     Workspace,
+    build_papyrus_preset,
     create_project,
     create_snapshot,
     extract_dataview_blocks,
@@ -44,6 +45,7 @@ from rocin.tui.modals import (
     MoveToFolderModal,
     NewNoteModal,
     PapyrusDeckModal,
+    PapyrusWindowBuilderModal,
     ProjectModal,
     PromptModal,
     PropertiesModal,
@@ -597,13 +599,19 @@ class RocinApp(App[None]):
         def on_done(result: dict[str, Any] | None) -> None:
             if not result:
                 return
+            window_preset = str(result.get("papyrus_window") or "default").strip().lower()
+            extra_meta = dict(result.get("extra_meta") or {})
+            extra_vars = {k: str(v) for k, v in extra_meta.items()}
+            preset_dict = build_papyrus_preset(window_preset, kind=result["template"])
+            if preset_dict is not None:
+                extra_meta["papyrus"] = preset_dict
             try:
                 note = self.workspace.create_note(
                     title=result["title"],
                     template=result["template"],
                     tags=result["tags"],
-                    extra_meta=result["extra_meta"] or None,
-                    extra_vars=result["extra_meta"] or None,
+                    extra_meta=extra_meta or None,
+                    extra_vars=extra_vars or None,
                 )
             except (ValueError, KeyError) as exc:
                 self._set_message(f"Error: {exc}")
@@ -624,7 +632,23 @@ class RocinApp(App[None]):
             main_ed.move_cursor_to_body()
             main_ed.focus()
             self._refresh_chrome()
-            self._set_message(f"Created {note.rel_path}")
+            if window_preset == "custom":
+                def on_built(saved: bool | None) -> None:
+                    if saved:
+                        main_ed.load_file(note.path, show_frontmatter=main_ed.show_frontmatter)
+                        main_ed.move_cursor_to_body()
+                        self._refresh_active_schema()
+                        self._refresh_chrome()
+                        self._set_message(f"Created {note.rel_path} with custom Papyrus window (Ctrl-O P)")
+                    else:
+                        self._set_message(f"Created {note.rel_path}")
+                    main_ed.focus()
+
+                self.push_screen(PapyrusWindowBuilderModal(self.workspace, note), on_built)
+            elif preset_dict is not None:
+                self._set_message(f"Created {note.rel_path} with '{window_preset}' Papyrus window (Ctrl-O P)")
+            else:
+                self._set_message(f"Created {note.rel_path}")
 
         self.push_screen(NewNoteModal(templates, default_tpl, workspace=self.workspace), on_done)
 
@@ -1039,7 +1063,7 @@ class RocinApp(App[None]):
             on_done,
         )
 
-    def cmd_papyrus_deck(self) -> None:
+    def cmd_papyrus_deck(self, window_index: int = 0) -> None:
         ed = self._active_editor()
         if ed.file_path is None or not ed.file_path.exists():
             self._set_message("No active file for Papyrus Deck.")
@@ -1055,6 +1079,22 @@ class RocinApp(App[None]):
                 self._refresh_active_schema()
                 self._rebuild_binder_tree()
                 self._refresh_chrome()
+            if outcome.customize_window and ed.file_path is not None:
+                fresh_note = self.workspace.load_note(ed.file_path)
+
+                def on_built(saved: bool | None) -> None:
+                    if saved and ed.file_path is not None:
+                        ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                        self._refresh_active_schema()
+                        self._refresh_chrome()
+                        self._set_message(f"Saved custom Papyrus window to {ed.file_path.name}")
+                    self.cmd_papyrus_deck(window_index=outcome.window_index)
+
+                self.push_screen(
+                    PapyrusWindowBuilderModal(self.workspace, fresh_note, window_index=outcome.window_index),
+                    on_built,
+                )
+                return
             if outcome.insert_text:
                 ed.insert(outcome.insert_text)
                 ed.focus()
@@ -1081,7 +1121,7 @@ class RocinApp(App[None]):
             if outcome.message:
                 self._set_message(outcome.message)
 
-        self.push_screen(PapyrusDeckModal(self.workspace, note), on_done)
+        self.push_screen(PapyrusDeckModal(self.workspace, note, window_index=window_index), on_done)
 
     def cmd_toggle_binder(self) -> None:
         self.show_binder = not self.show_binder

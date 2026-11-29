@@ -95,6 +95,36 @@ class TestPapyrusCoreAndSecurity(unittest.TestCase):
         snaps = list_snapshots(self.ws, veh.path)
         self.assertTrue(any("deck" in s.label for s in snaps))
 
+    def test_multi_window_frontmatter_and_research_hub_preset(self) -> None:
+        from rocin.core import build_papyrus_preset, resolve_papyrus_windows
+
+        preset = build_papyrus_preset("research-hub")
+        self.assertIsNotNone(preset)
+        assert preset is not None
+        self.assertEqual(preset["title"], "Research Hub")
+        self.assertEqual(len(preset["tables"]), 2)
+        self.assertEqual(preset["tables"][0]["on_select"], "open_reference")
+        self.assertEqual(preset["tables"][1]["on_select"], "insert_link")
+
+        # Multi-window frontmatter spec resolves multiple switchable windows
+        self.ws.update_note_fields(
+            self.scene.path,
+            {
+                "papyrus": {
+                    "windows": [
+                        {"title": "Drafting Window", "widgets": ["status", "word_goal"]},
+                        {"title": "Research Window", "widgets": ["pov"], "tables": preset["tables"]},
+                    ]
+                }
+            },
+        )
+        fresh = self.ws.load_note(self.scene.path)
+        windows = resolve_papyrus_windows(self.ws, fresh)
+        self.assertEqual(len(windows), 2)
+        self.assertEqual(windows[0].title, "Drafting Window")
+        self.assertEqual(windows[1].title, "Research Window")
+        self.assertEqual(windows[1].tables[1].on_select, "insert_link")
+
 
 class TestPapyrusDeckTUI(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
@@ -177,6 +207,79 @@ class TestPapyrusDeckTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             main_ed = app.query_one("#main-editor", RocinEditor)
             self.assertIn("* * *", main_ed.text)
+
+    async def test_create_note_with_research_hub_and_customize_window_builder(self) -> None:
+        from rocin.tui.modals import NewNoteModal, PapyrusDeckModal, PapyrusWindowBuilderModal
+
+        app = RocinApp(project="deck-tui")
+        async with app.run_test(size=(120, 46)) as pilot:
+            await pilot.pause()
+            main_ed = app.query_one("#main-editor", RocinEditor)
+
+            # 1. Create a new scene with Papyrus Window = research-hub
+            await pilot.press("ctrl+k", "n")
+            await pilot.pause()
+            nn = app.screen
+            self.assertIsInstance(nn, NewNoteModal)
+            nn.query_one("#nn-title").value = "Research Scene"
+            nn.query_one("#nn-window").value = "research-hub"
+            await pilot.press("enter")
+            await pilot.pause()
+
+            self.assertIsInstance(main_ed.meta.get("papyrus"), dict)
+            self.assertEqual(main_ed.meta["papyrus"]["title"], "Research Hub")
+
+            # Open Research Hub via Ctrl-O P, switch to Table 2 (insert_link), and press C to customize
+            await pilot.press("ctrl+o", "p")
+            await pilot.pause()
+            deck = app.screen
+            self.assertIsInstance(deck, PapyrusDeckModal)
+            self.assertEqual(deck._deck.title, "Research Hub")
+
+            # Press [C] to open Papyrus Window Builder, validate query, and customize title
+            await pilot.press("c")
+            await pilot.pause()
+            builder = app.screen
+            self.assertIsInstance(builder, PapyrusWindowBuilderModal)
+            builder.query_one("#pwb-title").value = "First Dawn Research Hub"
+            builder.query_one("#pwb-table-query").value = "INVALID QUERY SYNTAX"
+            await pilot.press("enter")
+            await pilot.pause()
+            # Invalid query keeps builder open with inline error
+            self.assertIs(app.screen, builder)
+            self.assertFalse(builder.query_one("#pwb-error").has_class("hidden"))
+
+            # Fix query and save -> updates frontmatter and reopens Deck with new title
+            builder.query_one("#pwb-table-query").value = "TABLE title, kind FROM * SORT title ASC"
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertIsInstance(app.screen, PapyrusDeckModal)
+            self.assertEqual(app.screen._deck.title, "First Dawn Research Hub")
+            await pilot.press("escape")
+            await pilot.pause()
+            self.assertEqual(main_ed.meta["papyrus"]["title"], "First Dawn Research Hub")
+
+            # 2. Multi-window switching with ']' inside Ctrl-O P
+            assert main_ed.file_path is not None
+            self.ws.update_note_fields(
+                main_ed.file_path,
+                {
+                    "papyrus": {
+                        "windows": [
+                            {"title": "Win Alpha", "widgets": ["status"]},
+                            {"title": "Win Beta", "widgets": ["pov"]},
+                        ]
+                    }
+                },
+            )
+            main_ed.load_file(main_ed.file_path, show_frontmatter=False)
+            await pilot.press("ctrl+o", "p")
+            await pilot.pause()
+            self.assertEqual(app.screen._deck.title, "Win Alpha")
+            await pilot.press("]")
+            await pilot.pause()
+            self.assertEqual(app.screen._deck.title, "Win Beta")
+            await pilot.press("escape")
 
 
 if __name__ == "__main__":

@@ -577,9 +577,45 @@ def format_papyrus_hud_fields(
     word_count: int = 0,
 ) -> str:
     """Format a compact, live-updating YAML widget summary line for the Papyrus Header Strip."""
-    field_map = schema.field_map()
-    pinned: list[str] | None = None
+    field_map = dict(schema.field_map())
     note_papyrus = meta.get("papyrus")
+    # Also resolve any inline widget dicts defined in note frontmatter `papyrus.widgets:`
+    if isinstance(note_papyrus, dict):
+        inline_widgets = note_papyrus.get("widgets")
+        if not isinstance(inline_widgets, list) and isinstance(note_papyrus.get("windows"), list):
+            first_win = next((w for w in note_papyrus["windows"] if isinstance(w, dict)), None)
+            inline_widgets = first_win.get("widgets") if isinstance(first_win, dict) else None
+        if isinstance(inline_widgets, list):
+            for item in inline_widgets:
+                if not isinstance(item, dict):
+                    continue
+                fname = str(item.get("field") or item.get("name") or "").strip()
+                wtype = str(item.get("type") or item.get("widget") or "").strip().lower()
+                if not fname or wtype not in ALLOWED_WIDGET_TYPES:
+                    continue
+                raw_mode = str(item.get("mode") or "words").strip().lower()
+                mode = "value" if (wtype == "progress" and raw_mode == "value") else "words"
+                unit = str(item.get("unit") or "").strip()
+                if wtype == "progress" and mode == "value":
+                    try:
+                        max_val = max(1, int(item.get("max", 100)))
+                    except (TypeError, ValueError):
+                        max_val = 100
+                else:
+                    try:
+                        max_val = max(1, min(10, int(item.get("max", 5))))
+                    except (TypeError, ValueError):
+                        max_val = 5
+                field_map[fname] = FieldSpec(
+                    name=fname,
+                    widget=wtype,
+                    label=str(item.get("label") or ""),
+                    mode=mode,
+                    max_value=max_val,
+                    unit=unit,
+                )
+
+    pinned: list[str] | None = None
     if isinstance(note_papyrus, dict) and isinstance(note_papyrus.get("pinned"), list):
         pinned = [str(k).strip() for k in note_papyrus["pinned"] if str(k).strip()]
     elif isinstance(schema.papyrus, dict) and isinstance(schema.papyrus.get("pinned"), list):

@@ -2,6 +2,14 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.7] — 2026-11-28
+
+### Added
+- **Papyrus Window Presets at Document Creation (`Ctrl-K N`):** Added a `Papyrus Window` selector to `NewNoteModal` (with Fish-shell `→` autocomplete, `↑`/`↓` cycling, and live preset descriptions): `default`, `scene-command`, `revision-desk`, `research-hub` (World & Lore lookup → Reference Split + `[[Wiki Link]]` inserter), and `custom` (launches the Window Builder right after note creation).
+- **Interactive Papyrus Window Builder (`[C] Customize Window` inside `Ctrl-O P`):** Visually frame or customize any note's frontmatter `papyrus:` window — Title, Widgets, Pinned Header Strip fields, embedded Dataview table (with live `parse_query()` syntax validation and `open_reference` / `open_main` / `insert_link` row actions), and Quick Action presets — writing clean, hand-editable YAML directly into the note's frontmatter.
+- **Multiple Switchable Frontmatter Windows (`papyrus.windows:`):** Notes can define multiple named pop-up windows in frontmatter and switch between them live inside `Ctrl-O P` with `[` and `]`.
+- **Inline frontmatter widget support in Papyrus Header Strip:** `format_papyrus_hud_fields()` now resolves inline widget dicts (such as `revision_passes` progress meters) defined inside a note's `papyrus:` frontmatter block.
+
 ## [0.4.6] — 2026-11-28
 
 ### Improved

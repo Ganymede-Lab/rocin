@@ -34,6 +34,201 @@ ALLOWED_TABLE_ON_SELECT = {"open_main", "open_reference", "insert_link"}
 ALLOWED_TOGGLE_MODES = {"zen", "binder", "reference", "frontmatter", "typewriter", "theme"}
 MAX_BATCH_STEPS = 10
 
+PAPYRUS_WINDOW_PRESET_NAMES = [
+    "default",
+    "scene-command",
+    "revision-desk",
+    "research-hub",
+    "custom",
+]
+
+PAPYRUS_WINDOW_PRESET_HINTS = {
+    "default": "Inherit type's schema/built-in deck (clean frontmatter)",
+    "scene-command": "Embed Scene Deck (POV table, status/goal widgets, quick actions)",
+    "revision-desk": "Embed Revision Deck (revision meter, unfinished scenes, mark final)",
+    "research-hub": "Embed Research Hub (lore lookup -> Ref Split + [[Link]] inserter)",
+    "custom": "Open Papyrus Window Builder right after creating the note",
+}
+
+PAPYRUS_ACTION_PRESETS: dict[str, list[dict[str, Any]]] = {
+    "research-hub": [
+        {
+            "key": "1",
+            "label": "Open POV in Ref",
+            "action": "open_reference",
+            "target": "{{this.pov}}",
+        },
+        {
+            "key": "2",
+            "label": "All Characters",
+            "action": "run_query",
+            "query": "TABLE title, role, status FROM character SORT title ASC",
+        },
+        {
+            "key": "3",
+            "label": "Insert Research Note",
+            "action": "insert_snippet",
+            "text": "\n> [Research Note]: ",
+        },
+        {
+            "key": "4",
+            "label": "Snapshot",
+            "action": "snapshot",
+            "label_tag": "research",
+        },
+    ],
+    "scene-command": [
+        {
+            "key": "1",
+            "label": "Open POV in Ref",
+            "action": "open_reference",
+            "target": "{{this.pov}}",
+        },
+        {
+            "key": "2",
+            "label": "Mark Revised + Snap",
+            "action": "batch",
+            "steps": [
+                {"action": "set_field", "field": "status", "value": "revise"},
+                {"action": "snapshot", "label": "marked-revised"},
+            ],
+        },
+        {
+            "key": "3",
+            "label": "Insert Scene Break",
+            "action": "insert_snippet",
+            "text": "\n\n* * *\n\n",
+        },
+        {
+            "key": "4",
+            "label": "Toggle Zen",
+            "action": "toggle_view",
+            "mode": "zen",
+        },
+    ],
+    "revision-desk": [
+        {
+            "key": "1",
+            "label": "Next Pass",
+            "action": "cycle_field",
+            "field": "revision_passes",
+            "delta": 1,
+        },
+        {
+            "key": "2",
+            "label": "Mark Final + Snap",
+            "action": "batch",
+            "steps": [
+                {"action": "set_field", "field": "status", "value": "final"},
+                {"action": "snapshot", "label": "final-pass"},
+            ],
+        },
+        {
+            "key": "3",
+            "label": "Snapshot",
+            "action": "snapshot",
+            "label_tag": "revision",
+        },
+        {
+            "key": "4",
+            "label": "Toggle Raw YAML",
+            "action": "toggle_view",
+            "mode": "frontmatter",
+        },
+    ],
+    "minimal": [
+        {
+            "key": "1",
+            "label": "Snapshot",
+            "action": "snapshot",
+            "label_tag": "deck",
+        },
+        {
+            "key": "2",
+            "label": "Toggle Zen",
+            "action": "toggle_view",
+            "mode": "zen",
+        },
+    ],
+}
+
+
+def build_papyrus_preset(preset_name: str, kind: str = "scene") -> dict[str, Any] | None:
+    """Return a clean frontmatter-ready `papyrus:` dict for a named window preset."""
+    name = preset_name.strip().lower()
+    if name in ("", "default", "custom"):
+        return None
+
+    if name == "research-hub":
+        return {
+            "title": "Research Hub",
+            "pinned": ["status", "pov", "word_goal"],
+            "widgets": ["status", "pov", "word_goal", "synopsis"],
+            "tables": [
+                {
+                    "label": "World & Lore Index (Enter -> Ref Split)",
+                    "query": 'TABLE title, kind, status FROM * WHERE kind != "scene" SORT title ASC LIMIT 20',
+                    "on_select": "open_reference",
+                },
+                {
+                    "label": "Insert [[Wiki Link]] into Papyrus",
+                    "query": "TABLE title, kind, status FROM * SORT title ASC LIMIT 20",
+                    "on_select": "insert_link",
+                },
+            ],
+            "actions": [dict(a) for a in PAPYRUS_ACTION_PRESETS["research-hub"]],
+        }
+
+    if name == "revision-desk":
+        return {
+            "title": "Revision Desk",
+            "pinned": ["status", "revision_passes", "word_goal", "canon"],
+            "widgets": [
+                "status",
+                {
+                    "field": "revision_passes",
+                    "type": "progress",
+                    "label": "Revision Passes",
+                    "mode": "value",
+                    "max": 3,
+                    "step": 1,
+                    "unit": "passes",
+                },
+                "word_goal",
+                "canon",
+            ],
+            "tables": [
+                {
+                    "label": "Scenes Needing Revision",
+                    "query": 'TABLE title, status, pov, word_count FROM draft WHERE status != "final" SORT mtime DESC LIMIT 15',
+                    "on_select": "open_main",
+                },
+            ],
+            "actions": [dict(a) for a in PAPYRUS_ACTION_PRESETS["revision-desk"]],
+        }
+
+    if name == "scene-command":
+        return {
+            "title": "Scene Command Deck",
+            "pinned": ["status", "pov", "word_goal", "tension"],
+            "widgets": ["status", "pov", "word_goal", "tension", "canon"],
+            "tables": [
+                {
+                    "label": "POV Scenes",
+                    "query": 'TABLE title, status, word_count FROM draft WHERE pov = "{{this.pov}}" SORT mtime DESC LIMIT 10',
+                    "on_select": "open_main",
+                },
+                {
+                    "label": "Characters (Enter -> Ref Split)",
+                    "query": "TABLE title, role, status FROM character SORT title ASC LIMIT 15",
+                    "on_select": "open_reference",
+                },
+            ],
+            "actions": [dict(a) for a in PAPYRUS_ACTION_PRESETS["scene-command"]],
+        }
+
+    return None
+
 
 @dataclass
 class PapyrusTableSpec:
@@ -72,6 +267,8 @@ class ActionOutcome:
     run_query: str | None = None
     toggle_modes: list[str] = field(default_factory=list)
     close_deck: bool = False
+    customize_window: bool = False
+    window_index: int = 0
 
 
 def interpolate_this(text: str, note: Note, meta_override: dict[str, Any] | None = None) -> str:
@@ -284,28 +481,16 @@ def _default_deck_for_note(workspace: Workspace, note: Note) -> PapyrusDeckSpec:
     )
 
 
-def resolve_papyrus_deck(workspace: Workspace, note: Note) -> PapyrusDeckSpec:
-    """Build a PapyrusDeckSpec from note frontmatter `papyrus:`, schema `papyrus:`, or defaults."""
-    base = _default_deck_for_note(workspace, note)
-    schema = resolve_schema_for_note(workspace, note)
-
-    raw_cfg: dict[str, Any] | None = None
-    source = "default"
-    if isinstance(note.meta.get("papyrus"), dict):
-        raw_cfg = note.meta["papyrus"]
-        source = "note"
-    elif isinstance(schema.papyrus, dict):
-        raw_cfg = schema.papyrus
-        source = "schema"
-
-    if raw_cfg is None:
-        return base
-
+def _parse_single_deck_dict(
+    raw_cfg: dict[str, Any],
+    base: PapyrusDeckSpec,
+    schema_fields: dict[str, FieldSpec],
+    source: str,
+) -> PapyrusDeckSpec:
     title = str(raw_cfg.get("title") or base.title).strip()
 
     widgets: list[FieldSpec] = []
     tables: list[PapyrusTableSpec] = []
-    schema_fields = schema.field_map()
     if isinstance(raw_cfg.get("widgets"), list):
         for item in raw_cfg["widgets"]:
             if isinstance(item, str):
@@ -355,6 +540,41 @@ def resolve_papyrus_deck(workspace: Workspace, note: Note) -> PapyrusDeckSpec:
         actions=actions,
         source=source,
     )
+
+
+def resolve_papyrus_windows(workspace: Workspace, note: Note) -> list[PapyrusDeckSpec]:
+    """Resolve one or more PapyrusDeckSpecs from note frontmatter `papyrus:`, schema, or defaults."""
+    base = _default_deck_for_note(workspace, note)
+    schema = resolve_schema_for_note(workspace, note)
+    schema_fields = schema.field_map()
+
+    raw_cfg: dict[str, Any] | None = None
+    source = "default"
+    if isinstance(note.meta.get("papyrus"), dict):
+        raw_cfg = note.meta["papyrus"]
+        source = "note"
+    elif isinstance(schema.papyrus, dict):
+        raw_cfg = schema.papyrus
+        source = "schema"
+
+    if raw_cfg is None:
+        return [base]
+
+    if isinstance(raw_cfg.get("windows"), list):
+        parsed_windows = [
+            _parse_single_deck_dict(win, base, schema_fields, source)
+            for win in raw_cfg["windows"]
+            if isinstance(win, dict)
+        ]
+        if parsed_windows:
+            return parsed_windows
+
+    return [_parse_single_deck_dict(raw_cfg, base, schema_fields, source)]
+
+
+def resolve_papyrus_deck(workspace: Workspace, note: Note) -> PapyrusDeckSpec:
+    """Build the primary PapyrusDeckSpec from note frontmatter `papyrus:`, schema, or defaults."""
+    return resolve_papyrus_windows(workspace, note)[0]
 
 
 def _find_note_by_target(workspace: Workspace, target: str) -> Note | None:
