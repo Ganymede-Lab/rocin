@@ -78,34 +78,10 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "What is Rocin, and how do Papyrus and Scribe fit together?",
+            "name": "How do YAML UI widgets, Ledger queries, and Papyrus Decks stay secure without plugins?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rocin is an open-source, keyboard-first terminal word processor built with Python and Textual. Inside Rocin, Papyrus is the distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header Strip, and customizable YAML pop-up Decks. Ledger is Rocin's built-in YAML query engine, and Scribe is the included standalone CLI sharing Rocin's exact core engine so you can create notes, run Ledger queries, validate YAML schemas, take snapshots, and compile manuscripts directly from any shell."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How is Rocin different from Scrivener or Obsidian?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Unlike Scrivener, Rocin runs natively inside your terminal and stores every scene, character sheet, and timeline as portable plain-text Markdown with YAML frontmatter—zero proprietary project bundles. Unlike Obsidian, Rocin requires no Electron window or third-party JavaScript plugins: YAML UI widgets, Ledger TABLE/LIST queries, Papyrus pop-up Decks, bidirectional WikiLinks, and ordered manuscript compilation are all built into one fast, declarative Python package."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Can I use the Scribe CLI without opening the Rocin TUI?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes. Scribe works completely standalone in any terminal, script, or Vim/Neovim workflow. You can capture fleeting ideas to scratchpad.md with 'scribe quick', create notes with arbitrary '--set key=val' frontmatter, run Ledger queries via 'scribe query --json', validate worldbuilding schemas with 'scribe schemas validate', and compile your Draft Binder to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc)."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How do YAML UI widgets, Ledger tables, and Papyrus Decks work without plugins?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Rocin uses strictly declarative YAML files (no eval or shell execution). Define 8 native widget types—select, live entity link, word-goal or value-meter progress bars, star rating, toggle, number, list, and text—in schemas/<kind>.yaml, or frame custom pop-up windows right inside a note's 'papyrus:' frontmatter using presets like 'research-hub' or the visual Window Builder."
+              "text": "Every schema, Ledger query, and Papyrus Deck action is strictly declarative YAML with zero eval() or arbitrary shell execution. Actions are validated against a narrow built-in allowlist, and all file operations enforce workspace confinement and symlink refusal."
             }
           },
           {
@@ -113,7 +89,23 @@
             "name": "Is Rocin safe to use with macOS iCloud Drive or local folders?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Rocin detects macOS '.icloud' evicted placeholders via brctl download so offloaded scenes are never pruned from your Binder or dropped during compilation, uses crash-safe atomic writes, and protects against multi-device overwrites by snapshotting external edits to '.snapshots/'. If you prefer a local folder or Linux, set ROCIN_DIR to any directory."
+              "text": "Yes. Rocin detects macOS .icloud evicted placeholders via brctl download so offloaded scenes are never pruned from your Binder or dropped during compile, writes files atomically, and snapshots external edits to .snapshots/. On Linux or local macOS setups, set ROCIN_DIR to any directory."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What formats can Rocin and Scribe compile to?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Markdown and Standard Manuscript Format HTML work out of the box with zero extra tools. Install optional Typst for PDF export or Pandoc for DOCX and EPUB output."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What themes and system requirements does Rocin ship with?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rocin requires Python 3.11+ on macOS or Linux and includes 6 built-in themes (paper, sepia-night, dark-mono, amber-crt, phosphor-green, and wordstar-blue), 8 YAML widget types, man rocin / man scribe pages, and an MIT license."
             }
           }
         ]
@@ -204,7 +196,7 @@
     <!-- 2. ANNOTATED 3-STEP WORKFLOW DEMO -->
     <section id="workflow" class="section section-tinted">
       <div class="wrap">
-        <p class="eyebrow">20-Second Walkthrough</p>
+        <p class="eyebrow">A Scene in Three Steps</p>
         <h2>How one scene comes together without leaving the keyboard</h2>
         <p class="section-intro">
           Follow a single drafting moment: outline in the Binder, draft on Papyrus with live progress
@@ -389,7 +381,7 @@
       </div>
     </section>
 
-    <!-- 5. SCRIBE CLI: SMALL SUCCESS STORY FIRST -->
+    <!-- 5. SCRIBE CLI: SMALL SUCCESS STORY FIRST + EXPANDABLE WORKFLOWS -->
     <section id="scribe" class="section">
       <div class="wrap">
         <p class="eyebrow">Standalone Companion CLI</p>
@@ -411,7 +403,7 @@ $ scribe -p book-of-moons new "First Watch" -t scene \
     --set pov="Kaelen Vance" --no-edit
 Created draft/20261128-2110-first-watch.md
 
-<span class="c"># 2. Query your manuscript like a database—right in the terminal</span>
+<span class="c"># 2. Query your manuscript with Ledger—right in the terminal</span>
 $ scribe -p book-of-moons query \
     'TABLE title, status, pov, word_count FROM draft'
 
@@ -421,13 +413,15 @@ Dawning era  revise  Kaelen Vance  75
 First Watch  draft   Kaelen Vance  2</code></pre>
         </div>
 
-        <h3 class="subhead-space">Expand into queries, schemas, snapshots, and compilation</h3>
-        <div class="cli-grid">
-          <div class="terminal-card">
-            <div class="terminal-bar">
-              <span>Quick Capture &amp; Filter</span>
-              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons quick &quot;Check orbital sunrise timing&quot; :research&#10;scribe -p book-of-moons list --where pov=&quot;Kaelen Vance&quot;">Copy</button>
-            </div>
+        <details class="disclosure">
+          <summary class="disclosure-summary">More Scribe workflows: quick capture, Ledger JSON, schema validation, snapshots &amp; compiling (4 examples)</summary>
+          <div class="disclosure-body">
+            <div class="cli-grid">
+              <div class="terminal-card">
+                <div class="terminal-bar">
+                  <span>Quick Capture &amp; Filter</span>
+                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons quick &quot;Check orbital sunrise timing&quot; :research&#10;scribe -p book-of-moons list --where pov=&quot;Kaelen Vance&quot;">Copy</button>
+                </div>
 <pre tabindex="0" role="region" aria-label="Scribe quick capture and list commands"><code><span class="c"># Log a fleeting note straight to scratchpad.md</span>
 scribe -p book-of-moons quick \
   "Check orbital sunrise timing" :research
@@ -435,38 +429,38 @@ scribe -p book-of-moons quick \
 <span class="c"># Filter notes by any YAML field</span>
 scribe -p book-of-moons list \
   --where pov="Kaelen Vance"</code></pre>
-          </div>
+              </div>
 
-          <div class="terminal-card">
-            <div class="terminal-bar">
-              <span>Ledger Queries &amp; JSON</span>
-              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons query --from-note &quot;Outline&quot;&#10;scribe -p book-of-moons query 'TABLE title, pilot FROM vehicles' --json">Copy</button>
-            </div>
+              <div class="terminal-card">
+                <div class="terminal-bar">
+                  <span>Ledger Queries &amp; JSON</span>
+                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons query --from-note &quot;Outline&quot;&#10;scribe -p book-of-moons query 'TABLE title, pilot FROM vehicles' --json">Copy</button>
+                </div>
 <pre tabindex="0" role="region" aria-label="Scribe Ledger query and JSON export commands"><code><span class="c"># Run ```ledger blocks inside any note</span>
 scribe -p book-of-moons query --from-note "Outline"
 
 <span class="c"># Export structured JSON for scripts or jq</span>
 scribe -p book-of-moons query \
   'TABLE title, pilot FROM vehicles' --json</code></pre>
-          </div>
+              </div>
 
-          <div class="terminal-card">
-            <div class="terminal-bar">
-              <span>YAML Schemas &amp; Validation</span>
-              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons schemas edit vehicles&#10;scribe -p book-of-moons schemas validate">Copy</button>
-            </div>
+              <div class="terminal-card">
+                <div class="terminal-bar">
+                  <span>YAML Schemas &amp; Validation</span>
+                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons schemas edit vehicles&#10;scribe -p book-of-moons schemas validate">Copy</button>
+                </div>
 <pre tabindex="0" role="region" aria-label="Scribe schema editing and validation commands"><code><span class="c"># Edit custom widget schemas in $EDITOR</span>
 scribe -p book-of-moons schemas edit vehicles
 
 <span class="c"># Catch broken links or invalid options</span>
 scribe -p book-of-moons schemas validate</code></pre>
-          </div>
+              </div>
 
-          <div class="terminal-card">
-            <div class="terminal-bar">
-              <span>Snapshots &amp; Compile</span>
-              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons snapshot &quot;Dawning Era&quot; -l before-rewrite&#10;scribe -p book-of-moons compile -f html --title &quot;Book of Moons&quot;">Copy</button>
-            </div>
+              <div class="terminal-card">
+                <div class="terminal-bar">
+                  <span>Snapshots &amp; Compile</span>
+                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons snapshot &quot;Dawning Era&quot; -l before-rewrite&#10;scribe -p book-of-moons compile -f html --title &quot;Book of Moons&quot;">Copy</button>
+                </div>
 <pre tabindex="0" role="region" aria-label="Scribe snapshot and compile commands"><code><span class="c"># Plain-file milestone snapshot</span>
 scribe -p book-of-moons snapshot \
   "Dawning Era" -l before-rewrite
@@ -474,8 +468,10 @@ scribe -p book-of-moons snapshot \
 <span class="c"># Compile Draft Binder to Markdown, HTML, PDF, DOCX</span>
 scribe -p book-of-moons compile -f html \
   --title "Book of Moons"</code></pre>
+              </div>
+            </div>
           </div>
-        </div>
+        </details>
 
         <figure class="shot-frame dataview-shot">
           <button type="button" class="shot-trigger" data-full="assets/dataview-table.jpg" data-caption="Interactive Ledger Table inside Rocin (Ctrl-Q D) running the same YAML query engine as scribe query, with row jump and inline YAML editing.">
@@ -512,21 +508,31 @@ scribe -p book-of-moons compile -f html \
               <span class="step-num">1</span>
               <h3>Check prerequisites (Python 3.11+ &amp; pipx)</h3>
             </div>
-            <p>
-              Verify Python 3.11 or newer, and install <code>pipx</code> if you don’t have it yet
-              (on macOS via Homebrew, or via <code>pip</code> on Linux):
-            </p>
-            <div class="terminal-card">
+            <p>Verify Python 3.11+ and install <code>pipx</code> for your OS:</p>
+
+            <div class="terminal-card stack-gap">
               <div class="terminal-bar">
-                <span>Prerequisites</span>
+                <span>macOS (Homebrew)</span>
                 <button type="button" class="copy-btn" data-copy="python3 --version&#10;brew install pipx &amp;&amp; pipx ensurepath">Copy</button>
               </div>
-<pre tabindex="0" role="region" aria-label="Check Python and install pipx"><code>python3 --version
-<span class="c"># macOS (Homebrew):</span>
-brew install pipx &amp;&amp; pipx ensurepath
-<span class="c"># Or Linux / without Homebrew:</span>
-python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code></pre>
+<pre tabindex="0" role="region" aria-label="Check Python and install pipx on macOS"><code>python3 --version
+brew install pipx &amp;&amp; pipx ensurepath</code></pre>
             </div>
+
+            <div class="terminal-card stack-gap">
+              <div class="terminal-bar">
+                <span>Linux (Debian / Ubuntu)</span>
+                <button type="button" class="copy-btn" data-copy="python3 --version&#10;sudo apt install pipx &amp;&amp; pipx ensurepath">Copy</button>
+              </div>
+<pre tabindex="0" role="region" aria-label="Check Python and install pipx on Debian or Ubuntu Linux"><code>python3 --version
+sudo apt install pipx &amp;&amp; pipx ensurepath</code></pre>
+            </div>
+
+            <p class="fine-note">
+              On Fedora use <code>sudo dnf install pipx</code>; on Arch use <code>sudo pacman -S python-pipx</code>.
+              <strong>Open a new terminal window</strong> after <code>pipx ensurepath</code> so <code>rocin</code>
+              and <code>scribe</code> are on your <code>PATH</code>.
+            </p>
           </li>
 
           <li class="card">
@@ -534,14 +540,17 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
               <span class="step-num">2</span>
               <h3>Install Rocin &amp; Scribe</h3>
             </div>
-            <p>Install the latest release straight from GitHub in one command:</p>
-            <div class="terminal-card">
+            <p>Install the tagged release (<code>v0.4.12</code>) from GitHub:</p>
+            <div class="terminal-card stack-gap">
               <div class="terminal-bar">
-                <span>Install</span>
-                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git">Copy</button>
+                <span>Install v0.4.12</span>
+                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.4.12">Copy</button>
               </div>
-<pre tabindex="0" role="region" aria-label="Install Rocin and Scribe via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git</code></pre>
+<pre tabindex="0" role="region" aria-label="Install Rocin v0.4.12 via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.4.12</code></pre>
             </div>
+            <p class="fine-note">
+              Want the latest development version from <code>main</code> instead? Omit <code>@v0.4.12</code> from the URL.
+            </p>
           </li>
 
           <li class="card">
@@ -550,13 +559,16 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
               <h3>Create your first project</h3>
             </div>
             <p>Spin up a sample book workspace with Draft, Characters, Timelines, and Scratchpad ready:</p>
-            <div class="terminal-card">
+            <div class="terminal-card stack-gap">
               <div class="terminal-bar">
                 <span>Launch</span>
                 <button type="button" class="copy-btn" data-copy="rocin --new-project my-novel">Copy</button>
               </div>
 <pre tabindex="0" role="region" aria-label="Create a new Rocin project"><code>rocin --new-project my-novel</code></pre>
             </div>
+            <p class="fine-note">
+              Or try <code>scribe -p my-novel quick "Opening image"</code> right from the shell.
+            </p>
           </li>
 
           <li class="card">
@@ -575,7 +587,7 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
         <div class="storage-callout">
           <h3>Where your files live (iCloud Drive vs. local folder)</h3>
           <p>
-            On macOS, Rocin saves your plain-text projects inside <strong>iCloud Drive &rarr; Scribe</strong>
+            On macOS, Rocin saves projects inside <strong>iCloud Drive &rarr; Scribe</strong>
             (<code>~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/</code>) so your drafts sync
             automatically across Macs while staying readable in Finder, iA Writer, or Vim.
             Prefer a regular local folder—or running on Linux? Add
@@ -590,14 +602,14 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
       </div>
     </section>
 
-    <!-- 7. COMPARISON & FAQ -->
+    <!-- 7. NEUTRAL COMPARISON & CONCISE FAQ -->
     <section id="compare" class="section">
       <div class="wrap">
         <p class="eyebrow">How Rocin Compares</p>
-        <h2>Terminal Scrivener meets declarative Obsidian—with a standalone CLI</h2>
+        <h2>How Rocin fits alongside Scrivener, Obsidian, and Vim</h2>
         <p class="section-intro">
-          Built for writers and terminal power users who want plain-text permanence alongside
-          structured Binder drafting, live YAML metadata, and fast queries.
+          Built for writers and terminal users who want plain-text permanence alongside an ordered
+          Draft Binder, structured YAML metadata, and a scriptable CLI.
         </p>
 
         <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison of Rocin against Scrivener, Obsidian, and Vim">
@@ -613,194 +625,175 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
             </thead>
             <tbody>
               <tr>
-                <td><strong>Runs natively in terminal (TUI)</strong></td>
-                <td>Yes (Python + Textual)</td>
-                <td>No (GUI app)</td>
-                <td>No (Electron app)</td>
-                <td>Yes</td>
+                <td><strong>Interface</strong></td>
+                <td>Native terminal (Python + Textual)</td>
+                <td>Desktop GUI</td>
+                <td>Desktop GUI (Electron)</td>
+                <td>Native terminal</td>
               </tr>
               <tr>
-                <td><strong>100% plain-text Markdown + YAML</strong></td>
-                <td>Yes (round-trip YAML)</td>
-                <td>No (<code>.scriv</code> bundle)</td>
-                <td>Yes</td>
-                <td>Yes</td>
+                <td><strong>File format</strong></td>
+                <td>Plain Markdown + YAML</td>
+                <td><code>.scriv</code> project bundle</td>
+                <td>Plain Markdown + YAML</td>
+                <td>Plain Markdown + YAML</td>
               </tr>
               <tr>
-                <td><strong>Hierarchical Draft Binder &amp; Compile</strong></td>
+                <td><strong>Draft Binder &amp; Compile</strong></td>
                 <td>Built-in (<code>binder.yaml</code>, MD/HTML/PDF)</td>
-                <td>Built-in</td>
-                <td>Via community plugins</td>
-                <td>Manual scripts</td>
+                <td>Built-in (rich layout export)</td>
+                <td>Optional community plugins</td>
+                <td>Custom scripts / Pandoc</td>
               </tr>
               <tr>
-                <td><strong>YAML Queries &amp; UI Widgets</strong></td>
-                <td>Built-in Ledger (declarative, zero <code>eval</code>)</td>
-                <td>Custom metadata (GUI)</td>
-                <td>Via community plugins</td>
-                <td>None built-in</td>
+                <td><strong>Metadata UI &amp; Queries</strong></td>
+                <td>Built-in YAML widgets &amp; Ledger queries</td>
+                <td>Built-in custom metadata</td>
+                <td>Properties built-in; queries via plugins</td>
+                <td>Optional plugins</td>
               </tr>
               <tr>
-                <td><strong>Standalone Companion CLI</strong></td>
+                <td><strong>Companion CLI</strong></td>
                 <td>Built-in (<code>scribe</code> with <code>--json</code>)</td>
-                <td>No</td>
-                <td>External tools</td>
-                <td>Shell tools</td>
+                <td>None</td>
+                <td>URI / external CLI tools</td>
+                <td>Shell &amp; Unix tools</td>
               </tr>
               <tr>
-                <td><strong>Bidirectional <code>[[WikiLinks]]</code> &amp; Backlinks</strong></td>
+                <td><strong><code>[[WikiLinks]]</code> &amp; Backlinks</strong></td>
                 <td>Built-in (prose + YAML links)</td>
-                <td>Document links</td>
+                <td>Internal document links</td>
                 <td>Built-in</td>
-                <td>Via plugins</td>
+                <td>Optional plugins</td>
               </tr>
             </tbody>
           </table>
         </div>
+
+        <p class="tradeoff-note">
+          <strong>Trade-off to know:</strong> Rocin is best for keyboard-first writers comfortable in a
+          terminal; it is not intended to replace a visual page-layout editor or WYSIWYG desktop publisher.
+        </p>
       </div>
     </section>
 
     <section id="faq" class="section section-tinted">
       <div class="wrap">
         <p class="eyebrow">Frequently Asked Questions</p>
-        <h2>Key facts about Rocin, Papyrus, and Scribe</h2>
+        <h2>Practical details before you start</h2>
 
         <div class="faq-grid">
           <article class="card">
-            <h3>What is Rocin, and how do Papyrus and Scribe fit together?</h3>
+            <h3>How do YAML widgets and Decks stay safe without plugins?</h3>
             <p>
-              <strong>Rocin</strong> is an open-source (MIT), keyboard-first terminal word processor
-              built with Python and Textual. Inside Rocin, <strong>Papyrus</strong> is the
-              distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header
-              Strip, and customizable YAML pop-up Decks. <strong>Ledger</strong> is Rocin’s built-in
-              YAML query engine, and <strong><code>scribe</code></strong> is the included standalone CLI
-              sharing Rocin’s exact core engine for note capture, queries, schema validation, snapshots,
-              and manuscript compilation from any shell.
+              Every schema, Ledger query, and Papyrus Deck action is strictly declarative YAML with zero
+              <code>eval()</code> or shell execution. Actions are validated against a narrow built-in
+              allowlist, and all file operations enforce workspace confinement and symlink refusal.
             </p>
           </article>
 
           <article class="card">
-            <h3>How is Rocin different from Scrivener or Obsidian?</h3>
+            <h3>Is Rocin safe with macOS iCloud Drive?</h3>
             <p>
-              Unlike Scrivener, Rocin runs natively in your terminal and stores every scene, character
-              sheet, and custom type as portable plain-text Markdown with YAML frontmatter—no
-              proprietary bundles. Unlike Obsidian, Rocin requires no Electron runtime or third-party
-              JavaScript plugins: YAML UI widgets, <strong>Ledger</strong> <code>TABLE</code>/<code>LIST</code>
-              queries, Papyrus Decks, bidirectional <code>[[WikiLinks]]</code>, and ordered compilation
-              are all built in declaratively.
+              Yes. Rocin detects macOS <code>.icloud</code> evicted placeholders so offloaded scenes are
+              never pruned from your Binder or dropped during compile, writes files atomically, and
+              snapshots external edits to <code>.snapshots/</code>.
             </p>
           </article>
 
           <article class="card">
-            <h3>Can I use the Scribe CLI without opening the Rocin TUI?</h3>
+            <h3>What manuscript formats can Rocin and Scribe export?</h3>
             <p>
-              Yes. <code>scribe</code> is a first-class standalone CLI that pairs naturally with Vim,
-              Neovim, shell scripts, or daily terminal workflows. Use <code>scribe quick</code> for
-              instant scratchpad notes, <code>scribe new --set key=val</code> for structured notes,
-              <code>scribe query --json</code> for structured metadata pipelines,
-              <code>scribe schemas validate</code> for continuity checks, and
-              <code>scribe compile</code> for Markdown, SMF HTML, Typst PDF, or Pandoc DOCX/EPUB.
+              Markdown and Standard Manuscript Format HTML work out of the box. Install optional
+              <strong>Typst</strong> for PDF export or <strong>Pandoc</strong> for DOCX and EPUB.
             </p>
           </article>
 
           <article class="card">
-            <h3>How do YAML UI widgets and Papyrus Decks stay secure without plugins?</h3>
+            <h3>What themes and requirements does Rocin ship with?</h3>
             <p>
-              Every schema, Ledger query, and Papyrus Deck action in Rocin is strictly declarative
-              with zero <code>eval()</code> or arbitrary shell execution. Actions are validated against
-              a narrow built-in allowlist (field updates, snapshots, Reference Split opens, snippet or
-              link insertion, Ledger queries, and bounded batches), and all file operations enforce
-              strict workspace confinement and symlink refusal.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3>Is Rocin safe to use with macOS iCloud Drive or local folders?</h3>
-            <p>
-              Yes. Rocin natively recognizes macOS <code>.icloud</code> evicted placeholders so
-              offloaded scenes are never pruned from your Binder or dropped from a compiled manuscript,
-              writes files atomically, and protects against multi-device overwrites by snapshotting
-              external edits to <code>.snapshots/</code>. On Linux or non-iCloud setups, point
-              <code>ROCIN_DIR</code> to any local folder.
-            </p>
-          </article>
-
-          <article class="card">
-            <h3>What themes, formats, and technical specs does Rocin ship with?</h3>
-            <p>
-              Rocin requires Python 3.11+ (Textual + PyYAML), ships with <strong>6 built-in themes</strong>
-              (warm paperback <code>paper</code>, low-blue <code>sepia-night</code>,
-              <code>dark-mono</code>, <code>amber-crt</code>, <code>phosphor-green</code>, and
-              <code>wordstar-blue</code>), <strong>8 YAML widget types</strong>,
-              <strong>4 Papyrus Window creation presets</strong>, full <code>man rocin</code> and
-              <code>man scribe</code> manpages, and an MIT license.
+              Requires Python 3.11+ on macOS or Linux. Includes <strong>6 themes</strong>
+              (<code>paper</code>, <code>sepia-night</code>, <code>dark-mono</code>, <code>amber-crt</code>,
+              <code>phosphor-green</code>, <code>wordstar-blue</code>), full <code>man rocin</code> /
+              <code>man scribe</code> documentation, and an MIT license.
             </p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- 8. ADVANCED REFERENCE (LATER IN JOURNEY) -->
+    <!-- 8. EXPANDABLE TECHNICAL REFERENCE -->
     <section id="reference" class="section">
       <div class="wrap">
-        <div class="two-col">
-          <div>
-            <p class="eyebrow">Advanced Reference · YAML UI</p>
-            <h2>8 Native Terminal Widgets</h2>
-            <p>
-              Configure fields in <code>schemas/&lt;kind&gt;.yaml</code> and step them with
-              <code>←</code> / <code>→</code> / <code>Space</code> inside <code>Ctrl-K Y</code> or
-              <code>Ctrl-O P</code>:
-            </p>
-            <div class="table-scroll" tabindex="0" role="region" aria-label="Eight YAML UI widget types">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Widget</th>
-                    <th>Terminal Rendering</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr><td><code>progress</code> (words)</td><td><code>[██████░░░░] 60% (600/1,000w)</code></td></tr>
-                  <tr><td><code>progress</code> (value)</td><td><code>[███████░░░] 66% (2/3 passes)</code></td></tr>
-                  <tr><td><code>select</code></td><td><code>◂ revise ▸</code></td></tr>
-                  <tr><td><code>link</code></td><td><code>◂ Kaelen Vance ▸</code> (live notes)</td></tr>
-                  <tr><td><code>rating</code></td><td><code>★★★★☆ (4/5)</code></td></tr>
-                  <tr><td><code>toggle</code></td><td><code>[x] yes</code> / <code>[ ] no</code></td></tr>
-                  <tr><td><code>number</code> / <code>list</code> / <code>text</code></td><td>Steppers, comma lists, inline edit</td></tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+        <p class="eyebrow">Technical Reference</p>
+        <h2>YAML Widgets &amp; WordStar Shortcuts</h2>
+        <p class="section-intro">
+          Need the exact widget syntax or chord map? Expand the quick reference below, or browse the
+          full documentation in the
+          <a class="inline-cta" href="https://github.com/Ganymede-Lab/rocin#readme" target="_blank" rel="noopener">GitHub README</a>
+          and <code>man rocin</code> / <code>man scribe</code>.
+        </p>
 
-          <div>
-            <p class="eyebrow">Advanced Reference · Chords</p>
-            <h2>Essential WordStar Chords</h2>
-            <p>
-              Press <code>Ctrl-J</code> or <code>F1</code> anytime to cycle Help Levels <code>0 &rarr; 1 &rarr; 2</code>,
-              or read <code>man rocin</code> &amp; <code>man scribe</code>.
-            </p>
-            <div class="table-scroll" tabindex="0" role="region" aria-label="Essential WordStar keyboard chords">
-              <table class="data-table">
-                <thead>
-                  <tr>
-                    <th>Chord</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
-                  <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
-                  <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
-                  <tr><td><code>Ctrl-Q D / L / P</code></td><td>Ledger Table / Follow Link / Quick Open</td></tr>
-                  <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
-                  <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
-                  <tr><td><code>Ctrl-P B / S / H / D</code></td><td>Bold / Italic / Heading / Scene Break</td></tr>
-                </tbody>
-              </table>
+        <details class="disclosure">
+          <summary class="disclosure-summary">Expand quick reference: 8 YAML UI widgets &amp; essential WordStar chords</summary>
+          <div class="disclosure-body">
+            <div class="two-col">
+              <div>
+                <h3>8 Native Terminal Widgets</h3>
+                <p>
+                  Configure fields in <code>schemas/&lt;kind&gt;.yaml</code> and step them with
+                  <code>←</code> / <code>→</code> / <code>Space</code> inside <code>Ctrl-K Y</code> or
+                  <code>Ctrl-O P</code>:
+                </p>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Eight YAML UI widget types">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Widget</th>
+                        <th>Terminal Rendering</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td><code>progress</code> (words)</td><td><code>[██████░░░░] 60% (600/1,000w)</code></td></tr>
+                      <tr><td><code>progress</code> (value)</td><td><code>[███████░░░] 66% (2/3 passes)</code></td></tr>
+                      <tr><td><code>select</code></td><td><code>◂ revise ▸</code></td></tr>
+                      <tr><td><code>link</code></td><td><code>◂ Kaelen Vance ▸</code> (live notes)</td></tr>
+                      <tr><td><code>rating</code></td><td><code>★★★★☆ (4/5)</code></td></tr>
+                      <tr><td><code>toggle</code></td><td><code>[x] yes</code> / <code>[ ] no</code></td></tr>
+                      <tr><td><code>number</code> / <code>list</code> / <code>text</code></td><td>Steppers, comma lists, inline edit</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div>
+                <h3>Essential WordStar Chords</h3>
+                <p>
+                  Press <code>Ctrl-J</code> or <code>F1</code> anytime to cycle Help Levels <code>0 &rarr; 1 &rarr; 2</code>:
+                </p>
+                <div class="table-scroll" tabindex="0" role="region" aria-label="Essential WordStar keyboard chords">
+                  <table class="data-table">
+                    <thead>
+                      <tr>
+                        <th>Chord</th>
+                        <th>Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
+                      <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
+                      <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
+                      <tr><td><code>Ctrl-Q D / L / P</code></td><td>Ledger Table / Follow Link / Quick Open</td></tr>
+                      <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
+                      <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
+                      <tr><td><code>Ctrl-P B / S / H / D</code></td><td>Bold / Italic / Heading / Scene Break</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        </details>
       </div>
     </section>
   </main>
@@ -838,9 +831,21 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
       ].filter(Boolean);
       var liveStatus = document.getElementById("live-status");
 
+      function announce(msg) {
+        if (!liveStatus) {
+          return;
+        }
+        liveStatus.textContent = "";
+        setTimeout(function () {
+          liveStatus.textContent = msg;
+        }, 20);
+      }
+
       function applyTheme(theme) {
         root.setAttribute("data-theme", theme);
-        localStorage.setItem("rocin-site-theme", theme);
+        try {
+          localStorage.setItem("rocin-site-theme", theme);
+        } catch (e) {}
         var isDark = theme === "sepia-night";
         toggles.forEach(function (btn) {
           btn.textContent = isDark ? "Paper" : "Sepia Night";
@@ -848,19 +853,21 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
         });
       }
 
-      var saved = localStorage.getItem("rocin-site-theme");
-      if (saved === "sepia-night") {
-        applyTheme("sepia-night");
-      }
+      try {
+        if (localStorage.getItem("rocin-site-theme") === "sepia-night") {
+          applyTheme("sepia-night");
+        }
+      } catch (e) {}
+
       toggles.forEach(function (btn) {
         btn.addEventListener("click", function () {
           var next = root.getAttribute("data-theme") === "paper" ? "sepia-night" : "paper";
           applyTheme(next);
-          liveStatus.textContent = "Switched theme to " + (next === "paper" ? "Paper" : "Sepia Night");
+          announce("Switched theme to " + (next === "paper" ? "Paper" : "Sepia Night"));
         });
       });
 
-      // Close mobile menu when selecting an anchor link
+      // Close mobile menu when selecting an anchor link or pressing Escape
       var mobileNav = document.querySelector(".mobile-nav");
       if (mobileNav) {
         mobileNav.querySelectorAll("a").forEach(function (link) {
@@ -868,32 +875,95 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
             mobileNav.removeAttribute("open");
           });
         });
+        mobileNav.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && mobileNav.hasAttribute("open")) {
+            mobileNav.removeAttribute("open");
+            var summary = mobileNav.querySelector("summary");
+            if (summary) {
+              summary.focus();
+            }
+          }
+        });
       }
 
-      // Copy-to-clipboard buttons
+      // Copy-to-clipboard buttons with success + failure fallback & selection
+      function selectCodeNear(btn) {
+        var card = btn.closest(".terminal-card, .story-card");
+        var code = card ? card.querySelector("pre code") : null;
+        if (code && window.getSelection && document.createRange) {
+          var range = document.createRange();
+          range.selectNodeContents(code);
+          var sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+        }
+      }
+
+      function flashButton(btn, label, statusMsg) {
+        var orig = btn.getAttribute("data-orig-label") || btn.textContent;
+        btn.setAttribute("data-orig-label", orig);
+        btn.textContent = label;
+        announce(statusMsg);
+        clearTimeout(btn._resetTimer);
+        btn._resetTimer = setTimeout(function () {
+          btn.textContent = orig;
+        }, 2200);
+      }
+
       document.querySelectorAll(".copy-btn").forEach(function (btn) {
         btn.addEventListener("click", function () {
           var text = btn.getAttribute("data-copy") || "";
-          if (!navigator.clipboard) {
-            return;
+          function onSuccess() {
+            flashButton(btn, "Copied", "Copied command to clipboard");
           }
-          navigator.clipboard.writeText(text).then(function () {
-            var orig = btn.textContent;
-            btn.textContent = "Copied";
-            liveStatus.textContent = "Copied command to clipboard";
-            setTimeout(function () {
-              btn.textContent = orig;
-            }, 1800);
-          });
+          function onFailure() {
+            selectCodeNear(btn);
+            flashButton(btn, "Select & Copy", "Automatic copy unavailable. Command text selected for manual copy.");
+          }
+
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+            navigator.clipboard.writeText(text).then(onSuccess, function () {
+              onFailure();
+            });
+          } else {
+            try {
+              var ta = document.createElement("textarea");
+              ta.value = text;
+              ta.setAttribute("readonly", "");
+              ta.style.position = "fixed";
+              ta.style.opacity = "0";
+              document.body.appendChild(ta);
+              ta.select();
+              var ok = document.execCommand("copy");
+              document.body.removeChild(ta);
+              if (ok) {
+                onSuccess();
+              } else {
+                onFailure();
+              }
+            } catch (e) {
+              onFailure();
+            }
+          }
         });
       });
 
-      // Click-to-enlarge lightbox
+      // Click-to-enlarge lightbox with Escape handling and reliable focus restoration
       var dialog = document.getElementById("lightbox");
       var lbImg = document.getElementById("lightbox-img");
       var lbCap = document.getElementById("lightbox-caption");
       var lbClose = document.getElementById("lightbox-close");
       var lastTrigger = null;
+
+      function restoreFocus() {
+        var target = lastTrigger;
+        lastTrigger = null;
+        if (target && typeof target.focus === "function") {
+          requestAnimationFrame(function () {
+            target.focus();
+          });
+        }
+      }
 
       document.querySelectorAll(".shot-trigger").forEach(function (trigger) {
         trigger.addEventListener("click", function () {
@@ -907,6 +977,7 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
           lbCap.textContent = trigger.getAttribute("data-caption") || "";
           dialog.showModal();
           lbClose.focus();
+          announce("Opened enlarged screenshot. Press Escape to close.");
         });
       });
 
@@ -919,10 +990,12 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
             dialog.close();
           }
         });
+        dialog.addEventListener("cancel", function () {
+          // Native Escape dismisses <dialog> and fires close right after
+          announce("Closed enlarged screenshot");
+        });
         dialog.addEventListener("close", function () {
-          if (lastTrigger) {
-            lastTrigger.focus();
-          }
+          restoreFocus();
         });
       }
 
