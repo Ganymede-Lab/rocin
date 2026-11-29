@@ -210,6 +210,32 @@ section[id] {
   font-weight: 600;
 }
 
+.nav-social {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding-left: 0.45rem;
+  border-left: 1px solid var(--border);
+}
+
+.nav-desktop .nav-icon-link {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+  border-bottom: none;
+  color: var(--ink);
+}
+
+.nav-desktop .nav-icon-link:hover {
+  background: var(--surface);
+  color: var(--ink-strong);
+}
+
+.nav-icon-link svg {
+  display: block;
+}
+
 .theme-btn {
   background: var(--surface);
   color: var(--ink-strong);
@@ -904,14 +930,14 @@ pre > code {
   text-decoration: underline;
 }
 
-@media (max-width: 1140px) {
+@media (max-width: 1060px) {
   .nav-desktop {
     gap: 0.72rem;
     font-size: 0.86rem;
   }
 }
 
-@media (max-width: 1020px) {
+@media (max-width: 920px) {
   .nav-desktop {
     display: none;
   }
