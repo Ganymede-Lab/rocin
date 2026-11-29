@@ -2,6 +2,14 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.8] — 2026-11-28
+
+### Added
+- **Wiki-Link Following (`Ctrl-Q L`) & Bidirectional Backlinks (`Ctrl-K L`):** Added `rocin.core.links` supporting `[[Target]]` and `[[Target|Alias]]` parsing, cursor-aware link resolution, outgoing link discovery (body `[[links]]` + schema YAML `link` fields), and incoming backlink indexing across prose and YAML frontmatter.
+- **Non-disruptive `Ctrl-Q L` Follow Link:** Put your cursor on `[[Ramdeck]]` (or anywhere on that line) and press `Ctrl-Q L` to open `Ramdeck` straight into the right-hand Reference Split without losing your place in Papyrus (or open the Links & Backlinks modal if no link is on the current line).
+- **Links & Backlinks Modal (`Ctrl-K L`):** Inspect every outgoing link and incoming backlink with context snippets; press `Enter` to jump in Papyrus or `R` to open in Reference Split.
+- **Live Backlink Counter in Papyrus Header Strip:** Automatically displays `^K L Links (N)` in the Papyrus Header Strip tools bar when other notes reference the active document.
+
 ## [0.4.7] — 2026-11-28
 
 ### Added

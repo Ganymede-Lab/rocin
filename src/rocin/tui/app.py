@@ -24,6 +24,7 @@ from rocin.core import (
     NoteSchema,
     Workspace,
     build_papyrus_preset,
+    count_backlinks,
     create_project,
     create_snapshot,
     extract_dataview_blocks,
@@ -34,7 +35,9 @@ from rocin.core import (
     load_config,
     materialize_icloud_file,
     resolve_schema_for_note,
+    resolve_wikilink,
     save_config,
+    wikilink_at_cursor,
 )
 from rocin.tui.chords import CHORD_ACTION_MAP, CHORD_PREFIXES, render_help_ribbon
 from rocin.tui.editor import RocinEditor
@@ -42,6 +45,7 @@ from rocin.tui.modals import (
     CompileModal,
     ConfirmModal,
     DataviewModal,
+    LinksModal,
     MoveToFolderModal,
     NewNoteModal,
     PapyrusDeckModal,
@@ -113,6 +117,7 @@ class RocinApp(App[None]):
         self._other_draft_words: int = 0
         self._main_in_draft: bool = False
         self._active_schema: NoteSchema | None = None
+        self._active_backlink_count: int = 0
 
     def compose(self) -> ComposeResult:
         yield Static("", id="status-bar", markup=False)
@@ -185,9 +190,11 @@ class RocinApp(App[None]):
         editor = self.query_one("#main-editor", RocinEditor)
         if editor.file_path is None or not editor.file_path.exists() or self._is_scratchpad_open():
             self._active_schema = None
+            self._active_backlink_count = 0
             return
         note = self.workspace.load_note(editor.file_path)
         self._active_schema = resolve_schema_for_note(self.workspace, note)
+        self._active_backlink_count = count_backlinks(self.workspace, note)
 
     def _apply_layout_visibility(self) -> None:
         binder_pane = self.query_one("#binder-pane")
@@ -257,6 +264,14 @@ class RocinApp(App[None]):
             schema = self._active_schema or NoteSchema(kind="note", title="Properties", fields=[])
             hud_text = format_papyrus_hud_fields(schema, editor.meta, word_count=scene_words)
             self.query_one("#papyrus-hud-fields", Static).update(hud_text)
+            links_label = (
+                f"^K L Links ({self._active_backlink_count})"
+                if self._active_backlink_count > 0
+                else "^K L Links"
+            )
+            self.query_one("#papyrus-hud-tools", Static).update(
+                f"^K Y Props  ·  ^O P Deck  ·  ^Q D Dataview  ·  {links_label}  ·  ^Q L Follow  ·  ^O Y Hide"
+            )
 
     # --- Binder Tree ---
     def _rebuild_binder_tree(self, select_node_id: str | None = None) -> None:
@@ -886,6 +901,52 @@ class RocinApp(App[None]):
                 self._set_message(f"Updated YAML properties on {ed.file_path.name}")
 
         self.push_screen(PropertiesModal(self.workspace, note), on_done)
+
+    def cmd_links_dialog(self) -> None:
+        ed = self._active_editor()
+        if ed.file_path is None or not ed.file_path.exists():
+            self._set_message("No active file for Links & Backlinks.")
+            return
+        self._save_editor(ed, force=False)
+        note = self.workspace.load_note(ed.file_path)
+
+        def on_done(result: dict[str, Any] | None) -> None:
+            if not result:
+                return
+            action = result.get("action")
+            target_path = result.get("path")
+            if action == "open_main" and isinstance(target_path, Path):
+                self._open_in_main(target_path)
+                self.query_one("#main-editor", RocinEditor).focus()
+                self._set_message(f"Opened {target_path.name} from Links")
+            elif action == "open_reference" and isinstance(target_path, Path):
+                self._open_in_reference(target_path)
+                self._set_message(f"Opened {target_path.name} in Reference Split")
+
+        self.push_screen(LinksModal(self.workspace, note), on_done)
+
+    def cmd_follow_link(self) -> None:
+        ed = self._active_editor()
+        if ed.file_path is None:
+            self._set_message("No active file.")
+            return
+        row, col = ed.cursor_location
+        target = wikilink_at_cursor(ed.text, row, col)
+        if not target:
+            self.cmd_links_dialog()
+            return
+        found = resolve_wikilink(self.workspace, target)
+        if found is None:
+            self._set_message(f"Link [[{target}]] not found — press Ctrl-K N to create it.")
+            return
+        ref_ed = self.query_one("#reference-editor", RocinEditor)
+        if ed is ref_ed:
+            self._open_in_main(found.path)
+            self.query_one("#main-editor", RocinEditor).focus()
+            self._set_message(f"Followed [[{target}]] -> {found.title}")
+        else:
+            self._open_in_reference(found.path)
+            self._set_message(f"Followed [[{target}]] -> Reference Split ({found.title})")
 
     def cmd_compile_dialog(self) -> None:
         self._autosave_tick()
