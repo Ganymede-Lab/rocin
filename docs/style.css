@@ -904,14 +904,14 @@ pre > code {
   text-decoration: underline;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1140px) {
   .nav-desktop {
     gap: 0.72rem;
     font-size: 0.86rem;
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .nav-desktop {
     display: none;
   }
