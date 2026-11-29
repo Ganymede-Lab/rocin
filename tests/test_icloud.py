@@ -122,6 +122,32 @@ class TestICloudStubs(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(s2.path.exists())
                 self.assertEqual(editor.file_path.resolve(), s1.path.resolve())
 
+    def test_get_root_dir_falls_back_to_local_dir_without_icloud(self) -> None:
+        from rocin.core import workspace as ws_mod
+
+        fake_icloud = self.root / "missing-icloud"
+        fake_default = fake_icloud / "Scribe"
+        fake_local = self.root / "Rocin"
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ROCIN_DIR", None)
+            os.environ.pop("SCRIBE_DIR", None)
+            with (
+                mock.patch.object(ws_mod, "ICLOUD_DOCS_DIR", fake_icloud),
+                mock.patch.object(ws_mod, "DEFAULT_ROOT_DIR", fake_default),
+                mock.patch.object(ws_mod, "LOCAL_FALLBACK_ROOT_DIR", fake_local),
+            ):
+                # Without iCloud Drive, automatically falls back to ~/Rocin
+                self.assertEqual(ws_mod.get_root_dir(), fake_local)
+
+                # Once iCloud Drive exists (macOS with iCloud enabled), uses iCloud Drive/Scribe
+                fake_icloud.mkdir(parents=True)
+                self.assertEqual(ws_mod.get_root_dir(), fake_default)
+
+                # Explicit ROCIN_DIR always takes precedence
+                os.environ["ROCIN_DIR"] = str(self.root / "custom")
+                self.assertEqual(ws_mod.get_root_dir(), self.root / "custom")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

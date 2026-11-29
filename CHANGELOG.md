@@ -2,6 +2,12 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.5.0] — 2026-11-28
+
+### Added
+- **Homebrew Tap Packaging (`brew install ganymede-lab/tap/rocin`):** Packaged Rocin, Scribe CLI, and both manpages (`man rocin`, `man scribe`) for one-command installation on macOS and Linux via the `Ganymede-Lab/homebrew-tap` repository.
+- **Automatic Local Workspace Fallback (`~/Rocin`):** On Linux or macOS machines without iCloud Drive enabled, `get_root_dir()` now automatically falls back to `~/Rocin` while preserving `~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/` on macOS systems with iCloud Drive and explicit `ROCIN_DIR` / `SCRIBE_DIR` overrides.
+
 ## [0.4.12] — 2026-11-28
 
 ### Changed

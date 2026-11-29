@@ -1,4 +1,4 @@
-.TH ROCIN 1 "2026-11-28" "rocin 0.4.12" "User Commands"
+.TH ROCIN 1 "2026-11-28" "rocin 0.5.0" "User Commands"
 .SH NAME
 rocin \- WordStar\-inspired terminal word processor with Scrivener Binder
 .SH SYNOPSIS
@@ -223,7 +223,9 @@ actions.
 .SH FILES
 .TP
 .I ~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/
-Default iCloud Drive root containing
+Default iCloud Drive root on macOS (falls back automatically to
+.I ~/Rocin/
+on Linux or macOS without iCloud Drive). Contains
 .IR projects/<name>/ ,
 shared global
 .IR templates/ ,

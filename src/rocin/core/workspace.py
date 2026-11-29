@@ -33,9 +33,11 @@ try:
 except ImportError:  # pragma: no cover
     yaml = None
 
-DEFAULT_ROOT_DIR = (
-    Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs" / "Scribe"
+ICLOUD_DOCS_DIR = (
+    Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
 )
+DEFAULT_ROOT_DIR = ICLOUD_DOCS_DIR / "Scribe"
+LOCAL_FALLBACK_ROOT_DIR = Path.home() / "Rocin"
 
 BUILTIN_DIRS = {
     "entry": "entries",
@@ -136,7 +138,9 @@ def get_root_dir() -> Path:
     env_dir = os.environ.get("ROCIN_DIR") or os.environ.get("SCRIBE_DIR")
     if env_dir:
         return Path(env_dir).expanduser()
-    return DEFAULT_ROOT_DIR
+    if DEFAULT_ROOT_DIR.exists() or ICLOUD_DOCS_DIR.is_dir():
+        return DEFAULT_ROOT_DIR
+    return LOCAL_FALLBACK_ROOT_DIR
 
 
 def slugify(text: str) -> str:

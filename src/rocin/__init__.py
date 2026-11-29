@@ -1,3 +1,3 @@
 """Rocin: WordStar-inspired TUI word processor with Scribe CLI engine."""
 
-__version__ = "0.4.12"
+__version__ = "0.5.0"

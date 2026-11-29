@@ -1,4 +1,4 @@
-.TH SCRIBE 1 "2026-11-28" "scribe 0.4.12" "User Commands"
+.TH SCRIBE 1 "2026-11-28" "scribe 0.5.0" "User Commands"
 .SH NAME
 scribe \- lightweight iCloud\-backed Markdown CLI tool for Rocin
 .SH SYNOPSIS
@@ -80,7 +80,9 @@ ranges, and entity links.
 .SH FILES
 .TP
 .I ~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/
-Default iCloud Drive root (shown in Finder as \fBiCloud Drive/Scribe\fP).
+Default iCloud Drive root on macOS (shown in Finder as
+\fBiCloud Drive/Scribe\fP); automatically falls back to \fI~/Rocin/\fP
+on Linux or macOS without iCloud Drive.
 .SH ENVIRONMENT
 .TP
 .B EDITOR
