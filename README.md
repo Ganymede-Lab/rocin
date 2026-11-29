@@ -24,7 +24,7 @@
 - **Clean Prose + Live YAML Header Strip (`Ctrl-O Y`):** Raw frontmatter stays out of your way while live widgets (status, POV character, star ratings, and real-time `Word Goal` progress bars) tick forward on every keystroke.
 - **Papyrus Pop-Up Decks (`Ctrl-O P`):** Declarative YAML-framed windows combining editable widgets, live-updating **Ledger** tables, and 1-keystroke safe actions (`1`–`9`). Choose presets at note creation (`research-hub`, `scene-command`, `revision-desk`, `custom`), customize any window visually with **`[C]`**, or define multiple switchable windows via `papyrus.windows:`.
 - **8 Declarative YAML UI Widgets (`Ctrl-K Y`):** `select`, `link` (live entity autocomplete), `progress` (`mode: words` word goals & `mode: value` progress meters), `rating`, `toggle`, `number`, `list`, and `text`.
-- **In-App Custom Papyrus Types (`Ctrl-N` in `Ctrl-K N`):** Fish-shell ghost autocomplete (`→`) + instant custom type creation (e.g. `vehicles`, `place`, `faction`) that scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` and surfaces a new Binder section automatically.
+- **In-App Custom Papyrus Types (`Ctrl-N` in `Ctrl-K N`):** Fish-shell ghost autocomplete (`→`) + instant custom type creation (e.g. `steeds`, `places`, `faction`) that scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` and surfaces a new Binder section automatically.
 - **Bidirectional `[[WikiLinks]]` & Backlinks (`Ctrl-Q L` / `Ctrl-K L`):** Follow `[[Note]]` links under the cursor straight into Reference Split, create notes on the fly from unresolved links, and browse both prose and YAML frontmatter backlinks.
 
 ![Papyrus Scene Deck modal with editable YAML widgets, Draft Scenes table, and quick actions](docs/assets/papyrus-deck.jpg)

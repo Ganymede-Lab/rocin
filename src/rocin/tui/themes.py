@@ -457,6 +457,10 @@ Screen.theme-paper #reference-pane.pane-active #reference-header {
 Screen.theme-paper #binder-tree {
     background: #e2dac4;
     color: #322d27;
+    scrollbar-color: #b8ae97;
+    scrollbar-color-hover: #8a806e;
+    scrollbar-color-active: #575045;
+    scrollbar-background: #dad1ba;
 }
 Screen.theme-paper #binder-tree > .tree--cursor {
     background: #d4cbb3;

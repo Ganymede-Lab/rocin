@@ -246,20 +246,20 @@ papyrus:
       actions:
         - key: "1"
           label: Open POV in Ref
-          type: open_reference
+          action: open_reference
           field: pov
         - key: "2"
           label: Mark Final + Snapshot
-          type: batch
+          action: batch
           steps:
-            - type: set_field
+            - action: set_field
               field: status
               value: final
-            - type: snapshot
+            - action: snapshot
               label_tag: scene-final
         - key: "3"
           label: Insert Scene Break
-          type: insert_snippet
+          action: insert_snippet
           text: "\\n* * *\\n"
     - title: Research Hub
       widgets: [pov, status]
@@ -270,11 +270,11 @@ papyrus:
       actions:
         - key: "1"
           label: Open POV in Ref
-          type: open_reference
+          action: open_reference
           field: pov
         - key: "2"
           label: Insert [[Wiki Link]]
-          type: insert_link
+          action: insert_link
           source: "*"
 ---
 
@@ -424,7 +424,7 @@ def create_demo_project(
 
     binder = Binder(ws)
     binder.draft = []
-    part1 = binder.add_folder("Part I — The First Sally")
+    part1 = binder.add_folder("Part I")
     binder.add_file(s1_path, title="The Knight of La Mancha", parent_id=part1.id)
     binder.add_file(s2_path, title="The Windmills of Montiel", parent_id=part1.id)
     binder.add_file(s3_path, title="Manuscript Ledger")

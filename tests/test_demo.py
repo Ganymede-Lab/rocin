@@ -71,10 +71,12 @@ class TestDemoProject(unittest.IsolatedAsyncioTestCase):
         self.assertIn("The Knight of La Mancha", sources)
         self.assertIn("The Windmills of Montiel", sources)
 
-        # Dual-window Papyrus Deck on Scene 1
+        # Dual-window Papyrus Deck on Scene 1 with working actions
         s1 = ws.load_note(ws.draft_dir / "01-the-knight-of-la-mancha.md")
         windows = resolve_papyrus_windows(ws, s1)
         self.assertEqual([w.title for w in windows], ["Scene Desk", "Research Hub"])
+        self.assertEqual(len(windows[0].actions), 3)
+        self.assertEqual(len(windows[1].actions), 2)
 
         # Idempotent by default (does not overwrite user edits)
         s1.path.write_text(s1.content + "\nCustom user line.\n", encoding="utf-8")
