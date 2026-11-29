@@ -1,4 +1,4 @@
-.TH SCRIBE 1 "2026-11-28" "scribe 0.4.11" "User Commands"
+.TH SCRIBE 1 "2026-11-28" "scribe 0.4.12" "User Commands"
 .SH NAME
 scribe \- lightweight iCloud\-backed Markdown CLI tool for Rocin
 .SH SYNOPSIS
@@ -67,10 +67,9 @@ Format \fBhtml\fR (built\-in), or \fBpdf\fR/\fBdocx\fR/\fBepub\fR when
 \fBtypst\fR or \fBpandoc\fR is installed.
 .TP
 .BI query " " \fR[\fP\fIquery\fP\fR]\fP\ \fR[\fP\-\-from\-note\ \fInote\fP\fR]\fP\ \fR[\fP\-\-json\fR]\fP
-Run an Obsidian\-Dataview\-inspired \fBTABLE\fR or \fBLIST\fR query across
-YAML frontmatter fields (\fBFROM\fR, \fBWHERE\fR, \fBSORT\fR, \fBLIMIT\fR),
-or execute embedded \fB```dataview\fR blocks from a note with
-\fB\-\-from\-note\fR.
+Run a Ledger \fBTABLE\fR or \fBLIST\fR query across YAML frontmatter fields
+(\fBFROM\fR, \fBWHERE\fR, \fBSORT\fR, \fBLIMIT\fR), or execute embedded
+\fB```ledger\fR blocks from a note with \fB\-\-from\-note\fR.
 .TP
 .BR schemas " [\fBlist\fP | \fBnew\fP \fIkind\fP [\fB\-\-no\-edit\fP] | \fBedit\fP \fIkind\fP | \fBvalidate\fP [\fIkind\fP]]"
 Manage declarative YAML UI schemas under \fIschemas/<kind>.yaml\fR (global or

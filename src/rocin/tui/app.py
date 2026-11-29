@@ -133,7 +133,7 @@ class RocinApp(App[None]):
                     with Vertical(id="papyrus-hud"):
                         yield Static("", id="papyrus-hud-fields", markup=False)
                         yield Static(
-                            "^K Y Properties  ·  ^O P Papyrus Deck  ·  ^Q D Dataview  ·  ^O Y Hide Strip",
+                            "^K Y Props · ^O P Deck · ^Q D Ledger · ^K L Links · ^Q L Follow · ^O Y Hide",
                             id="papyrus-hud-tools",
                             markup=False,
                         )
@@ -310,7 +310,7 @@ class RocinApp(App[None]):
                 else "^K L Links"
             )
             self.query_one("#papyrus-hud-tools", Static).update(
-                f"^K Y Props · ^O P Deck · ^Q D View · {links_label} · ^Q L Follow · ^O Y Hide"
+                f"^K Y Props · ^O P Deck · ^Q D Ledger · {links_label} · ^Q L Follow · ^O Y Hide"
             )
 
     # --- Binder Tree ---
@@ -1098,7 +1098,7 @@ class RocinApp(App[None]):
             if action == "open_main" and isinstance(target_path, Path):
                 self._open_in_main(target_path)
                 self.query_one("#main-editor", RocinEditor).focus()
-                self._set_message(f"Opened {target_path.name} from Dataview")
+                self._set_message(f"Opened {target_path.name} from Ledger")
             elif action == "open_reference" and isinstance(target_path, Path):
                 self._open_in_reference(target_path)
                 self._set_message(f"Opened {target_path.name} in Reference Split")

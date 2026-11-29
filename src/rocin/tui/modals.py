@@ -1011,9 +1011,9 @@ class DataviewModal(_ThemedModal):
             preset_bits.insert(0, "[0]Note Block")
         presets_line = "  ".join(preset_bits)
         with Vertical(classes="modal-wide"):
-            yield Label(f"Dataview — {self._ws.name}", classes="modal-title", markup=False)
+            yield Label(f"Ledger — {self._ws.name}", classes="modal-title", markup=False)
             yield Static(f"Presets: {presets_line}   ([/] Edit query)", id="dv-presets", markup=False)
-            yield Static("Dataview Query (press / to edit · Enter to run)", classes="field-label", markup=False)
+            yield Static("Ledger Query (press / to edit · Enter to run)", classes="field-label", markup=False)
             yield Input(value=self._initial_query, placeholder="TABLE title, pov, status FROM draft WHERE ...", id="dv-query")
             yield Static("", id="dv-status", markup=False)
             yield DataTable(id="dv-table", classes="dv-table", cursor_type="row", zebra_stripes=True)
@@ -1456,7 +1456,7 @@ class PapyrusWindowBuilderModal(_ThemedModal):
             yield Input(value=pinned_csv, placeholder="Leave blank for automatic", id="pwb-pinned")
             yield Static("Table Label (optional)", classes="field-label", markup=False)
             yield Input(value=tbl_label, placeholder="e.g. World & Lore Index", id="pwb-table-label")
-            yield Static("Table Dataview Query (leave blank for no table)", classes="field-label", markup=False)
+            yield Static("Table Ledger Query (leave blank for no table)", classes="field-label", markup=False)
             yield Input(value=tbl_query, placeholder="TABLE title, kind, status FROM * SORT title ASC", id="pwb-table-query")
             yield Static("Table Row Action (→ autocomplete · ↑/↓ pick)", classes="field-label", markup=False)
             yield Input(
@@ -1549,7 +1549,7 @@ class PapyrusWindowBuilderModal(_ThemedModal):
             try:
                 parse_query(tbl_query)
             except DataviewSyntaxError as exc:
-                self._set_error(f"Dataview query error: {exc}")
+                self._set_error(f"Ledger query error: {exc}")
                 self.query_one("#pwb-table-query", Input).focus()
                 return
 

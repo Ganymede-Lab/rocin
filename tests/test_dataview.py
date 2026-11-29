@@ -96,9 +96,17 @@ class TestDataviewEngineAndCLI(unittest.TestCase):
             run_dataview_query(self.ws, "DROP TABLE notes")
 
     def test_extract_dataview_blocks_and_cli_query_command(self) -> None:
+        # Supports ```ledger (primary) plus ```rocin and legacy ```dataview compatibility aliases
+        multi = (
+            "```ledger\nTABLE title FROM draft\n```\n"
+            "```rocin\nLIST title FROM character\n```\n"
+            "```dataview\nTABLE title FROM *\n```\n"
+        )
+        self.assertEqual(len(extract_dataview_blocks(multi)), 3)
+
         dash = self.ws.create_note("Master Outline", template="scene")
         block = 'TABLE title, pov, status FROM draft WHERE pov = "Kaelen Vance" SORT title ASC'
-        self.ws.save_note_text(dash.path, dash.content + f"\n```dataview\n{block}\n```\n")
+        self.ws.save_note_text(dash.path, dash.content + f"\n```ledger\n{block}\n```\n")
 
         extracted = extract_dataview_blocks(dash.path.read_text(encoding="utf-8"))
         self.assertEqual(extracted, [block])

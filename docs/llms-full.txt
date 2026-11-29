@@ -1,7 +1,7 @@
-# Rocin — Complete Technical Reference (Papyrus Workspace & Scribe CLI)
+# Rocin — Complete Technical Reference (Papyrus Workspace, Ledger & Scribe CLI)
 
-- **Name:** Rocin (`rocin` TUI + `scribe` CLI, featuring the Papyrus editor canvas & Papyrus Decks)
-- **Version:** 0.4.11
+- **Name:** Rocin (`rocin` TUI + `scribe` CLI, featuring the Papyrus editor canvas, Papyrus Decks, and Ledger YAML queries)
+- **Version:** 0.4.12
 - **License:** MIT
 - **Language & Stack:** Python 3.11+, Textual TUI, PyYAML
 - **Platforms:** macOS (with native iCloud Drive `.icloud` stub safety) and Linux (via `ROCIN_DIR`)
@@ -59,15 +59,15 @@ By default on macOS, workspaces live under `~/Library/Mobile Documents/com~apple
 7. `list` — YAML list edited as comma-separated values
 8. `text` — freeform string
 
-## 5. Dataview Query Language (`Ctrl-Q D` & `scribe query`)
-Safe recursive-descent query parser (zero `eval()`):
+## 5. Ledger Query Language (`Ctrl-Q D` & `scribe query`)
+Safe recursive-descent YAML query parser (inspired by Obsidian Dataview, zero `eval()`):
 - Modes: `TABLE col1, col2 AS Alias ...` or `LIST ...`
 - `FROM`: `*`, `draft`, `character`, `<custom-type>`, or `:tag`
 - `WHERE`: `=`, `!=`, `>`, `>=`, `<`, `<=`, `CONTAINS`, `!CONTAINS`, `EXISTS`, `!EXISTS`, `AND`, `OR`, `NOT`, parentheses
 - `SORT`: multi-column `ASC`/`DESC`
 - `LIMIT`: integer row limit
 - Virtual fields: `title`, `kind`, `word_count`, `mtime`, `tags`, `file`, `path`, plus any nested YAML frontmatter key and `{{this.<field>}}` context substitution
-- Embedded blocks: execute ```` ```dataview ```` blocks inside any note via `scribe query --from-note <note>` or preset `[0]` inside `Ctrl-Q D`
+- Embedded blocks: execute ```` ```ledger ```` (and compatibility ```` ```rocin ```` / ```` ```dataview ````) blocks inside any note via `scribe query --from-note <note>` or preset `[0]` inside `Ctrl-Q D`
 
 ## 6. Scribe CLI Reference (`scribe`)
 Global flag: `-p <project>` / `--project <project>`

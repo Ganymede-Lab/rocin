@@ -1,4 +1,4 @@
-"""Safe, declarative Obsidian-Dataview-inspired query engine for Rocin and Scribe."""
+"""Ledger: safe, declarative YAML query engine for Rocin and Scribe."""
 
 from __future__ import annotations
 
@@ -11,7 +11,11 @@ from typing import Any, Literal
 from rocin.core.frontmatter import sanitize_tag
 from rocin.core.workspace import Note, Workspace
 
-DATAVIEW_BLOCK_RE = re.compile(r"```dataview\s*\r?\n(.*?)```", re.DOTALL | re.IGNORECASE)
+LEDGER_BLOCK_RE = re.compile(
+    r"```(?:ledger|rocin|dataview)\s*\r?\n(.*?)```",
+    re.DOTALL | re.IGNORECASE,
+)
+DATAVIEW_BLOCK_RE = LEDGER_BLOCK_RE
 THIS_VAR_RE = re.compile(r"\{\{\s*this\.([a-zA-Z0-9_.-]+)\s*\}\}")
 
 CLAUSE_RE = re.compile(

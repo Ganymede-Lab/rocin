@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rocin"
 dynamic = ["version"]
-description = "WordStar-inspired terminal word processor with Papyrus workspace, Scrivener-style Binder, YAML UI widgets, Dataview queries, and the Scribe CLI"
+description = "WordStar-inspired terminal word processor with Papyrus workspace, Scrivener-style Binder, YAML UI widgets, Ledger queries, and the Scribe CLI"
 readme = "README.md"
 license = {text = "MIT"}
 authors = [
@@ -20,7 +20,7 @@ keywords = [
     "scrivener",
     "markdown",
     "yaml",
-    "dataview",
+    "ledger",
     "writing",
     "novel",
     "cli",

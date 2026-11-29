@@ -2,6 +2,11 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.12] — 2026-11-28
+
+### Changed
+- **Renamed Rocin's query engine & table view to Ledger (`Ctrl-Q D` / ```` ```ledger ````):** Gave Rocin's declarative YAML query engine its own distinct name (**Ledger**) across the TUI (`Ledger — <project>`, `^Q D Ledger`), `scribe query` CLI, manpages, README, and GitHub Pages to avoid confusion with the Obsidian Dataview plugin. Existing ```` ```dataview ```` and ```` ```rocin ```` fenced blocks remain supported as seamless compatibility aliases.
+
 ## [0.4.11] — 2026-11-28
 
 ### Added

@@ -442,7 +442,7 @@ def cmd_query(args: argparse.Namespace) -> None:
         context_note = matches[0]
         queries = extract_dataview_blocks(context_note.content)
         if not queries:
-            print(f"No ```dataview blocks found in '{context_note.title}'.", file=sys.stderr)
+            print(f"No ```ledger blocks found in '{context_note.title}'.", file=sys.stderr)
             sys.exit(1)
     elif args.query:
         queries = [args.query]
@@ -633,11 +633,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_comp.add_argument("--author", help="Author name")
     p_comp.set_defaults(func=cmd_compile)
 
-    p_query = sub.add_parser("query", help="Run a Dataview TABLE/LIST query across notes")
-    p_query.add_argument("query", nargs="?", help='Dataview query, e.g. \'TABLE title, pov, status FROM draft\'')
+    p_query = sub.add_parser("query", help="Run a Ledger TABLE/LIST query across notes")
+    p_query.add_argument("query", nargs="?", help='Ledger query, e.g. \'TABLE title, pov, status FROM draft\'')
     p_query.add_argument(
         "--from-note",
-        help="Execute ```dataview blocks embedded in the matching note",
+        help="Execute ```ledger blocks embedded in the matching note",
     )
     p_query.add_argument("--json", dest="as_json", action="store_true", help="Output JSON")
     p_query.set_defaults(func=cmd_query)

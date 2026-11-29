@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rocin — Terminal Word Processor, Papyrus Workspace &amp; Scribe CLI</title>
   <meta name="description" content="Rocin is a keyboard-first terminal writing app for novels, notes, and worldbuilding. Organize chapters beside your draft in Papyrus, query and compile from any terminal with the Scribe CLI, and own every word as plain-text Markdown.">
-  <meta name="keywords" content="terminal word processor, WordStar alternative, Scrivener terminal alternative, Papyrus writing workspace, Scribe CLI, Obsidian Dataview CLI, Markdown novel writing, YAML frontmatter widgets, distraction-free writing TUI, macOS iCloud writing">
+  <meta name="keywords" content="terminal word processor, WordStar alternative, Scrivener terminal alternative, Papyrus writing workspace, Scribe CLI, Ledger YAML queries, Markdown novel writing, YAML frontmatter widgets, distraction-free writing TUI, macOS iCloud writing">
   <meta name="author" content="Kevin Kennedy">
   <meta name="theme-color" content="#eae2cc">
   <link rel="canonical" href="https://ganymede-lab.github.io/rocin/">
@@ -26,7 +26,7 @@
   <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Rocin — Papyrus Terminal Writing Workspace &amp; Scribe CLI">
-  <meta name="twitter:description" content="A terminal writing app for novels, notes, and worldbuilding: Binder, Papyrus YAML workspace, WikiLinks, Dataview queries, and the standalone Scribe CLI.">
+  <meta name="twitter:description" content="A terminal writing app for novels, notes, and worldbuilding: Binder, Papyrus YAML workspace, WikiLinks, Ledger queries, and the standalone Scribe CLI.">
   <meta name="twitter:image" content="https://ganymede-lab.github.io/rocin/assets/og-preview.jpg">
 
   <link rel="stylesheet" href="style.css">
@@ -39,12 +39,12 @@
       {
         "@type": "SoftwareApplication",
         "name": "Rocin",
-        "alternateName": ["Papyrus", "Scribe CLI"],
-        "description": "A keyboard-first terminal word processor combining WordStar 4.0 chord ergonomics, a Scrivener-style hierarchical Binder, the YAML-driven Papyrus workspace, Dataview queries, bidirectional WikiLinks, and the standalone Scribe CLI.",
+        "alternateName": ["Papyrus", "Scribe CLI", "Ledger"],
+        "description": "A keyboard-first terminal word processor combining WordStar 4.0 chord ergonomics, a Scrivener-style hierarchical Binder, the YAML-driven Papyrus workspace, Ledger YAML queries, bidirectional WikiLinks, and the standalone Scribe CLI.",
         "applicationCategory": "UtilitiesApplication",
         "applicationSubCategory": "Word Processor",
         "operatingSystem": "macOS, Linux",
-        "softwareVersion": "0.4.11",
+        "softwareVersion": "0.4.12",
         "programmingLanguage": "Python",
         "softwareRequirements": "Python 3.11+",
         "isAccessibleForFree": true,
@@ -58,9 +58,9 @@
           "Papyrus Clean Prose editor with live YAML Header Strip and word-goal progress bars",
           "Declarative YAML-framed Papyrus Pop-up Decks with Window Builder and multi-window switching",
           "8 native YAML UI widgets including select, live link, words/value progress bars, rating, and toggle",
-          "Obsidian-Dataview-style TABLE and LIST query engine with zero eval()",
+          "Ledger declarative TABLE and LIST YAML query engine with zero eval()",
           "Bidirectional [[WikiLinks]] and YAML frontmatter backlinks with instant unresolved-note creation",
-          "Standalone Scribe CLI for note capture, YAML queries, schema validation, snapshots, and manuscript compile",
+          "Standalone Scribe CLI for note capture, Ledger YAML queries, schema validation, snapshots, and manuscript compile",
           "macOS iCloud Drive .icloud evicted-stub protection and mtime_ns conflict snapshots"
         ],
         "author": {
@@ -81,7 +81,7 @@
             "name": "What is Rocin, and how do Papyrus and Scribe fit together?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Rocin is an open-source, keyboard-first terminal word processor built with Python and Textual. Inside Rocin, Papyrus is the distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header Strip, and customizable YAML pop-up Decks. Scribe is the included standalone CLI sharing Rocin's exact core engine so you can create notes, run Dataview queries, validate YAML schemas, take snapshots, and compile manuscripts directly from any shell."
+              "text": "Rocin is an open-source, keyboard-first terminal word processor built with Python and Textual. Inside Rocin, Papyrus is the distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header Strip, and customizable YAML pop-up Decks. Ledger is Rocin's built-in YAML query engine, and Scribe is the included standalone CLI sharing Rocin's exact core engine so you can create notes, run Ledger queries, validate YAML schemas, take snapshots, and compile manuscripts directly from any shell."
             }
           },
           {
@@ -89,7 +89,7 @@
             "name": "How is Rocin different from Scrivener or Obsidian?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Unlike Scrivener, Rocin runs natively inside your terminal and stores every scene, character sheet, and timeline as portable plain-text Markdown with YAML frontmatter—zero proprietary project bundles. Unlike Obsidian, Rocin requires no Electron window or third-party JavaScript plugins: YAML UI widgets, Dataview TABLE/LIST queries, Papyrus pop-up Decks, bidirectional WikiLinks, and ordered manuscript compilation are all built into one fast, declarative Python package."
+              "text": "Unlike Scrivener, Rocin runs natively inside your terminal and stores every scene, character sheet, and timeline as portable plain-text Markdown with YAML frontmatter—zero proprietary project bundles. Unlike Obsidian, Rocin requires no Electron window or third-party JavaScript plugins: YAML UI widgets, Ledger TABLE/LIST queries, Papyrus pop-up Decks, bidirectional WikiLinks, and ordered manuscript compilation are all built into one fast, declarative Python package."
             }
           },
           {
@@ -97,12 +97,12 @@
             "name": "Can I use the Scribe CLI without opening the Rocin TUI?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. Scribe works completely standalone in any terminal, script, or Vim/Neovim workflow. You can capture fleeting ideas to scratchpad.md with 'scribe quick', create notes with arbitrary '--set key=val' frontmatter, run 'scribe query' with '--json' output, validate worldbuilding schemas with 'scribe schemas validate', and compile your Draft Binder to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc)."
+              "text": "Yes. Scribe works completely standalone in any terminal, script, or Vim/Neovim workflow. You can capture fleeting ideas to scratchpad.md with 'scribe quick', create notes with arbitrary '--set key=val' frontmatter, run Ledger queries via 'scribe query --json', validate worldbuilding schemas with 'scribe schemas validate', and compile your Draft Binder to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc)."
             }
           },
           {
             "@type": "Question",
-            "name": "How do YAML UI widgets, Dataview tables, and Papyrus Decks work without plugins?",
+            "name": "How do YAML UI widgets, Ledger tables, and Papyrus Decks work without plugins?",
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Rocin uses strictly declarative YAML files (no eval or shell execution). Define 8 native widget types—select, live entity link, word-goal or value-meter progress bars, star rating, toggle, number, list, and text—in schemas/<kind>.yaml, or frame custom pop-up windows right inside a note's 'papyrus:' frontmatter using presets like 'research-hub' or the visual Window Builder."
@@ -334,7 +334,7 @@
             </p>
             <ul class="check-list">
               <li><strong>Ready-to-use presets:</strong> Pick <code>research-hub</code>, <code>scene-command</code>, <code>revision-desk</code>, or <code>custom</code> right when creating a note.</li>
-              <li><strong>Visual Window Builder:</strong> Press <code>C</code> inside any Deck to tailor its title, widgets, Dataview query, and actions—saved as clean YAML in your note’s frontmatter.</li>
+              <li><strong>Visual Window Builder:</strong> Press <code>C</code> inside any Deck to tailor its title, widgets, Ledger query, and actions—saved as clean YAML in your note’s frontmatter.</li>
               <li><strong>Custom Papyrus Types:</strong> Press <code>Ctrl-N</code> in New Note to create per-project types (like <code>vehicles</code> or <code>place</code>) with Fish-shell ghost autocomplete (<code>→</code>).</li>
             </ul>
           </div>
@@ -439,10 +439,10 @@ scribe -p book-of-moons list \
 
           <div class="terminal-card">
             <div class="terminal-bar">
-              <span>Dataview Queries &amp; JSON</span>
+              <span>Ledger Queries &amp; JSON</span>
               <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons query --from-note &quot;Outline&quot;&#10;scribe -p book-of-moons query 'TABLE title, pilot FROM vehicles' --json">Copy</button>
             </div>
-<pre tabindex="0" role="region" aria-label="Scribe Dataview query and JSON export commands"><code><span class="c"># Run ```dataview blocks inside any note</span>
+<pre tabindex="0" role="region" aria-label="Scribe Ledger query and JSON export commands"><code><span class="c"># Run ```ledger blocks inside any note</span>
 scribe -p book-of-moons query --from-note "Outline"
 
 <span class="c"># Export structured JSON for scripts or jq</span>
@@ -478,18 +478,18 @@ scribe -p book-of-moons compile -f html \
         </div>
 
         <figure class="shot-frame dataview-shot">
-          <button type="button" class="shot-trigger" data-full="assets/dataview-table.jpg" data-caption="Interactive Dataview Table inside Rocin (Ctrl-Q D) running the same query engine as scribe query, with row jump and inline YAML editing.">
+          <button type="button" class="shot-trigger" data-full="assets/dataview-table.jpg" data-caption="Interactive Ledger Table inside Rocin (Ctrl-Q D) running the same YAML query engine as scribe query, with row jump and inline YAML editing.">
             <img
               src="assets/dataview-table.jpg"
               width="1600"
               height="973"
               loading="lazy"
-              alt="Rocin interactive Dataview table modal showing Draft Outline query results with columns Title, Status, Pov, Word Count, and Mtime"
+              alt="Rocin interactive Ledger table modal showing Draft Outline query results with columns Title, Status, Pov, Word Count, and Mtime"
             >
             <span class="zoom-badge">Enlarge image</span>
           </button>
           <figcaption>
-            The same declarative query engine powers <strong><code>scribe query</code></strong> in your
+            The same declarative <strong>Ledger</strong> query engine powers <strong><code>scribe query</code></strong> in your
             shell and <strong><code>Ctrl-Q D</code></strong> inside Rocin.
           </figcaption>
         </figure>
@@ -634,10 +634,10 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
                 <td>Manual scripts</td>
               </tr>
               <tr>
-                <td><strong>Dataview Queries &amp; YAML UI Widgets</strong></td>
-                <td>Built-in (declarative, zero <code>eval</code>)</td>
+                <td><strong>YAML Queries &amp; UI Widgets</strong></td>
+                <td>Built-in Ledger (declarative, zero <code>eval</code>)</td>
                 <td>Custom metadata (GUI)</td>
-                <td>Via JS plugins</td>
+                <td>Via community plugins</td>
                 <td>None built-in</td>
               </tr>
               <tr>
@@ -672,9 +672,10 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
               <strong>Rocin</strong> is an open-source (MIT), keyboard-first terminal word processor
               built with Python and Textual. Inside Rocin, <strong>Papyrus</strong> is the
               distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header
-              Strip, and customizable YAML pop-up Decks. <strong><code>scribe</code></strong> is the
-              included standalone CLI sharing Rocin’s exact core engine for note capture, Dataview
-              queries, schema validation, snapshots, and manuscript compilation from any shell.
+              Strip, and customizable YAML pop-up Decks. <strong>Ledger</strong> is Rocin’s built-in
+              YAML query engine, and <strong><code>scribe</code></strong> is the included standalone CLI
+              sharing Rocin’s exact core engine for note capture, queries, schema validation, snapshots,
+              and manuscript compilation from any shell.
             </p>
           </article>
 
@@ -684,7 +685,7 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
               Unlike Scrivener, Rocin runs natively in your terminal and stores every scene, character
               sheet, and custom type as portable plain-text Markdown with YAML frontmatter—no
               proprietary bundles. Unlike Obsidian, Rocin requires no Electron runtime or third-party
-              JavaScript plugins: YAML UI widgets, Dataview <code>TABLE</code>/<code>LIST</code>
+              JavaScript plugins: YAML UI widgets, <strong>Ledger</strong> <code>TABLE</code>/<code>LIST</code>
               queries, Papyrus Decks, bidirectional <code>[[WikiLinks]]</code>, and ordered compilation
               are all built in declaratively.
             </p>
@@ -705,10 +706,10 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
           <article class="card">
             <h3>How do YAML UI widgets and Papyrus Decks stay secure without plugins?</h3>
             <p>
-              Every schema, Dataview query, and Papyrus Deck action in Rocin is strictly declarative
+              Every schema, Ledger query, and Papyrus Deck action in Rocin is strictly declarative
               with zero <code>eval()</code> or arbitrary shell execution. Actions are validated against
               a narrow built-in allowlist (field updates, snapshots, Reference Split opens, snippet or
-              link insertion, Dataview queries, and bounded batches), and all file operations enforce
+              link insertion, Ledger queries, and bounded batches), and all file operations enforce
               strict workspace confinement and symlink refusal.
             </p>
           </article>
@@ -791,7 +792,7 @@ python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code><
                   <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
                   <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
                   <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
-                  <tr><td><code>Ctrl-Q D / L / P</code></td><td>Dataview Table / Follow Link / Quick Open</td></tr>
+                  <tr><td><code>Ctrl-Q D / L / P</code></td><td>Ledger Table / Follow Link / Quick Open</td></tr>
                   <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
                   <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
                   <tr><td><code>Ctrl-P B / S / H / D</code></td><td>Bold / Italic / Heading / Scene Break</td></tr>
