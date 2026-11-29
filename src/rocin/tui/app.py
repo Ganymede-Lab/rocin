@@ -157,6 +157,7 @@ class RocinApp(App[None]):
         self._refresh_chrome()
         self.set_interval(5.0, self._autosave_tick)
         self.query_one("#main-editor", RocinEditor).focus()
+        self._sync_focus_chrome()
 
     # --- State & Visual Refresh ---
     def _save_preferences(self) -> None:
@@ -225,6 +226,30 @@ class RocinApp(App[None]):
             self._main_in_draft = False
             self._other_draft_words = self.binder.draft_word_count()
 
+    def _active_pane_name(self) -> str:
+        if not self.is_mounted:
+            return "PAPYRUS"
+        if self.query_one("#binder-tree", RocinTree).has_focus:
+            return "BINDER"
+        if self.query_one("#reference-editor", RocinEditor).has_focus:
+            return "REF"
+        return "PAPYRUS"
+
+    def _sync_focus_chrome(self) -> None:
+        if not self.is_mounted:
+            return
+        pane = self._active_pane_name()
+        self.query_one("#binder-pane").set_class(pane == "BINDER", "pane-active")
+        self.query_one("#editor-shell").set_class(pane == "PAPYRUS", "pane-active")
+        self.query_one("#reference-pane").set_class(pane == "REF", "pane-active")
+        self._refresh_chrome()
+
+    def on_descendant_focus(self, event: events.DescendantFocus) -> None:
+        self._sync_focus_chrome()
+
+    def on_descendant_blur(self, event: events.DescendantBlur) -> None:
+        self._sync_focus_chrome()
+
     def _refresh_chrome(self) -> None:
         editor = self.query_one("#main-editor", RocinEditor)
         row, col = editor.cursor_location
@@ -234,6 +259,7 @@ class RocinApp(App[None]):
         fm_tag = " [YAML]" if editor.show_frontmatter else ""
         tw_tag = " [TW]" if editor.typewriter_scroll else ""
         proj_label = self.workspace.name
+        pane = self._active_pane_name()
         scene_words = editor.word_count
         if self._main_in_draft:
             total_draft = self._other_draft_words + scene_words
@@ -241,7 +267,7 @@ class RocinApp(App[None]):
         else:
             word_display = f"{scene_words:,}w (Draft: {self._other_draft_words:,}w)"
         bar = (
-            f" ROCIN  {proj_label} ▸ {editor.doc_title}{status}{fm_tag}{tw_tag}   "
+            f" ROCIN [{pane}]  {proj_label} ▸ {editor.doc_title}{status}{fm_tag}{tw_tag}   "
             f"Ln {row + 1}  Col {col + 1}   {word_display}{mod}{conflict}"
         )
         self.query_one("#status-bar", Static).update(bar)
@@ -251,11 +277,13 @@ class RocinApp(App[None]):
         help_bar.update(help_text)
         help_bar.set_class(not bool(help_text), "hidden")
 
-        self.query_one("#binder-header", Static).update(f"BINDER · {proj_label}")
+        binder_prefix = "● BINDER" if pane == "BINDER" else "BINDER"
+        self.query_one("#binder-header", Static).update(f"{binder_prefix} · {proj_label}")
         ref = self.query_one("#reference-editor", RocinEditor)
         ref_mod = " *MOD" if ref.dirty else ""
         ref_title = ref.doc_title if ref.file_path else "Empty (Ctrl-Q K to open)"
-        self.query_one("#reference-header", Static).update(f"REF ▸ {ref_title}{ref_mod}")
+        ref_prefix = "● REF" if pane == "REF" else "REF"
+        self.query_one("#reference-header", Static).update(f"{ref_prefix} ▸ {ref_title}{ref_mod}")
 
         hud = self.query_one("#papyrus-hud")
         hide_hud = (not self.show_papyrus_hud) or self.zen_mode or self._is_scratchpad_open()

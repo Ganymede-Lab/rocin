@@ -107,14 +107,27 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
 
             # Direct pane focus chords: Ctrl-Q B (Binder), Esc (back to Editor), Ctrl-Q V (Ref Split), F2
             await pilot.press("ctrl+q", "b")
+            await pilot.pause()
             self.assertTrue(app.query_one("#binder-tree").has_focus)
+            self.assertTrue(app.query_one("#binder-pane").has_class("pane-active"))
+            self.assertIn("[BINDER]", str(app.query_one("#status-bar").render()))
+            self.assertIn("● BINDER", str(app.query_one("#binder-header").render()))
             await pilot.press("escape")
+            await pilot.pause()
             self.assertTrue(editor.has_focus)
+            self.assertTrue(app.query_one("#editor-shell").has_class("pane-active"))
+            self.assertIn("[PAPYRUS]", str(app.query_one("#status-bar").render()))
             await pilot.press("f2")
+            await pilot.pause()
             self.assertTrue(app.query_one("#binder-tree").has_focus)
             await pilot.press("ctrl+q", "v")
+            await pilot.pause()
             self.assertTrue(app.query_one("#reference-editor").has_focus)
+            self.assertTrue(app.query_one("#reference-pane").has_class("pane-active"))
+            self.assertIn("[REF]", str(app.query_one("#status-bar").render()))
+            self.assertIn("● REF", str(app.query_one("#reference-header").render()))
             await pilot.press("ctrl+q", "e")
+            await pilot.pause()
             self.assertTrue(editor.has_focus)
 
             # Ctrl-L repeats search across multiple occurrences

@@ -443,8 +443,14 @@ Screen.theme-paper #reference-header {
     background: #d9d0b8;
     color: #3d372f;
 }
-Screen.theme-paper #binder-pane:focus-within #binder-header,
-Screen.theme-paper #reference-pane:focus-within #reference-header {
+Screen.theme-paper #binder-pane.pane-active {
+    border-right: heavy #2a2621;
+}
+Screen.theme-paper #reference-pane.pane-active {
+    border-left: heavy #2a2621;
+}
+Screen.theme-paper #binder-pane.pane-active #binder-header,
+Screen.theme-paper #reference-pane.pane-active #reference-header {
     background: #2a2621;
     color: #eae2cc;
 }
@@ -455,6 +461,11 @@ Screen.theme-paper #binder-tree {
 Screen.theme-paper #binder-tree > .tree--cursor {
     background: #d4cbb3;
     color: #24201b;
+    text-style: bold;
+}
+Screen.theme-paper #binder-tree:focus > .tree--cursor {
+    background: #2a2621;
+    color: #eae2cc;
     text-style: bold;
 }
 Screen.theme-paper #binder-tree > .tree--highlight {
@@ -637,8 +648,14 @@ Screen.theme-sepia-night #reference-header {
     background: #2a251e;
     color: #c7bba5;
 }
-Screen.theme-sepia-night #binder-pane:focus-within #binder-header,
-Screen.theme-sepia-night #reference-pane:focus-within #reference-header {
+Screen.theme-sepia-night #binder-pane.pane-active {
+    border-right: heavy #d8cebc;
+}
+Screen.theme-sepia-night #reference-pane.pane-active {
+    border-left: heavy #d8cebc;
+}
+Screen.theme-sepia-night #binder-pane.pane-active #binder-header,
+Screen.theme-sepia-night #reference-pane.pane-active #reference-header {
     background: #d8cebc;
     color: #1e1b17;
 }
@@ -649,6 +666,11 @@ Screen.theme-sepia-night #binder-tree {
 Screen.theme-sepia-night #binder-tree > .tree--cursor {
     background: #363027;
     color: #eae0ce;
+    text-style: bold;
+}
+Screen.theme-sepia-night #binder-tree:focus > .tree--cursor {
+    background: #d8cebc;
+    color: #1e1b17;
     text-style: bold;
 }
 Screen.theme-sepia-night #binder-tree > .tree--highlight {
@@ -812,14 +834,25 @@ Screen.theme-dark-mono #reference-header {
     background: #20242c;
     color: #d0d5dd;
 }
-Screen.theme-dark-mono #binder-pane:focus-within #binder-header,
-Screen.theme-dark-mono #reference-pane:focus-within #reference-header {
+Screen.theme-dark-mono #binder-pane.pane-active {
+    border-right: heavy #e4e7ec;
+}
+Screen.theme-dark-mono #reference-pane.pane-active {
+    border-left: heavy #e4e7ec;
+}
+Screen.theme-dark-mono #binder-pane.pane-active #binder-header,
+Screen.theme-dark-mono #reference-pane.pane-active #reference-header {
     background: #e4e7ec;
     color: #15171c;
 }
 Screen.theme-dark-mono #binder-tree > .tree--cursor {
     background: #2b303b;
     color: #f8fafc;
+    text-style: bold;
+}
+Screen.theme-dark-mono #binder-tree:focus > .tree--cursor {
+    background: #e4e7ec;
+    color: #15171c;
     text-style: bold;
 }
 Screen.theme-dark-mono #binder-tree,
@@ -956,14 +989,25 @@ Screen.theme-amber-crt #reference-header {
     background: #241b0c;
     color: #ffd166;
 }
-Screen.theme-amber-crt #binder-pane:focus-within #binder-header,
-Screen.theme-amber-crt #reference-pane:focus-within #reference-header {
+Screen.theme-amber-crt #binder-pane.pane-active {
+    border-right: heavy #ffb000;
+}
+Screen.theme-amber-crt #reference-pane.pane-active {
+    border-left: heavy #ffb000;
+}
+Screen.theme-amber-crt #binder-pane.pane-active #binder-header,
+Screen.theme-amber-crt #reference-pane.pane-active #reference-header {
     background: #ffb000;
     color: #141008;
 }
 Screen.theme-amber-crt #binder-tree > .tree--cursor {
     background: #33250c;
     color: #ffe08a;
+    text-style: bold;
+}
+Screen.theme-amber-crt #binder-tree:focus > .tree--cursor {
+    background: #ffb000;
+    color: #141008;
     text-style: bold;
 }
 Screen.theme-amber-crt #binder-tree,
@@ -1100,14 +1144,25 @@ Screen.theme-phosphor-green #reference-header {
     background: #0e2615;
     color: #99ffb3;
 }
-Screen.theme-phosphor-green #binder-pane:focus-within #binder-header,
-Screen.theme-phosphor-green #reference-pane:focus-within #reference-header {
+Screen.theme-phosphor-green #binder-pane.pane-active {
+    border-right: heavy #33ff66;
+}
+Screen.theme-phosphor-green #reference-pane.pane-active {
+    border-left: heavy #33ff66;
+}
+Screen.theme-phosphor-green #binder-pane.pane-active #binder-header,
+Screen.theme-phosphor-green #reference-pane.pane-active #reference-header {
     background: #33ff66;
     color: #07130a;
 }
 Screen.theme-phosphor-green #binder-tree > .tree--cursor {
     background: #14381e;
     color: #b3ffc6;
+    text-style: bold;
+}
+Screen.theme-phosphor-green #binder-tree:focus > .tree--cursor {
+    background: #33ff66;
+    color: #07130a;
     text-style: bold;
 }
 Screen.theme-phosphor-green #binder-tree,
@@ -1244,14 +1299,25 @@ Screen.theme-wordstar-blue #reference-header {
     background: #000050;
     color: #55ffff;
 }
-Screen.theme-wordstar-blue #binder-pane:focus-within #binder-header,
-Screen.theme-wordstar-blue #reference-pane:focus-within #reference-header {
+Screen.theme-wordstar-blue #binder-pane.pane-active {
+    border-right: heavy #ffff55;
+}
+Screen.theme-wordstar-blue #reference-pane.pane-active {
+    border-left: heavy #ffff55;
+}
+Screen.theme-wordstar-blue #binder-pane.pane-active #binder-header,
+Screen.theme-wordstar-blue #reference-pane.pane-active #reference-header {
     background: #ffff55;
     color: #000040;
 }
 Screen.theme-wordstar-blue #binder-tree > .tree--cursor {
     background: #0055aa;
     color: #ffff55;
+    text-style: bold;
+}
+Screen.theme-wordstar-blue #binder-tree:focus > .tree--cursor {
+    background: #ffff55;
+    color: #000040;
     text-style: bold;
 }
 Screen.theme-wordstar-blue #binder-tree,

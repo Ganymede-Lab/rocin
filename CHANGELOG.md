@@ -2,6 +2,13 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.10] — 2026-11-28
+
+### Fixed & Improved
+- **Unmistakable Active-Pane Focus Chrome (`[BINDER]` / `[PAPYRUS]` / `[REF]`):**
+  - Replaced unreliable `:focus-within` CSS with explicit `DescendantFocus`/`DescendantBlur`-driven `.pane-active` classes so switching between Binder (`Ctrl-Q B`/`F2`), Papyrus (`Ctrl-Q E`/`F3`/`Esc`), and Reference Split (`Ctrl-Q V`/`F4`) immediately inverts the active pane's header (`● BINDER` / `● REF`), thickens its divider border (`heavy`), and flips the focused Binder tree cursor (`#binder-tree:focus > .tree--cursor`) to high-contrast inverted ink across all 6 themes.
+  - Added a live `[BINDER]` / `[PAPYRUS]` / `[REF]` focus badge right in the top `ROCIN` status bar.
+
 ## [0.4.9] — 2026-11-28
 
 ### Added
