@@ -5,6 +5,8 @@ from __future__ import annotations
 import difflib
 import re
 import shlex
+import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +52,43 @@ from rocin.core import (
     run_dataview_query,
 )
 from rocin.core.frontmatter import parse_where_clauses
+
+
+def friendly_display_path(path: Path) -> str:
+    """Format macOS iCloud Drive paths cleanly as 'iCloud Drive/...' for Finder clarity."""
+    text = str(path)
+    marker = "/Library/Mobile Documents/com~apple~CloudDocs/"
+    if marker in text:
+        return "iCloud Drive/" + text.split(marker, 1)[1]
+    return text
+
+
+def open_exported_file(workspace: Workspace, path: Path, reveal: bool = False) -> tuple[bool, str]:
+    """Safely open or reveal an exported file inside workspace.exports_dir."""
+    try:
+        resolved = workspace.ensure_inside_workspace(path, allow_global_templates=False)
+        exports_resolved = workspace.exports_dir.resolve()
+        if exports_resolved not in resolved.parents:
+            return False, "Refusing to open file outside exports/."
+        if not resolved.exists():
+            return False, f"File not found: {resolved.name}"
+    except ValueError as exc:
+        return False, str(exc)
+
+    if sys.platform == "darwin":
+        cmd = ["open", "-R", str(resolved)] if reveal else ["open", str(resolved)]
+    elif sys.platform.startswith("linux"):
+        target = resolved.parent if reveal else resolved
+        cmd = ["xdg-open", str(target)]
+    else:
+        return False, f"Saved at {friendly_display_path(resolved)}"
+
+    try:
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError as exc:
+        return False, f"Could not launch viewer: {exc}"
+    verb = "Revealed in Finder" if reveal else "Opened"
+    return True, f"{verb}: {friendly_display_path(resolved)}"
 
 
 class _ThemedModal(ModalScreen):
@@ -692,6 +731,8 @@ class CompileModal(_ThemedModal):
         if backends["pandoc"]:
             self._formats.extend(["docx", "epub"])
         self._backends = backends
+        self._compiled_path: Path | None = None
+        self._compiled_fmt: str = ""
 
     def compose(self) -> ComposeResult:
         extra = []
@@ -716,14 +757,50 @@ class CompileModal(_ThemedModal):
             yield Input(value=self._ws.name.replace("-", " ").title(), placeholder="Manuscript Title", id="cmp-title")
             yield Static("Author Name (optional)", classes="field-label", markup=False)
             yield Input(placeholder="Author Name", id="cmp-author")
+            yield Static("", id="cmp-success", classes="type-strip hidden", markup=False)
             yield Static("", id="cmp-error", classes="modal-error hidden", markup=False)
-            yield Static("Tab next field · ↑/↓ cycle format · Enter compile · Esc cancel", classes="modal-hint", markup=False)
+            yield Static(
+                "Tab next field · ↑/↓ cycle format · Enter compile · Esc cancel",
+                id="cmp-hint",
+                classes="modal-hint",
+                markup=False,
+            )
 
     def on_mount(self) -> None:
         self._apply_active_theme()
         self.query_one("#cmp-fmt", Input).focus()
 
+    def _dismiss_compiled(self, msg: str | None = None) -> None:
+        assert self._compiled_path is not None
+        display = friendly_display_path(self._compiled_path)
+        self.dismiss(
+            {
+                "message": msg or f"Compiled ({self._compiled_fmt}) -> {display}  (click bar to open)",
+                "path": self._compiled_path,
+            }
+        )
+
     def on_key(self, event: events.Key) -> None:
+        if self._compiled_path is not None:
+            key = event.key.lower()
+            if key == "o":
+                _, msg = open_exported_file(self._ws, self._compiled_path, reveal=False)
+                self._dismiss_compiled(msg)
+                event.prevent_default()
+                event.stop()
+                return
+            if key == "r":
+                _, msg = open_exported_file(self._ws, self._compiled_path, reveal=True)
+                self._dismiss_compiled(msg)
+                event.prevent_default()
+                event.stop()
+                return
+            if key == "enter":
+                self._dismiss_compiled()
+                event.prevent_default()
+                event.stop()
+                return
+
         fmt_inp = self.query_one("#cmp-fmt", Input)
         if fmt_inp.has_focus and event.key in ("up", "down") and self._formats:
             cur = fmt_inp.value.strip().lower()
@@ -749,10 +826,24 @@ class CompileModal(_ThemedModal):
             err.update(f"Error: {exc}")
             err.remove_class("hidden")
             return
-        self.dismiss(f"Compiled ({fmt}) -> {out}")
+        self._compiled_path = out
+        self._compiled_fmt = fmt
+        err = self.query_one("#cmp-error", Static)
+        err.update("")
+        err.add_class("hidden")
+        succ = self.query_one("#cmp-success", Static)
+        succ.update(f"✓ Compiled ({fmt}) -> {friendly_display_path(out)}")
+        succ.remove_class("hidden")
+        self.query_one("#cmp-hint", Static).update(
+            "[O] Open File · [R] Reveal in Finder · [Enter / Esc] Close"
+        )
+        self.set_focus(None)
 
     def action_cancel(self) -> None:
-        self.dismiss(None)
+        if self._compiled_path is not None:
+            self._dismiss_compiled()
+        else:
+            self.dismiss(None)
 
 
 class ProjectModal(_ThemedModal):

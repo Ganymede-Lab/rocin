@@ -2,6 +2,13 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.11] — 2026-11-28
+
+### Added
+- **One-Key Open & Reveal for Compiled Manuscripts (`CompileModal` + Clickable Message Bar):**
+  - After compiling (`Ctrl-K C`), `CompileModal` now displays the compiled path formatted clearly for Finder (`iCloud Drive/Scribe/...`) with instant **`[O] Open File`** (opens HTML in browser / PDF in Preview) and **`[R] Reveal in Finder`** (`open -R`), strictly confined to `exports/`.
+  - Clicking the bottom message bar after a compile also opens the compiled file directly.
+
 ## [0.4.10] — 2026-11-28
 
 ### Fixed & Improved

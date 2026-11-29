@@ -55,6 +55,7 @@ from rocin.tui.modals import (
     PropertiesModal,
     QuickOpenModal,
     SnapshotModal,
+    open_exported_file,
 )
 from rocin.tui.themes import (
     ROCIN_CSS,
@@ -118,6 +119,7 @@ class RocinApp(App[None]):
         self._main_in_draft: bool = False
         self._active_schema: NoteSchema | None = None
         self._active_backlink_count: int = 0
+        self._last_compiled_path: Path | None = None
 
     def compose(self) -> ComposeResult:
         yield Static("", id="status-bar", markup=False)
@@ -249,6 +251,16 @@ class RocinApp(App[None]):
 
     def on_descendant_blur(self, event: events.DescendantBlur) -> None:
         self._sync_focus_chrome()
+
+    def on_click(self, event: events.Click) -> None:
+        if (
+            event.widget is not None
+            and event.widget.id == "message-bar"
+            and self._last_compiled_path is not None
+            and self._last_compiled_path.exists()
+        ):
+            _, msg = open_exported_file(self.workspace, self._last_compiled_path, reveal=False)
+            self._set_message(msg)
 
     def _refresh_chrome(self) -> None:
         editor = self.query_one("#main-editor", RocinEditor)
@@ -1004,9 +1016,18 @@ class RocinApp(App[None]):
     def cmd_compile_dialog(self) -> None:
         self._autosave_tick()
 
-        def on_done(msg: str | None) -> None:
-            if msg:
-                self._set_message(msg)
+        def on_done(result: dict[str, Any] | str | None) -> None:
+            if not result:
+                return
+            if isinstance(result, dict):
+                path = result.get("path")
+                if isinstance(path, Path):
+                    self._last_compiled_path = path
+                msg = str(result.get("message") or "")
+                if msg:
+                    self._set_message(msg)
+            else:
+                self._set_message(str(result))
 
         self.push_screen(CompileModal(self.workspace), on_done)
 

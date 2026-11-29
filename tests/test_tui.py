@@ -297,7 +297,18 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.press("down")
             await pilot.pause()
             self.assertEqual(cm.query_one("#cmp-fmt").value, "html")
+            # Pressing Enter compiles HTML and stays open with [O] Open / [R] Reveal options
+            await pilot.press("enter")
+            await pilot.pause()
+            self.assertIs(app.screen, cm)
+            self.assertIsNotNone(cm._compiled_path)
+            assert cm._compiled_path is not None
+            self.assertTrue(cm._compiled_path.exists())
+            self.assertFalse(cm.query_one("#cmp-success").has_class("hidden"))
             await pilot.press("escape")
+            await pilot.pause()
+            self.assertEqual(app._last_compiled_path, cm._compiled_path)
+            self.assertIn("click bar to open", str(app.query_one("#message-bar").render()))
 
     async def test_fish_shell_autocomplete_and_custom_papyrus_type_creation(self) -> None:
         from rocin.core import resolve_schema_for_note
