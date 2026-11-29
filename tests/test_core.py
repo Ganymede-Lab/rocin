@@ -174,6 +174,18 @@ Cold wind swept the battlements.
         self.assertIn("<strong>bold</strong>", html_text)
         self.assertIn('class="scene-break"', html_text)
 
+    def test_append_quick_ensures_newline_and_indents_multiline(self) -> None:
+        ws = create_project("scratch-test", root_dir=self.root)
+        # Simulate external edit (e.g., iPad Shortcut or manual edit) missing a trailing newline
+        ws.scratchpad.write_text("# Scratchpad\n\n- **[2026-11-29 00:10]** external line without newline", encoding="utf-8")
+        ws.append_quick("First line\nSecond line detail", tags=[":idea"])
+
+        lines = ws.scratchpad.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(lines[-3], "- **[2026-11-29 00:10]** external line without newline")
+        self.assertTrue(lines[-2].startswith("- **["))
+        self.assertIn("First line", lines[-2])
+        self.assertEqual(lines[-1], "  Second line detail `:idea`")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -716,6 +716,8 @@ class Workspace:
         return dest
 
     def append_quick(self, note_text: str, tags: list[str] | None = None) -> Path:
+        if self.scratchpad.is_symlink():
+            raise ValueError(f"Refusing to append through symlink: {self.scratchpad}")
         if is_icloud_evicted(self.scratchpad) and not materialize_icloud_file(self.scratchpad):
             raise RuntimeError(
                 f"{self.scratchpad.name} is offloaded in iCloud. Download it before appending."
@@ -723,10 +725,20 @@ class Workspace:
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         clean_tags = [t for t in (sanitize_tag(raw) for raw in (tags or [])) if t]
         tags_str = " ".join(clean_tags)
-        line = f"- **[{now}]** {note_text}" + (f" `{tags_str}`" if tags_str else "") + "\n"
+        lines = note_text.strip().splitlines()
+        formatted_text = "\n  ".join(lines) if lines else note_text.strip()
+        line = f"- **[{now}]** {formatted_text}" + (f" `{tags_str}`" if tags_str else "") + "\n"
         self.scratchpad.parent.mkdir(parents=True, exist_ok=True)
+        needs_leading_newline = False
+        if self.scratchpad.exists() and self.scratchpad.stat().st_size > 0:
+            with self.scratchpad.open("rb") as rf:
+                rf.seek(-1, os.SEEK_END)
+                needs_leading_newline = rf.read(1) != b"\n"
+        prefix = "\n" if needs_leading_newline else ""
         with self.scratchpad.open("a", encoding="utf-8") as handle:
-            handle.write(line)
+            handle.write(prefix + line)
+            handle.flush()
+            os.fsync(handle.fileno())
         return self.scratchpad
 
 

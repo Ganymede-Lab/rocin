@@ -431,6 +431,36 @@ class TestRocinTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertFalse(hud.has_class("hidden"))
 
+    async def test_quick_scratch_reloads_dirty_main_scratchpad_without_conflict(self) -> None:
+        ws = create_project("scratch-tui", root_dir=self.root)
+        app = RocinApp(project="scratch-tui")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            editor = app.query_one("#main-editor", RocinEditor)
+            app._open_in_main(ws.scratchpad)
+            await pilot.pause()
+
+            # Simulate typing in scratchpad without saving yet (no trailing newline)
+            editor.jump_bottom()
+            editor.insert("Manual unsaved line")
+            await pilot.pause()
+            self.assertTrue(editor.dirty)
+
+            # Trigger Ctrl-Q S quick capture while scratchpad is open and dirty in main pane
+            await pilot.press("ctrl+q", "s")
+            await pilot.pause()
+            prompt_input = app.screen.query_one("#prompt-input")
+            prompt_input.value = "Captured via Ctrl-Q S"
+            await pilot.press("enter")
+            await pilot.pause()
+
+            # Both unsaved typing and quick capture exist cleanly on separate lines, with no conflict
+            self.assertFalse(editor.dirty)
+            self.assertIsNone(editor.conflict_mtime_ns)
+            text = editor.text
+            self.assertIn("Manual unsaved line\n- **[", text)
+            self.assertIn("Captured via Ctrl-Q S", text)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1183,10 +1183,24 @@ class RocinApp(App[None]):
         def on_done(text: str | None) -> None:
             if not text:
                 return
-            self.workspace.append_quick(text)
-            ref = self.query_one("#reference-editor", RocinEditor)
-            if ref.file_path and ref.file_path.resolve() == self.workspace.scratchpad.resolve():
-                ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
+            scratch_resolved = self.workspace.scratchpad.resolve()
+            editors = [
+                self.query_one("#main-editor", RocinEditor),
+                self.query_one("#reference-editor", RocinEditor),
+            ]
+            for ed in editors:
+                if ed.file_path and ed.file_path.resolve() == scratch_resolved and ed.dirty:
+                    if not self._save_editor(ed, force=False):
+                        return
+            try:
+                self.workspace.append_quick(text)
+            except (RuntimeError, ValueError, OSError) as exc:
+                self._set_message(f"Quick capture failed: {exc}")
+                return
+            for ed in editors:
+                if ed.file_path and ed.file_path.resolve() == scratch_resolved:
+                    ed.reload_preserving_cursor()
+            self._refresh_chrome()
             self._set_message("Logged quick note to scratchpad.md")
 
         self.push_screen(
