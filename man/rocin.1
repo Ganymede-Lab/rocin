@@ -1,4 +1,4 @@
-.TH ROCIN 1 "2026-11-28" "rocin 0.4" "User Commands"
+.TH ROCIN 1 "2026-11-28" "rocin 0.4.11" "User Commands"
 .SH NAME
 rocin \- WordStar\-inspired terminal word processor with Scrivener Binder
 .SH SYNOPSIS
@@ -70,7 +70,14 @@ File, Binder, Snapshot, and Project menu:
 .B Q
 (quit),
 .B N
-(new note/scene),
+(new note/scene with Fish\-shell ghost autocomplete, live Papyrus type strip,
+.B Ctrl\-N
+custom Papyrus type creator, and Papyrus Window presets including
+.IR research\-hub ,
+.IR revision\-desk ,
+.IR scene\-command ,
+and
+.IR custom ),
 .B F
 (new chapter folder),
 .B R
@@ -86,12 +93,24 @@ or remove folder preserving children),
 .B Y
 (open interactive YAML Properties UI widgets driven by
 .IR schemas/<kind>.yaml ),
+.B L
+(open Links & Backlinks modal for outgoing
+.I [[WikiLinks]]
+/ YAML links and incoming backlinks; press
+.B Enter
+or
+.B R
+to open or create unresolved links in Papyrus or Reference Split),
 .B B
 (snapshot scene),
 .B H
 (snapshot history/diff/restore),
 .B C
-(compile manuscript),
+(compile manuscript with
+.B O
+to open,
+.B R
+to reveal in Finder, and clickable bottom bar),
 .B P
 (switch/create project).
 .TP
@@ -106,6 +125,11 @@ Quick jumps, pane focus, and search:
 .B D
 (open interactive Dataview TABLE/LIST dashboard with presets and inline YAML
 editing),
+.B L
+(follow
+.I [[WikiLink]]
+under cursor straight into Reference Split, or create a new note pre\-filled
+from an unresolved link),
 .B P/G
 (quick open & YAML
 .I key=val
@@ -126,13 +150,24 @@ Pressing
 .B Esc
 from the Binder or Reference Split returns focus to the Editor (or use
 .BR F2 / F3 / F4
-for Binder / Editor / Reference).
+for Binder / Editor / Reference; the active pane is shown in the top bar as
+.BR [BINDER] ,
+.BR [PAPYRUS] ,
+or
+.BR [REF] ).
 .TP
 .B Ctrl\-O
 Layout, Papyrus Deck, and view toggles:
 .B P
-(open YAML\-driven Papyrus Deck pop\-up window with editable widgets,
-selectable Dataview tables, and 1\-key declarative actions),
+(open YAML\-driven Papyrus Deck pop\-up window with live\-updating tables,
+editable widgets, 1\-key declarative actions,
+.B C
+to open the interactive Window Builder, and
+.BR [ / ]
+to switch between multiple named frontmatter windows),
+.B Y
+(toggle Live Papyrus YAML Header Strip with real\-time progress bars and
+backlink counter),
 .B B
 (toggle Binder),
 .B R
@@ -159,6 +194,31 @@ Inline Markdown formatting:
 .B D
 (scene break
 .IR "* * *" ).
+.SH YAML WIDGETS AND PAPYRUS WINDOWS
+Per\-kind schemas under
+.I schemas/<kind>.yaml
+(global or per\-project) define interactive widgets:
+.BR select ,
+.BR link ,
+.BR progress
+(both
+.I mode: words
+for live word\-count goals and
+.I mode: value
+for numeric progress meters),
+.BR rating ,
+.BR toggle ,
+.BR number ,
+.BR list ,
+and
+.BR text .
+Each note may also define a frontmatter
+.B papyrus:
+block (or
+.B papyrus.windows:
+list) specifying custom widgets,
+.B pinned:
+header strip fields, embedded Dataview tables, and safe declarative actions.
 .SH FILES
 .TP
 .I ~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/
