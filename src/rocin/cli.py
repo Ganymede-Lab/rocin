@@ -14,9 +14,11 @@ from pathlib import Path
 from rocin import __version__
 from rocin.core import (
     BUILTIN_DIRS,
+    DEMO_PROJECT_NAME,
     DataviewSyntaxError,
     Workspace,
     compile_manuscript,
+    create_demo_project,
     create_project,
     create_schema_file,
     create_snapshot,
@@ -59,6 +61,8 @@ KNOWN_LONG_FLAGS = {
     "version",
     "json",
     "from-note",
+    "name",
+    "reset",
 }
 
 
@@ -386,6 +390,24 @@ def cmd_projects_use(args: argparse.Namespace) -> None:
     print(f"Active project set to '{name}'.")
 
 
+def cmd_projects_demo(args: argparse.Namespace) -> None:
+    try:
+        ws, created = create_demo_project(name=args.name, overwrite=args.reset)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    cfg = load_config()
+    cfg["active_project"] = ws.project
+    save_config(cfg)
+    if created:
+        print(f"Created Don Quixote demo project '{ws.project}' at {ws.base_dir}")
+    else:
+        print(
+            f"Demo project '{ws.project}' already exists at {ws.base_dir} "
+            "(active project set; pass --reset to restore defaults)."
+        )
+
+
 def cmd_snapshot(args: argparse.Namespace) -> None:
     ws = _resolve_workspace(args)
     matches = _find_matching_notes(ws, args.query)
@@ -610,6 +632,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_proj_use = proj_sub.add_parser("use", help="Set the active Rocin project")
     p_proj_use.add_argument("name", help="Project name (or 'global')")
     p_proj_use.set_defaults(func=cmd_projects_use)
+
+    p_proj_demo = proj_sub.add_parser(
+        "demo",
+        help="Create the built-in Don Quixote ('la-mancha') demo project",
+    )
+    p_proj_demo.add_argument(
+        "--name",
+        default=DEMO_PROJECT_NAME,
+        help=f"Project name (default: {DEMO_PROJECT_NAME})",
+    )
+    p_proj_demo.add_argument(
+        "--reset",
+        action="store_true",
+        help="Reset an existing demo project back to defaults",
+    )
+    p_proj_demo.set_defaults(func=cmd_projects_demo)
 
     p_snap = sub.add_parser("snapshot", help="Take a plain-file snapshot of a note")
     p_snap.add_argument("query", help="Title fragment or filename")

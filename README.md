@@ -30,26 +30,30 @@
 ![Papyrus Scene Deck modal with editable YAML widgets, Draft Scenes table, and quick actions](docs/assets/papyrus-deck.jpg)
 
 ### The Scribe CLI (`scribe`)
-Everything in Rocin is plain-text Markdown + YAML, so **`scribe`** works natively in any terminal, script, or Vim/Neovim workflow:
+Everything in Rocin is plain-text Markdown + YAML, so **`scribe`** works natively in any terminal, script, or Vim/Neovim workflow. Spin up the built-in *Don Quixote* demo project (`la-mancha`) and try it right away:
 
 ```bash
+# Create the built-in Don Quixote demo project (or launch directly with: rocin --demo)
+scribe projects demo
+
 # Create notes & scenes with arbitrary YAML frontmatter
-scribe -p book-of-moons new "Dawning Era" -t scene :act1 --set pov="Kaelen Vance" --set status=draft
+scribe -p la-mancha new "The Inn of Juan Palomeque" -t places --set region="La Mancha" --no-edit
 
 # Zero-friction scratchpad capture
-scribe -p book-of-moons quick "Check orbital sunrise timing" :research
+scribe -p la-mancha quick "Check how many windmills stood on the ridge" :research
 
 # Run Ledger queries (TABLE / LIST, WHERE, SORT, LIMIT, --from-note, --json)
-scribe -p book-of-moons query 'TABLE title, status, pov, word_count FROM draft WHERE status != "final" SORT mtime DESC'
+scribe -p la-mancha query 'TABLE title, status, pov, word_count FROM draft SORT title ASC'
+scribe -p la-mancha query --from-note "Manuscript Ledger"
 
 # Manage & validate declarative YAML UI schemas (catches broken entity links & bad options)
-scribe -p book-of-moons schemas list
-scribe -p book-of-moons schemas edit vehicles
-scribe -p book-of-moons schemas validate
+scribe -p la-mancha schemas list
+scribe -p la-mancha schemas edit steeds
+scribe -p la-mancha schemas validate
 
 # Plain-file iCloud-safe snapshots & ordered manuscript compile
-scribe -p book-of-moons snapshot "Dawning Era" -l before-rewrite
-scribe -p book-of-moons compile -f html --title "Book of Moons"
+scribe -p la-mancha snapshot "Windmills" -l before-rewrite
+scribe -p la-mancha compile -f html --title "Don Quixote"
 ```
 
 ### Safe by Design

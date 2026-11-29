@@ -261,7 +261,7 @@ class NewNoteModal(_ThemedModal):
             yield Static("Title (required)", classes="field-label", markup=False)
             yield Input(
                 value=self._initial_title,
-                placeholder="e.g. Kaelen Vance or Opening Scene",
+                placeholder="e.g. Don Quixote or The Windmills of Montiel",
                 id="nn-title",
             )
             yield Static(
@@ -292,7 +292,7 @@ class NewNoteModal(_ThemedModal):
             yield Input(placeholder="e.g. :scene :act1 :draft", id="nn-tags")
             yield Static("Custom YAML Frontmatter (optional — key=value)", classes="field-label", markup=False)
             yield Input(
-                placeholder='e.g. pov="Kaelen Vance" status=draft',
+                placeholder='e.g. pov="Don Quixote" status=draft',
                 id="nn-yaml",
             )
             yield Static("", id="nn-error", classes="modal-error hidden", markup=False)
@@ -560,7 +560,7 @@ class QuickOpenModal(_ThemedModal):
             yield Label(self._title, classes="modal-title", markup=False)
             yield Static("Filter (title, :tag, body text, or YAML key=value)", classes="field-label", markup=False)
             yield Input(
-                placeholder="e.g. test  or  :act1  or  pov=Kaelen",
+                placeholder="e.g. windmills  or  :part1  or  pov=Don Quixote",
                 id="qo-input",
             )
             yield ListView(id="qo-list", classes="modal-list")
@@ -1108,7 +1108,7 @@ class DataviewModal(_ThemedModal):
         self.app.push_screen(
             PromptModal(
                 f"Edit YAML — {note.title}",
-                placeholder='e.g. status=revise pov="Kaelen Vance" act=2',
+                placeholder='e.g. status=revise pov="Don Quixote" act=1',
                 field_label="YAML updates (key=value; empty value removes key)",
             ),
             on_done,

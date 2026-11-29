@@ -261,7 +261,7 @@ def _lookup_nested(meta: dict[str, Any], key_path: str) -> tuple[bool, Any]:
 
 
 def parse_where_clauses(clauses: list[str]) -> list[tuple[str, str]]:
-    """Parse ['pov=Kaelen', 'status=draft'] into [(key, expected), ...]."""
+    """Parse ['pov=Don Quixote', 'status=draft'] into [(key, expected), ...]."""
     parsed: list[tuple[str, str]] = []
     for clause in clauses:
         if "=" not in clause:

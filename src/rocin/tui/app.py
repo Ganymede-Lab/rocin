@@ -25,6 +25,7 @@ from rocin.core import (
     Workspace,
     build_papyrus_preset,
     count_backlinks,
+    create_demo_project,
     create_project,
     create_snapshot,
     extract_dataview_blocks,
@@ -1410,11 +1411,19 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--version", action="version", version=f"rocin {__version__}")
     parser.add_argument("project", nargs="?", help="Project name to open (or 'global')")
     parser.add_argument("--new-project", metavar="NAME", help="Create and open a new project")
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Create (if needed) and open the built-in Don Quixote ('la-mancha') demo project",
+    )
     parser.add_argument("--theme", choices=THEME_ORDER, help="Override startup color theme")
     args = parser.parse_args(argv)
 
     project = args.project
-    if args.new_project:
+    if args.demo:
+        ws, _ = create_demo_project()
+        project = ws.project
+    elif args.new_project:
         try:
             ws = create_project(args.new_project)
             project = ws.project

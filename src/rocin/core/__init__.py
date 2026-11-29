@@ -2,6 +2,7 @@
 
 from rocin.core.binder import Binder, BinderNode
 from rocin.core.compiler import compile_manuscript, detect_compile_backends
+from rocin.core.demo import DEMO_PROJECT_NAME, create_demo_project
 from rocin.core.dataview import (
     PRESET_QUERIES,
     DataviewColumn,
@@ -137,6 +138,8 @@ __all__ = [
     "create_schema_file",
     "create_snapshot",
     "cycle_widget_value",
+    "DEMO_PROJECT_NAME",
+    "create_demo_project",
     "default_custom_template",
     "detect_compile_backends",
     "diff_snapshot",

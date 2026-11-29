@@ -353,11 +353,11 @@
             <h3>Prose <code>[[WikiLinks]]</code> &amp; YAML Backlinks (<code>Ctrl-K L</code>)</h3>
             <p>
               Rocin automatically connects both explicit <code>[[WikiLinks]]</code> in your prose and
-              structured YAML links like <code>pov: Kaelen Vance</code> or <code>pilot: Kaelen Vance</code>.
+              structured YAML links like <code>pov: Don Quixote</code> or <code>rider: Don Quixote</code>.
             </p>
             <ul class="check-list">
               <li><strong>Instant lookup:</strong> Press <code>Ctrl-Q L</code> on any <code>[[Link]]</code> to open it in Reference Split—or create it on the spot if it doesn’t exist yet.</li>
-              <li><strong>Full Backlinks panel:</strong> Press <code>Ctrl-K L</code> on any character, place, or vehicle to see every scene and note that references it.</li>
+              <li><strong>Full Backlinks panel:</strong> Press <code>Ctrl-K L</code> on any character, place, or steed to see every scene and note that references it.</li>
               <li><strong>Live header indicator:</strong> The Papyrus Header Strip quietly displays <code>^K L Links (N)</code> whenever other notes point to your current document.</li>
             </ul>
           </div>
@@ -392,25 +392,25 @@
           same Markdown files. <a class="inline-cta" href="#install">Install Scribe &darr;</a>
         </p>
 
-        <!-- Concrete end-to-end mini story -->
+        <!-- Concrete end-to-end mini story (runnable from a fresh install) -->
         <div class="story-card">
           <div class="terminal-bar">
-            <span>Quick Story: Capture an idea &rarr; Query your draft &rarr; See results</span>
-            <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons new &quot;First Watch&quot; -t scene --set pov=&quot;Kaelen Vance&quot; --no-edit&#10;scribe -p book-of-moons query 'TABLE title, status, pov, word_count FROM draft'">Copy</button>
+            <span>Runnable Demo: Seed La Mancha &rarr; Query your draft &rarr; Sample output</span>
+            <button type="button" class="copy-btn" data-copy="scribe projects demo&#10;scribe -p la-mancha query 'TABLE title, status, pov, word_count FROM draft SORT title ASC'">Copy</button>
           </div>
-<pre tabindex="0" role="region" aria-label="Scribe CLI capture and query example with sample output"><code><span class="c"># 1. Create a scene with YAML metadata without leaving your prompt</span>
-$ scribe -p book-of-moons new "First Watch" -t scene \
-    --set pov="Kaelen Vance" --no-edit
-Created draft/20261128-2110-first-watch.md
+<pre tabindex="0" role="region" aria-label="Runnable Scribe CLI Don Quixote demo and Ledger query with sample output"><code><span class="c"># 1. Seed the built-in Don Quixote ('la-mancha') starter project</span>
+$ scribe projects demo
+Created Don Quixote demo project 'la-mancha'
 
-<span class="c"># 2. Query your manuscript with Ledger—right in the terminal</span>
-$ scribe -p book-of-moons query \
-    'TABLE title, status, pov, word_count FROM draft'
+<span class="c"># 2. Query your manuscript's metadata with Ledger (sample output)</span>
+$ scribe -p la-mancha query \
+    'TABLE title, status, pov, word_count FROM draft SORT title ASC'
 
-Title        Status  Pov           Word Count
------------  ------  ------------  ----------
-Dawning era  revise  Kaelen Vance  75
-First Watch  draft   Kaelen Vance  2</code></pre>
+Title                     Status   Pov           Word Count
+------------------------  -------  ------------  ----------
+Manuscript Ledger         outline  Don Quixote   48
+The Knight of La Mancha   revise   Don Quixote   137
+The Windmills of Montiel  draft    Sancho Panza  131</code></pre>
         </div>
 
         <details class="disclosure">
@@ -420,54 +420,54 @@ First Watch  draft   Kaelen Vance  2</code></pre>
               <div class="terminal-card">
                 <div class="terminal-bar">
                   <span>Quick Capture &amp; Filter</span>
-                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons quick &quot;Check orbital sunrise timing&quot; :research&#10;scribe -p book-of-moons list --where pov=&quot;Kaelen Vance&quot;">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="scribe -p la-mancha quick &quot;Check windmills on the ridge at Campo de Criptana&quot; :research&#10;scribe -p la-mancha list --where pov=&quot;Don Quixote&quot;">Copy</button>
                 </div>
 <pre tabindex="0" role="region" aria-label="Scribe quick capture and list commands"><code><span class="c"># Log a fleeting note straight to scratchpad.md</span>
-scribe -p book-of-moons quick \
-  "Check orbital sunrise timing" :research
+scribe -p la-mancha quick \
+  "Check windmills at Campo de Criptana" :research
 
 <span class="c"># Filter notes by any YAML field</span>
-scribe -p book-of-moons list \
-  --where pov="Kaelen Vance"</code></pre>
+scribe -p la-mancha list \
+  --where pov="Don Quixote"</code></pre>
               </div>
 
               <div class="terminal-card">
                 <div class="terminal-bar">
                   <span>Ledger Queries &amp; JSON</span>
-                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons query --from-note &quot;Outline&quot;&#10;scribe -p book-of-moons query 'TABLE title, pilot FROM vehicles' --json">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="scribe -p la-mancha query --from-note &quot;Manuscript Ledger&quot;&#10;scribe -p la-mancha query 'TABLE title, rider, temperament FROM steeds' --json">Copy</button>
                 </div>
 <pre tabindex="0" role="region" aria-label="Scribe Ledger query and JSON export commands"><code><span class="c"># Run ```ledger blocks inside any note</span>
-scribe -p book-of-moons query --from-note "Outline"
+scribe -p la-mancha query --from-note "Manuscript Ledger"
 
 <span class="c"># Export structured JSON for scripts or jq</span>
-scribe -p book-of-moons query \
-  'TABLE title, pilot FROM vehicles' --json</code></pre>
+scribe -p la-mancha query \
+  'TABLE title, rider, temperament FROM steeds' --json</code></pre>
               </div>
 
               <div class="terminal-card">
                 <div class="terminal-bar">
                   <span>YAML Schemas &amp; Validation</span>
-                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons schemas edit vehicles&#10;scribe -p book-of-moons schemas validate">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="scribe -p la-mancha schemas edit steeds&#10;scribe -p la-mancha schemas validate">Copy</button>
                 </div>
 <pre tabindex="0" role="region" aria-label="Scribe schema editing and validation commands"><code><span class="c"># Edit custom widget schemas in $EDITOR</span>
-scribe -p book-of-moons schemas edit vehicles
+scribe -p la-mancha schemas edit steeds
 
 <span class="c"># Catch broken links or invalid options</span>
-scribe -p book-of-moons schemas validate</code></pre>
+scribe -p la-mancha schemas validate</code></pre>
               </div>
 
               <div class="terminal-card">
                 <div class="terminal-bar">
                   <span>Snapshots &amp; Compile</span>
-                  <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons snapshot &quot;Dawning Era&quot; -l before-rewrite&#10;scribe -p book-of-moons compile -f html --title &quot;Book of Moons&quot;">Copy</button>
+                  <button type="button" class="copy-btn" data-copy="scribe -p la-mancha snapshot &quot;Windmills&quot; -l before-rewrite&#10;scribe -p la-mancha compile -f html --title &quot;Don Quixote&quot;">Copy</button>
                 </div>
 <pre tabindex="0" role="region" aria-label="Scribe snapshot and compile commands"><code><span class="c"># Plain-file milestone snapshot</span>
-scribe -p book-of-moons snapshot \
-  "Dawning Era" -l before-rewrite
+scribe -p la-mancha snapshot \
+  "Windmills" -l before-rewrite
 
 <span class="c"># Compile Draft Binder to Markdown, HTML, PDF, DOCX</span>
-scribe -p book-of-moons compile -f html \
-  --title "Book of Moons"</code></pre>
+scribe -p la-mancha compile -f html \
+  --title "Don Quixote"</code></pre>
               </div>
             </div>
           </div>
@@ -552,18 +552,18 @@ scribe -p book-of-moons compile -f html \
           <li class="card">
             <div class="step-head">
               <span class="step-num">3</span>
-              <h3>Create your first project</h3>
+              <h3>Try the Don Quixote demo (or start fresh)</h3>
             </div>
-            <p>Spin up a sample book workspace with Draft, Characters, Timelines, and Scratchpad ready:</p>
+            <p>Launch the built-in <code>la-mancha</code> starter book with scenes, characters, <code>[[WikiLinks]]</code>, and Ledger queries ready:</p>
             <div class="terminal-card stack-gap">
               <div class="terminal-bar">
-                <span>Launch</span>
-                <button type="button" class="copy-btn" data-copy="rocin --new-project my-novel">Copy</button>
+                <span>Launch Demo</span>
+                <button type="button" class="copy-btn" data-copy="rocin --demo">Copy</button>
               </div>
-<pre tabindex="0" role="region" aria-label="Create a new Rocin project"><code>rocin --new-project my-novel</code></pre>
+<pre tabindex="0" role="region" aria-label="Launch the built-in Don Quixote demo project in Rocin"><code>rocin --demo</code></pre>
             </div>
             <p class="fine-note">
-              Or try <code>scribe -p my-novel quick "Opening image"</code> right from the shell.
+              Or start an empty novel anytime with <code>rocin --new-project my-novel</code>.
             </p>
           </li>
 
@@ -752,7 +752,7 @@ scribe -p book-of-moons compile -f html \
                       <tr><td><code>progress</code> (words)</td><td><code>[██████░░░░] 60% (600/1,000w)</code></td></tr>
                       <tr><td><code>progress</code> (value)</td><td><code>[███████░░░] 66% (2/3 passes)</code></td></tr>
                       <tr><td><code>select</code></td><td><code>◂ revise ▸</code></td></tr>
-                      <tr><td><code>link</code></td><td><code>◂ Kaelen Vance ▸</code> (live notes)</td></tr>
+                      <tr><td><code>link</code></td><td><code>◂ Don Quixote ▸</code> (live notes)</td></tr>
                       <tr><td><code>rating</code></td><td><code>★★★★☆ (4/5)</code></td></tr>
                       <tr><td><code>toggle</code></td><td><code>[x] yes</code> / <code>[ ] no</code></td></tr>
                       <tr><td><code>number</code> / <code>list</code> / <code>text</code></td><td>Steppers, comma lists, inline edit</td></tr>

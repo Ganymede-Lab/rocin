@@ -208,7 +208,7 @@ def find_backlinks(
                     )
                 break
 
-        # 2. YAML frontmatter field references (e.g. pov: Kaelen Vance, pilot: Kaelen Vance)
+        # 2. YAML frontmatter field references (e.g. pov: Don Quixote, rider: Don Quixote)
         for key, val in other.meta.items():
             k = str(key)
             if k.lower() in BACKLINK_SKIP_YAML_KEYS:
