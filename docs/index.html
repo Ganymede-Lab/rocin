@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rocin — Terminal Word Processor, Papyrus Workspace &amp; Scribe CLI</title>
-  <meta name="description" content="Rocin is a keyboard-first terminal word processor with WordStar 4.0 chords, a Scrivener-style Binder, the Papyrus YAML pop-up workspace, bidirectional WikiLinks, Dataview queries, and the Scribe CLI for plain-text Markdown &amp; YAML.">
+  <meta name="description" content="Rocin is a keyboard-first terminal writing app for novels, notes, and worldbuilding. Organize chapters beside your draft in Papyrus, query and compile from any terminal with the Scribe CLI, and own every word as plain-text Markdown.">
   <meta name="keywords" content="terminal word processor, WordStar alternative, Scrivener terminal alternative, Papyrus writing workspace, Scribe CLI, Obsidian Dataview CLI, Markdown novel writing, YAML frontmatter widgets, distraction-free writing TUI, macOS iCloud writing">
   <meta name="author" content="Kevin Kennedy">
   <meta name="theme-color" content="#eae2cc">
@@ -16,17 +16,17 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Rocin">
   <meta property="og:title" content="Rocin — Papyrus Terminal Writing Workspace &amp; Scribe CLI">
-  <meta property="og:description" content="Write novels, worlds, and notes at terminal speed. WordStar 4.0 chords, Scrivener Binder, YAML UI widgets, Papyrus pop-up decks, Dataview tables, WikiLinks, and the standalone Scribe CLI.">
+  <meta property="og:description" content="Write long-form prose at terminal speed. Organize chapters beside your draft, keep research within reach, and own every word as plain-text Markdown &amp; YAML.">
   <meta property="og:url" content="https://ganymede-lab.github.io/rocin/">
   <meta property="og:image" content="https://ganymede-lab.github.io/rocin/assets/og-preview.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Rocin three-pane terminal writing workspace showing the Scrivener-style Binder, Papyrus editor with live YAML progress header, and Reference Split">
+  <meta property="og:image:alt" content="Rocin three-pane terminal writing workspace showing the Binder, Papyrus editor with live word-goal progress bar, and Reference Split">
 
   <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Rocin — Papyrus Terminal Writing Workspace &amp; Scribe CLI">
-  <meta name="twitter:description" content="WordStar 4.0 chords + Scrivener Binder + Obsidian-style YAML UI widgets, Dataview tables, WikiLinks, and the Scribe CLI — 100% plain-text Markdown.">
+  <meta name="twitter:description" content="A terminal writing app for novels, notes, and worldbuilding: Binder, Papyrus YAML workspace, WikiLinks, Dataview queries, and the standalone Scribe CLI.">
   <meta name="twitter:image" content="https://ganymede-lab.github.io/rocin/assets/og-preview.jpg">
 
   <link rel="stylesheet" href="style.css">
@@ -123,308 +123,484 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
   <header class="site-header">
     <div class="wrap nav-row">
-      <a class="brand" href="#top" aria-label="Rocin home">
+      <a class="brand" href="#main-content">
         <span class="brand-mark">ROCIN</span>
         <span class="brand-sub">Papyrus · Scribe</span>
       </a>
-      <nav class="nav-links" aria-label="Primary">
+
+      <nav class="nav-desktop" aria-label="Primary">
+        <a href="#workflow">How It Works</a>
         <a href="#papyrus">Papyrus</a>
         <a href="#scribe">Scribe CLI</a>
+        <a href="#install">Install</a>
         <a href="#compare">Compare</a>
         <a href="#faq">FAQ</a>
-        <a href="#install">Install</a>
         <a href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">GitHub</a>
-        <button type="button" id="theme-toggle" class="theme-btn" aria-label="Switch color theme">Sepia Night</button>
+        <button type="button" id="theme-toggle" class="theme-btn" aria-pressed="false">Sepia Night</button>
       </nav>
+
+      <details class="mobile-nav">
+        <summary class="mobile-nav-trigger">Menu</summary>
+        <nav class="mobile-nav-panel" aria-label="Mobile primary">
+          <a href="#workflow">How It Works</a>
+          <a href="#papyrus">Papyrus Workspace</a>
+          <a href="#scribe">Scribe CLI</a>
+          <a href="#install">Install</a>
+          <a href="#compare">Compare</a>
+          <a href="#faq">FAQ</a>
+          <a href="#reference">Reference</a>
+          <a href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">GitHub Repository</a>
+          <button type="button" id="theme-toggle-mobile" class="theme-btn" aria-pressed="false">Sepia Night</button>
+        </nav>
+      </details>
     </div>
   </header>
 
-  <main id="top">
-    <!-- HERO -->
+  <main id="main-content">
+    <!-- 1. HERO: CLEAR PROMISE FIRST -->
     <section class="hero">
       <div class="wrap">
-        <p class="eyebrow">WordStar 4.0 Chords · Scrivener Binder · Plain-Text Markdown &amp; YAML</p>
+        <p class="eyebrow">Plain-Text Terminal Writing App · macOS &amp; Linux · MIT Open Source</p>
         <h1>Write long-form prose at terminal speed.</h1>
         <p class="lead">
-          <strong>Rocin</strong> (<em>rocín</em> — workhorse) pairs the distraction-free
-          <strong>Papyrus</strong> editor canvas and YAML-driven pop-up Decks with
-          <strong><code>scribe</code></strong>, a lightning-fast CLI for capturing, querying,
-          validating, snapshotting, and compiling plain-text manuscripts.
+          <strong>Rocin</strong> is a terminal writing app for novels, notes, and worldbuilding.
+          Organize chapters beside your draft, keep character and lore research within reach, and own
+          every word as portable plain-text Markdown files.
         </p>
+
+        <ul class="anatomy-list">
+          <li><strong>Papyrus</strong> — the distraction-free writing workspace inside Rocin, with live progress cues and pop-up research decks.</li>
+          <li><strong>Scribe</strong> — the included command-line tool for instant capture, queries, validation, and manuscript compiling from any terminal.</li>
+        </ul>
+
         <div class="cta-row">
           <a class="btn btn-primary" href="#install">Install Rocin &amp; Scribe</a>
-          <a class="btn btn-secondary" href="#scribe">Explore the Scribe CLI</a>
-          <a class="btn btn-ghost" href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">Star on GitHub</a>
+          <a class="btn btn-secondary" href="#workflow">See how it works</a>
+          <a class="quiet-link" href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">View on GitHub &rarr;</a>
         </div>
 
         <figure class="shot-frame hero-shot">
-          <img
-            src="assets/hero-papyrus.jpg"
-            width="1600"
-            height="973"
-            alt="Rocin terminal word processor showing the left Scrivener-style Binder, center Papyrus writing canvas with live YAML word-goal progress bar and WikiLink, and right Reference Split pane"
-          >
+          <button type="button" class="shot-trigger" data-full="assets/hero-papyrus.jpg" data-caption="Full three-pane Rocin workspace: Binder on the left, Papyrus editor with live progress strip in the center, and a linked note open in the Reference Split.">
+            <img
+              src="assets/hero-papyrus.jpg"
+              width="1600"
+              height="973"
+              alt="Rocin three-pane terminal writing workspace showing the left Binder, center Papyrus editor with live word-goal progress bar, and right Reference Split pane"
+            >
+            <span class="zoom-badge">Enlarge image</span>
+          </button>
           <figcaption>
-            Three-pane writing flow in Rocin’s warm <code>paper</code> theme: Binder on the left,
-            <strong>Papyrus</strong> with its live YAML Header Strip in the center, and a linked note
-            created straight from <code>[[Vespera Station]]</code> open in the Reference Split.
+            Everything visible on one calm page in Rocin’s warm <code>paper</code> theme—zero toolbars,
+            zero mouse hunting, and every file saved as plain Markdown.
           </figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- PILLARS OVERVIEW -->
+    <!-- 2. ANNOTATED 3-STEP WORKFLOW DEMO -->
+    <section id="workflow" class="section section-tinted">
+      <div class="wrap">
+        <p class="eyebrow">20-Second Walkthrough</p>
+        <h2>How one scene comes together without leaving the keyboard</h2>
+        <p class="section-intro">
+          Follow a single drafting moment: outline in the Binder, draft on Papyrus with live progress
+          feedback, and pull a new place note into the Reference Split mid-sentence.
+        </p>
+
+        <ol class="step-grid">
+          <li class="step-card">
+            <div class="step-head">
+              <span class="step-num">1</span>
+              <h3>Organize chapters &amp; worldbuilding</h3>
+            </div>
+            <figure class="shot-frame compact-shot">
+              <button type="button" class="shot-trigger" data-full="assets/detail-binder.jpg" data-caption="Step 1: Scrivener-style Binder listing Draft scenes alongside Characters, Place, Timelines, Vehicles, and Scratchpad.">
+                <img
+                  src="assets/detail-binder.jpg"
+                  width="350"
+                  height="315"
+                  loading="lazy"
+                  alt="Zoomed detail of Rocin's left Binder showing Draft scenes plus Characters, Place, Timelines, Vehicles, and Scratchpad sections"
+                >
+                <span class="zoom-badge">Enlarge</span>
+              </button>
+            </figure>
+            <p>
+              Keep your ordered manuscript under <strong>Draft</strong> while Characters, Places,
+              Timelines, and custom types stay one keystroke away in the Binder (<code>F2</code>).
+            </p>
+          </li>
+
+          <li class="step-card">
+            <div class="step-head">
+              <span class="step-num">2</span>
+              <h3>Draft cleanly with live vitals</h3>
+            </div>
+            <figure class="shot-frame compact-shot">
+              <button type="button" class="shot-trigger" data-full="assets/detail-hud.jpg" data-caption="Step 2: Papyrus writing canvas hiding raw YAML while showing Status, POV Character, live Word Goal progress bar, and inline [[Vespera Station]] link.">
+                <img
+                  src="assets/detail-hud.jpg"
+                  width="845"
+                  height="445"
+                  loading="lazy"
+                  alt="Zoomed detail of the Papyrus writing canvas showing the live YAML Header Strip with Status, POV Character, Word Goal progress bar, and prose containing [[Vespera Station]]"
+                >
+                <span class="zoom-badge">Enlarge</span>
+              </button>
+            </figure>
+            <p>
+              <strong>Papyrus</strong> hides raw metadata while you write, updating your POV, tension,
+              and <code>Word Goal</code> bar on every keystroke. Toggle it off anytime with <code>Ctrl-O Y</code>.
+            </p>
+          </li>
+
+          <li class="step-card">
+            <div class="step-head">
+              <span class="step-num">3</span>
+              <h3>Follow links into Reference Split</h3>
+            </div>
+            <figure class="shot-frame compact-shot">
+              <button type="button" class="shot-trigger" data-full="assets/detail-ref.jpg" data-caption="Step 3: Pressing Ctrl-Q L on [[Vespera Station]] creates and opens the Place sheet directly inside the right-hand Reference Split.">
+                <img
+                  src="assets/detail-ref.jpg"
+                  width="735"
+                  height="345"
+                  loading="lazy"
+                  alt="Zoomed detail of the right-hand Reference Split pane showing Vespera Station with Region, Climate, Faction, and Timeline fields"
+                >
+                <span class="zoom-badge">Enlarge</span>
+              </button>
+            </figure>
+            <p>
+              Type <code>[[Vespera Station]]</code> and press <code>Ctrl-Q L</code>. Existing notes open
+              beside your draft; brand-new links spin up a pre-filled note straight into the Reference Split.
+            </p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 3. THREE CORE BENEFITS -->
     <section class="section">
       <div class="wrap">
         <div class="pill-grid">
           <article class="card">
-            <h2>Modeless WordStar Chords</h2>
+            <h2>Modeless flow, zero mouse</h2>
             <p>
-              Stay in pure flow without modal friction. Classic <code>^K</code>, <code>^Q</code>,
-              <code>^O</code>, and <code>^P</code> chords pair with toggleable Help Levels (0–2) and
-              unmistakable <code>[BINDER]</code> / <code>[PAPYRUS]</code> / <code>[REF]</code> focus chrome.
+              Start typing the moment you open a file. Classic WordStar 4.0 chords (<code>^K</code>,
+              <code>^Q</code>, <code>^O</code>, <code>^P</code>) stay out of your way, with a 3-level
+              Help ribbon (<code>F1</code>) until commands become muscle memory.
             </p>
           </article>
           <article class="card">
-            <h2>Scrivener-Style Binder</h2>
+            <h2>Research beside your draft</h2>
             <p>
-              Organize Parts, Chapters, Scenes, Characters, Timelines, and custom worldbuilding types
-              in <code>binder.yaml</code>—reorder, nest, rename, and safely archive to <code>.trash/</code>
-              without breaking filenames.
+              Never lose your place flipping browser tabs or heavy desktop apps. Pop open a character
+              sheet, a custom worldbuilding table, or backlinks right next to the scene you’re writing.
             </p>
           </article>
           <article class="card">
-            <h2>100% Plain-Text &amp; iCloud-Safe</h2>
+            <h2>Plain files you truly own</h2>
             <p>
-              Every note is portable Markdown with round-trip YAML frontmatter. Built-in macOS
-              <code>.icloud</code> evicted-stub protection, atomic writes, and <code>mtime_ns</code>
-              conflict snapshots guard your work across devices.
+              Every chapter and note is standard Markdown with YAML frontmatter. Atomic writes, macOS
+              <code>.icloud</code> stub protection, and conflict snapshots keep multi-device sync safe.
             </p>
           </article>
         </div>
       </div>
     </section>
 
-    <!-- PAPYRUS SPOTLIGHT -->
+    <!-- 4. PAPYRUS WORKSPACE & DECKS -->
     <section id="papyrus" class="section section-tinted">
       <div class="wrap">
-        <p class="eyebrow">The Papyrus Workspace</p>
-        <h2>Clean prose on the page. Power-user YAML tools one chord away.</h2>
+        <p class="eyebrow">Inside the Papyrus Workspace</p>
+        <h2>Custom pop-up windows and backlinks—driven purely by YAML</h2>
         <p class="section-intro">
-          <strong>Papyrus</strong> hides raw YAML clutter while you draft, yet keeps your story’s live
-          vitals—POV, status, tension stars, word-goal progress bars, and backlink counts—updating in
-          real time right above your prose.
+          When you want more than a blank page, Papyrus gives you interactive pop-up windows and
+          bidirectional links without installing a single plugin.
         </p>
 
         <div class="feature-split">
           <div class="feature-copy">
-            <h3>Papyrus Decks &amp; Frontmatter Pop-Up Windows (<code>Ctrl-O P</code>)</h3>
+            <h3>Papyrus Decks (<code>Ctrl-O P</code>)</h3>
             <p>
-              Frame custom, keyboard-driven pop-up windows right inside a note’s YAML frontmatter or
-              per-type schema. Combine editable widgets, live-updating Dataview tables, and 1-keystroke
-              safe declarative actions—without writing a single line of plugin code.
+              Open a focused pop-up window right over your prose to update scene metadata, browse a live
+              table of related notes, or run 1-key actions like <em>Open POV in Ref</em> or
+              <em>Mark Revised + Snapshot</em>.
             </p>
             <ul class="check-list">
-              <li><strong>Built-in creation presets:</strong> Attach <code>research-hub</code>, <code>scene-command</code>, <code>revision-desk</code>, or <code>custom</code> right inside <code>Ctrl-K N</code>.</li>
-              <li><strong>Interactive Window Builder:</strong> Press <code>C</code> inside any Deck to frame titles, widgets, Dataview queries, and row actions visually.</li>
-              <li><strong>Multiple switchable windows:</strong> Define <code>papyrus.windows:</code> in frontmatter and flip between windows with <code>[</code> / <code>]</code>.</li>
-              <li><strong>Custom Papyrus Types (<code>Ctrl-N</code>):</strong> Spin up per-project types (like <code>vehicles</code>, <code>place</code>, or <code>faction</code>) with Fish-shell ghost autocomplete (<code>→</code>) and automatic Binder sections.</li>
+              <li><strong>Ready-to-use presets:</strong> Pick <code>research-hub</code>, <code>scene-command</code>, <code>revision-desk</code>, or <code>custom</code> right when creating a note.</li>
+              <li><strong>Visual Window Builder:</strong> Press <code>C</code> inside any Deck to tailor its title, widgets, Dataview query, and actions—saved as clean YAML in your note’s frontmatter.</li>
+              <li><strong>Custom Papyrus Types:</strong> Press <code>Ctrl-N</code> in New Note to create per-project types (like <code>vehicles</code> or <code>place</code>) with Fish-shell ghost autocomplete (<code>→</code>).</li>
             </ul>
           </div>
           <figure class="shot-frame">
-            <img
-              src="assets/papyrus-deck.jpg"
-              width="1600"
-              height="973"
-              loading="lazy"
-              alt="Papyrus Scene Deck pop-up modal displaying editable status, character link, word goal, tension star rating, embedded Draft Scenes Dataview table, and numbered quick actions"
-            >
+            <button type="button" class="shot-trigger" data-full="assets/papyrus-deck.jpg" data-caption="Papyrus Scene Deck modal (Ctrl-O P): editable YAML widgets at top, live Draft Scenes table in the middle, and numbered quick actions along the bottom.">
+              <img
+                src="assets/papyrus-deck.jpg"
+                width="1600"
+                height="973"
+                loading="lazy"
+                alt="Papyrus Scene Deck pop-up modal displaying editable status, character link, word goal, tension star rating, embedded Draft Scenes table, and numbered quick actions"
+              >
+              <span class="zoom-badge">Enlarge image</span>
+            </button>
             <figcaption>
-              <strong>Papyrus Scene Deck (<code>Ctrl-O P</code>):</strong> step YAML widgets live,
-              jump into embedded tables with <code>Tab</code>, and fire <code>1</code>–<code>9</code> actions.
+              <strong>Papyrus Deck (<code>Ctrl-O P</code>):</strong> step widgets with <code>←</code>/<code>→</code>,
+              jump to tables with <code>Tab</code>, and run actions with <code>1</code>–<code>9</code>.
             </figcaption>
           </figure>
         </div>
 
         <div class="feature-split reverse">
           <div class="feature-copy">
-            <h3>Bidirectional <code>[[WikiLinks]]</code> &amp; YAML Backlinks</h3>
+            <h3>Prose <code>[[WikiLinks]]</code> &amp; YAML Backlinks (<code>Ctrl-K L</code>)</h3>
             <p>
-              Drop <code>[[Kaelen Vance]]</code> or <code>[[Vespera Station]]</code> anywhere in your
-              prose—or link entities through YAML fields like <code>pov:</code> and <code>pilot:</code>.
+              Rocin automatically connects both explicit <code>[[WikiLinks]]</code> in your prose and
+              structured YAML links like <code>pov: Kaelen Vance</code> or <code>pilot: Kaelen Vance</code>.
             </p>
             <ul class="check-list">
-              <li><strong>Follow under cursor (<code>Ctrl-Q L</code>):</strong> Opens the target note right beside you in the Reference Split so your writing cursor never moves.</li>
-              <li><strong>Create on the fly:</strong> Press <code>Ctrl-Q L</code> on an unresolved <code>[[Link]]</code> to create the note pre-filled with its title and open it straight in Reference Split.</li>
-              <li><strong>Unified Backlinks (<code>Ctrl-K L</code>):</strong> See both prose <code>[[links]]</code> and implicit YAML schema links pointing to any character, vehicle, place, or scene.</li>
+              <li><strong>Instant lookup:</strong> Press <code>Ctrl-Q L</code> on any <code>[[Link]]</code> to open it in Reference Split—or create it on the spot if it doesn’t exist yet.</li>
+              <li><strong>Full Backlinks panel:</strong> Press <code>Ctrl-K L</code> on any character, place, or vehicle to see every scene and note that references it.</li>
+              <li><strong>Live header indicator:</strong> The Papyrus Header Strip quietly displays <code>^K L Links (N)</code> whenever other notes point to your current document.</li>
             </ul>
           </div>
           <figure class="shot-frame">
-            <img
-              src="assets/links-backlinks.jpg"
-              width="1600"
-              height="973"
-              loading="lazy"
-              alt="Rocin Links and Backlinks modal showing outgoing YAML character links and incoming WikiLink backlinks"
-            >
+            <button type="button" class="shot-trigger" data-full="assets/links-backlinks.jpg" data-caption="Links and Backlinks modal (Ctrl-K L) on Ramdeck showing an outgoing YAML link to Kaelen Vance and an incoming WikiLink backlink from test scene.">
+              <img
+                src="assets/links-backlinks.jpg"
+                width="1600"
+                height="973"
+                loading="lazy"
+                alt="Rocin Links and Backlinks modal showing outgoing YAML character links and incoming WikiLink backlinks"
+              >
+              <span class="zoom-badge">Enlarge image</span>
+            </button>
             <figcaption>
-              <strong>Links &amp; Backlinks (<code>Ctrl-K L</code>):</strong> discovers both explicit
-              <code>[[WikiLinks]]</code> and YAML frontmatter relationships automatically.
+              <strong>Links &amp; Backlinks (<code>Ctrl-K L</code>):</strong> jump to any linked note in
+              Papyrus (<code>Enter</code>) or Reference Split (<code>R</code>).
             </figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <!-- SCRIBE CLI SPOTLIGHT -->
+    <!-- 5. SCRIBE CLI: SMALL SUCCESS STORY FIRST -->
     <section id="scribe" class="section">
       <div class="wrap">
-        <p class="eyebrow">Included Companion CLI</p>
-        <h2>Meet <code>scribe</code> — your manuscript engine from any terminal.</h2>
+        <p class="eyebrow">Standalone Companion CLI</p>
+        <h2>Meet <code>scribe</code> — capture, query, and compile from any shell</h2>
         <p class="section-intro">
-          Don’t want to open a full-screen editor just to jot a fleeting idea, query every Act 1 scene,
-          or validate your worldbuilding links? <strong><code>scribe</code></strong> shares Rocin’s exact
-          core engine so your CLI and TUI stay 100% in sync.
+          <strong>You can use <code>scribe</code> completely independently of the full-screen Rocin editor</strong>—in
+          shell scripts, Vim/Neovim setups, or quick daily capture. Both tools read and write the exact
+          same Markdown files. <a class="inline-cta" href="#install">Install Scribe &darr;</a>
         </p>
 
+        <!-- Concrete end-to-end mini story -->
+        <div class="story-card">
+          <div class="terminal-bar">
+            <span>Quick Story: Capture an idea &rarr; Query your draft &rarr; See results</span>
+            <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons new &quot;First Watch&quot; -t scene --set pov=&quot;Kaelen Vance&quot; --no-edit&#10;scribe -p book-of-moons query 'TABLE title, status, pov, word_count FROM draft'">Copy</button>
+          </div>
+<pre tabindex="0" role="region" aria-label="Scribe CLI capture and query example with sample output"><code><span class="c"># 1. Create a scene with YAML metadata without leaving your prompt</span>
+$ scribe -p book-of-moons new "First Watch" -t scene \
+    --set pov="Kaelen Vance" --no-edit
+Created draft/20261128-2110-first-watch.md
+
+<span class="c"># 2. Query your manuscript like a database—right in the terminal</span>
+$ scribe -p book-of-moons query \
+    'TABLE title, status, pov, word_count FROM draft'
+
+Title        Status  Pov           Word Count
+-----------  ------  ------------  ----------
+Dawning era  revise  Kaelen Vance  75
+First Watch  draft   Kaelen Vance  2</code></pre>
+        </div>
+
+        <h3 class="subhead-space">Expand into queries, schemas, snapshots, and compilation</h3>
         <div class="cli-grid">
           <div class="terminal-card">
-            <div class="terminal-bar">Capture, Organize &amp; Tag</div>
-<pre><code><span class="c"># Create a scene with custom YAML fields in one shot</span>
-scribe -p book-of-moons new "Dawning Era" -t scene :act1 \
-  --set pov="Kaelen Vance" --set status=draft
+            <div class="terminal-bar">
+              <span>Quick Capture &amp; Filter</span>
+              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons quick &quot;Check orbital sunrise timing&quot; :research&#10;scribe -p book-of-moons list --where pov=&quot;Kaelen Vance&quot;">Copy</button>
+            </div>
+<pre tabindex="0" role="region" aria-label="Scribe quick capture and list commands"><code><span class="c"># Log a fleeting note straight to scratchpad.md</span>
+scribe -p book-of-moons quick \
+  "Check orbital sunrise timing" :research
 
-<span class="c"># Zero-friction scratchpad capture (never opens an editor)</span>
-scribe -p book-of-moons quick "Check orbital sunrise timing" :research
-
-<span class="c"># Filter notes by tag, kind, or arbitrary YAML predicates</span>
-scribe -p book-of-moons list --where pov="Kaelen Vance" --where status=revise</code></pre>
+<span class="c"># Filter notes by any YAML field</span>
+scribe -p book-of-moons list \
+  --where pov="Kaelen Vance"</code></pre>
           </div>
 
           <div class="terminal-card">
-            <div class="terminal-bar">Dataview Queries &amp; JSON Export</div>
-<pre><code><span class="c"># Obsidian-Dataview-style TABLE &amp; LIST queries (zero eval)</span>
-scribe -p book-of-moons query \
-  'TABLE title, status, pov, word_count AS Words
-   FROM draft WHERE status != "final" SORT word_count DESC'
-
-<span class="c"># Execute ```dataview blocks embedded inside any Markdown note</span>
+            <div class="terminal-bar">
+              <span>Dataview Queries &amp; JSON</span>
+              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons query --from-note &quot;Outline&quot;&#10;scribe -p book-of-moons query 'TABLE title, pilot FROM vehicles' --json">Copy</button>
+            </div>
+<pre tabindex="0" role="region" aria-label="Scribe Dataview query and JSON export commands"><code><span class="c"># Run ```dataview blocks inside any note</span>
 scribe -p book-of-moons query --from-note "Outline"
 
-<span class="c"># Pipe structured note metadata straight into jq or scripts</span>
-scribe -p book-of-moons query 'TABLE title, pilot, armed FROM vehicles' --json</code></pre>
+<span class="c"># Export structured JSON for scripts or jq</span>
+scribe -p book-of-moons query \
+  'TABLE title, pilot FROM vehicles' --json</code></pre>
           </div>
 
           <div class="terminal-card">
-            <div class="terminal-bar">YAML UI Schemas &amp; Consistency Checks</div>
-<pre><code><span class="c"># Scaffold or edit per-project widget schemas in $EDITOR</span>
-scribe -p book-of-moons schemas list
+            <div class="terminal-bar">
+              <span>YAML Schemas &amp; Validation</span>
+              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons schemas edit vehicles&#10;scribe -p book-of-moons schemas validate">Copy</button>
+            </div>
+<pre tabindex="0" role="region" aria-label="Scribe schema editing and validation commands"><code><span class="c"># Edit custom widget schemas in $EDITOR</span>
 scribe -p book-of-moons schemas edit vehicles
 
-<span class="c"># Catch broken character links, invalid options, or out-of-range ratings</span>
+<span class="c"># Catch broken links or invalid options</span>
 scribe -p book-of-moons schemas validate</code></pre>
           </div>
 
           <div class="terminal-card">
-            <div class="terminal-bar">Plain-File Snapshots &amp; Manuscript Compile</div>
-<pre><code><span class="c"># Milestone snapshots stored as plain files in .snapshots/</span>
-scribe -p book-of-moons snapshot "Dawning Era" -l before-rewrite
+            <div class="terminal-bar">
+              <span>Snapshots &amp; Compile</span>
+              <button type="button" class="copy-btn" data-copy="scribe -p book-of-moons snapshot &quot;Dawning Era&quot; -l before-rewrite&#10;scribe -p book-of-moons compile -f html --title &quot;Book of Moons&quot;">Copy</button>
+            </div>
+<pre tabindex="0" role="region" aria-label="Scribe snapshot and compile commands"><code><span class="c"># Plain-file milestone snapshot</span>
+scribe -p book-of-moons snapshot \
+  "Dawning Era" -l before-rewrite
 
-<span class="c"># Compile ordered Binder to Markdown, SMF HTML, PDF (Typst), DOCX/EPUB (Pandoc)</span>
-scribe -p book-of-moons compile -f html --title "Book of Moons"</code></pre>
+<span class="c"># Compile Draft Binder to Markdown, HTML, PDF, DOCX</span>
+scribe -p book-of-moons compile -f html \
+  --title "Book of Moons"</code></pre>
           </div>
         </div>
 
         <figure class="shot-frame dataview-shot">
-          <img
-            src="assets/dataview-table.jpg"
-            width="1600"
-            height="973"
-            loading="lazy"
-            alt="Rocin interactive Dataview table modal showing Draft Outline query results with columns Title, Status, Pov, Word Count, and Mtime"
-          >
+          <button type="button" class="shot-trigger" data-full="assets/dataview-table.jpg" data-caption="Interactive Dataview Table inside Rocin (Ctrl-Q D) running the same query engine as scribe query, with row jump and inline YAML editing.">
+            <img
+              src="assets/dataview-table.jpg"
+              width="1600"
+              height="973"
+              loading="lazy"
+              alt="Rocin interactive Dataview table modal showing Draft Outline query results with columns Title, Status, Pov, Word Count, and Mtime"
+            >
+            <span class="zoom-badge">Enlarge image</span>
+          </button>
           <figcaption>
-            The exact same Dataview query engine powers both <strong><code>scribe query</code></strong>
-            in your shell and <strong><code>Ctrl-Q D</code></strong> inside Rocin—complete with inline
-            YAML editing (<code>E</code>) and instant Reference Split previews (<code>R</code>).
+            The same declarative query engine powers <strong><code>scribe query</code></strong> in your
+            shell and <strong><code>Ctrl-Q D</code></strong> inside Rocin.
           </figcaption>
         </figure>
       </div>
     </section>
 
-    <!-- YAML WIDGETS & CHORDS -->
-    <section id="chords" class="section section-tinted">
+    <!-- 6. REASSURING 4-STEP INSTALL -->
+    <section id="install" class="section section-tinted">
       <div class="wrap">
-        <div class="two-col">
-          <div>
-            <p class="eyebrow">Declarative YAML UI</p>
-            <h2>8 Native Terminal Widgets</h2>
-            <p>
-              Define fields once in <code>schemas/&lt;kind&gt;.yaml</code> and edit them with
-              <code>←</code> / <code>→</code> / <code>Space</code> inside <code>Ctrl-K Y</code> or
-              <code>Ctrl-O P</code>:
-            </p>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Widget</th>
-                  <th>Terminal Rendering</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td><code>progress</code> (words)</td><td><code>[██████░░░░] 60% (600/1,000w)</code></td></tr>
-                <tr><td><code>progress</code> (value)</td><td><code>[███████░░░] 66% (2/3 passes)</code></td></tr>
-                <tr><td><code>select</code></td><td><code>◂ revise ▸</code></td></tr>
-                <tr><td><code>link</code></td><td><code>◂ Kaelen Vance ▸</code> (live notes)</td></tr>
-                <tr><td><code>rating</code></td><td><code>★★★★☆ (4/5)</code></td></tr>
-                <tr><td><code>toggle</code></td><td><code>[x] yes</code> / <code>[ ] no</code></td></tr>
-                <tr><td><code>number</code> / <code>list</code> / <code>text</code></td><td>Steppers, comma lists, inline edit</td></tr>
-              </tbody>
-            </table>
-          </div>
+        <p class="eyebrow">Guided Setup</p>
+        <h2>Go from zero to your first scene in 4 steps</h2>
+        <p class="section-intro">
+          Installing Rocin gives you both the <code>rocin</code> editor and the <code>scribe</code> CLI
+          in an isolated environment—no global Python clutter.
+        </p>
 
-          <div>
-            <p class="eyebrow">Keyboard Ergonomics</p>
-            <h2>Essential WordStar Chords</h2>
+        <ol class="install-steps">
+          <li class="card">
+            <div class="step-head">
+              <span class="step-num">1</span>
+              <h3>Check prerequisites (Python 3.11+ &amp; pipx)</h3>
+            </div>
             <p>
-              Press <code>Ctrl-J</code> or <code>F1</code> anytime to cycle Help Levels <code>0 → 1 → 2</code>
-              or check <code>man rocin</code> &amp; <code>man scribe</code>.
+              Verify Python 3.11 or newer, and install <code>pipx</code> if you don’t have it yet
+              (on macOS via Homebrew, or via <code>pip</code> on Linux):
             </p>
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>Chord</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
-                <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
-                <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
-                <tr><td><code>Ctrl-Q D / L / P</code></td><td>Dataview Table / Follow Link / Quick Open</td></tr>
-                <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
-                <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
-                <tr><td><code>Ctrl-P B / S / H / D</code></td><td>Bold / Italic / Heading / Scene Break</td></tr>
-              </tbody>
-            </table>
-          </div>
+            <div class="terminal-card">
+              <div class="terminal-bar">
+                <span>Prerequisites</span>
+                <button type="button" class="copy-btn" data-copy="python3 --version&#10;brew install pipx &amp;&amp; pipx ensurepath">Copy</button>
+              </div>
+<pre tabindex="0" role="region" aria-label="Check Python and install pipx"><code>python3 --version
+<span class="c"># macOS (Homebrew):</span>
+brew install pipx &amp;&amp; pipx ensurepath
+<span class="c"># Or Linux / without Homebrew:</span>
+python3 -m pip install --user pipx &amp;&amp; python3 -m pipx ensurepath</code></pre>
+            </div>
+          </li>
+
+          <li class="card">
+            <div class="step-head">
+              <span class="step-num">2</span>
+              <h3>Install Rocin &amp; Scribe</h3>
+            </div>
+            <p>Install the latest release straight from GitHub in one command:</p>
+            <div class="terminal-card">
+              <div class="terminal-bar">
+                <span>Install</span>
+                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git">Copy</button>
+              </div>
+<pre tabindex="0" role="region" aria-label="Install Rocin and Scribe via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git</code></pre>
+            </div>
+          </li>
+
+          <li class="card">
+            <div class="step-head">
+              <span class="step-num">3</span>
+              <h3>Create your first project</h3>
+            </div>
+            <p>Spin up a sample book workspace with Draft, Characters, Timelines, and Scratchpad ready:</p>
+            <div class="terminal-card">
+              <div class="terminal-bar">
+                <span>Launch</span>
+                <button type="button" class="copy-btn" data-copy="rocin --new-project my-novel">Copy</button>
+              </div>
+<pre tabindex="0" role="region" aria-label="Create a new Rocin project"><code>rocin --new-project my-novel</code></pre>
+            </div>
+          </li>
+
+          <li class="card">
+            <div class="step-head">
+              <span class="step-num">4</span>
+              <h3>Learn your first three shortcuts</h3>
+            </div>
+            <ul class="check-list">
+              <li><strong><code>Ctrl-K N</code></strong> — Create your first scene or character sheet.</li>
+              <li><strong><code>Ctrl-K Y</code></strong> — Edit status, POV, and live word-goal progress bars.</li>
+              <li><strong><code>Ctrl-J</code> or <code>F1</code></strong> — Cycle the on-screen WordStar help menu anytime.</li>
+            </ul>
+          </li>
+        </ol>
+
+        <div class="storage-callout">
+          <h3>Where your files live (iCloud Drive vs. local folder)</h3>
+          <p>
+            On macOS, Rocin saves your plain-text projects inside <strong>iCloud Drive &rarr; Scribe</strong>
+            (<code>~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/</code>) so your drafts sync
+            automatically across Macs while staying readable in Finder, iA Writer, or Vim.
+            Prefer a regular local folder—or running on Linux? Add
+            <code>export ROCIN_DIR="$HOME/Rocin"</code> to your <code>~/.zshrc</code> or
+            <code>~/.bashrc</code>.
+          </p>
+          <p>
+            Need help or hit a snag? Check <code>man rocin</code>, <code>man scribe</code>, or
+            <a href="https://github.com/Ganymede-Lab/rocin/issues" target="_blank" rel="noopener">open an issue on GitHub</a>.
+          </p>
         </div>
       </div>
     </section>
 
-    <!-- COMPARISON & FAQ (GEO / Direct-Answer Discovery) -->
+    <!-- 7. COMPARISON & FAQ -->
     <section id="compare" class="section">
       <div class="wrap">
-        <p class="eyebrow">How Rocin Fits Your Stack</p>
-        <h2>Terminal Scrivener meets declarative Obsidian—with a standalone CLI.</h2>
+        <p class="eyebrow">How Rocin Compares</p>
+        <h2>Terminal Scrivener meets declarative Obsidian—with a standalone CLI</h2>
         <p class="section-intro">
-          Built for novelists, technical writers, and terminal power users who want plain-text
-          longevity without sacrificing structured Binder drafting, live YAML metadata, or fast queries.
+          Built for writers and terminal power users who want plain-text permanence alongside
+          structured Binder drafting, live YAML metadata, and fast queries.
         </p>
 
-        <div class="table-scroll">
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison of Rocin against Scrivener, Obsidian, and Vim">
           <table class="data-table compare-table">
             <thead>
               <tr>
@@ -468,7 +644,7 @@ scribe -p book-of-moons compile -f html --title "Book of Moons"</code></pre>
                 <td><strong>Standalone Companion CLI</strong></td>
                 <td>Built-in (<code>scribe</code> with <code>--json</code>)</td>
                 <td>No</td>
-                <td>Limited / external tools</td>
+                <td>External tools</td>
                 <td>Shell tools</td>
               </tr>
               <tr>
@@ -563,33 +739,67 @@ scribe -p book-of-moons compile -f html --title "Book of Moons"</code></pre>
       </div>
     </section>
 
-    <!-- INSTALL -->
-    <section id="install" class="section">
-      <div class="wrap install-box">
-        <p class="eyebrow">Get Started in Seconds</p>
-        <h2>Install Rocin &amp; Scribe</h2>
-        <p class="section-intro">
-          Requires Python 3.11+. Installs both the <code>rocin</code> fullscreen TUI and the
-          <code>scribe</code> CLI in one clean isolated environment via <code>pipx</code>.
-        </p>
+    <!-- 8. ADVANCED REFERENCE (LATER IN JOURNEY) -->
+    <section id="reference" class="section">
+      <div class="wrap">
+        <div class="two-col">
+          <div>
+            <p class="eyebrow">Advanced Reference · YAML UI</p>
+            <h2>8 Native Terminal Widgets</h2>
+            <p>
+              Configure fields in <code>schemas/&lt;kind&gt;.yaml</code> and step them with
+              <code>←</code> / <code>→</code> / <code>Space</code> inside <code>Ctrl-K Y</code> or
+              <code>Ctrl-O P</code>:
+            </p>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Eight YAML UI widget types">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Widget</th>
+                    <th>Terminal Rendering</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>progress</code> (words)</td><td><code>[██████░░░░] 60% (600/1,000w)</code></td></tr>
+                  <tr><td><code>progress</code> (value)</td><td><code>[███████░░░] 66% (2/3 passes)</code></td></tr>
+                  <tr><td><code>select</code></td><td><code>◂ revise ▸</code></td></tr>
+                  <tr><td><code>link</code></td><td><code>◂ Kaelen Vance ▸</code> (live notes)</td></tr>
+                  <tr><td><code>rating</code></td><td><code>★★★★☆ (4/5)</code></td></tr>
+                  <tr><td><code>toggle</code></td><td><code>[x] yes</code> / <code>[ ] no</code></td></tr>
+                  <tr><td><code>number</code> / <code>list</code> / <code>text</code></td><td>Steppers, comma lists, inline edit</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-        <div class="terminal-card">
-          <div class="terminal-bar">Install via pipx (macOS &amp; Linux)</div>
-<pre><code><span class="c"># Install directly from GitHub</span>
-pipx install git+https://github.com/Ganymede-Lab/rocin.git
-
-<span class="c"># Launch Rocin into a new book project</span>
-rocin --new-project my-novel
-
-<span class="c"># Or start capturing immediately from any terminal with scribe</span>
-scribe -p my-novel new "Chapter One" -t scene :act1</code></pre>
+          <div>
+            <p class="eyebrow">Advanced Reference · Chords</p>
+            <h2>Essential WordStar Chords</h2>
+            <p>
+              Press <code>Ctrl-J</code> or <code>F1</code> anytime to cycle Help Levels <code>0 &rarr; 1 &rarr; 2</code>,
+              or read <code>man rocin</code> &amp; <code>man scribe</code>.
+            </p>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Essential WordStar keyboard chords">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Chord</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
+                  <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
+                  <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
+                  <tr><td><code>Ctrl-Q D / L / P</code></td><td>Dataview Table / Follow Link / Quick Open</td></tr>
+                  <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
+                  <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
+                  <tr><td><code>Ctrl-P B / S / H / D</code></td><td>Bold / Italic / Heading / Scene Break</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-
-        <p class="install-note">
-          Prefer local storage instead of iCloud Drive? Set <code>export ROCIN_DIR="$HOME/Rocin"</code>
-          in your shell profile. Full documentation ships locally via <code>man rocin</code> and
-          <code>man scribe</code>.
-        </p>
       </div>
     </section>
   </main>
@@ -607,21 +817,138 @@ scribe -p my-novel new "Chapter One" -t scene :act1</code></pre>
     </div>
   </footer>
 
+  <!-- Accessible Click-to-Enlarge Image Lightbox -->
+  <dialog id="lightbox" class="lightbox" aria-labelledby="lightbox-caption">
+    <div class="lightbox-inner">
+      <button type="button" id="lightbox-close" class="lightbox-close">Close</button>
+      <img id="lightbox-img" src="" alt="">
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+  </dialog>
+
+  <div id="live-status" class="sr-only" aria-live="polite"></div>
+
   <script>
     (function () {
-      var btn = document.getElementById("theme-toggle");
       var root = document.documentElement;
+      var toggles = [
+        document.getElementById("theme-toggle"),
+        document.getElementById("theme-toggle-mobile")
+      ].filter(Boolean);
+      var liveStatus = document.getElementById("live-status");
+
+      function applyTheme(theme) {
+        root.setAttribute("data-theme", theme);
+        localStorage.setItem("rocin-site-theme", theme);
+        var isDark = theme === "sepia-night";
+        toggles.forEach(function (btn) {
+          btn.textContent = isDark ? "Paper" : "Sepia Night";
+          btn.setAttribute("aria-pressed", String(isDark));
+        });
+      }
+
       var saved = localStorage.getItem("rocin-site-theme");
       if (saved === "sepia-night") {
-        root.setAttribute("data-theme", "sepia-night");
-        btn.textContent = "Paper";
+        applyTheme("sepia-night");
       }
-      btn.addEventListener("click", function () {
-        var next = root.getAttribute("data-theme") === "paper" ? "sepia-night" : "paper";
-        root.setAttribute("data-theme", next);
-        localStorage.setItem("rocin-site-theme", next);
-        btn.textContent = next === "paper" ? "Sepia Night" : "Paper";
+      toggles.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var next = root.getAttribute("data-theme") === "paper" ? "sepia-night" : "paper";
+          applyTheme(next);
+          liveStatus.textContent = "Switched theme to " + (next === "paper" ? "Paper" : "Sepia Night");
+        });
       });
+
+      // Close mobile menu when selecting an anchor link
+      var mobileNav = document.querySelector(".mobile-nav");
+      if (mobileNav) {
+        mobileNav.querySelectorAll("a").forEach(function (link) {
+          link.addEventListener("click", function () {
+            mobileNav.removeAttribute("open");
+          });
+        });
+      }
+
+      // Copy-to-clipboard buttons
+      document.querySelectorAll(".copy-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var text = btn.getAttribute("data-copy") || "";
+          if (!navigator.clipboard) {
+            return;
+          }
+          navigator.clipboard.writeText(text).then(function () {
+            var orig = btn.textContent;
+            btn.textContent = "Copied";
+            liveStatus.textContent = "Copied command to clipboard";
+            setTimeout(function () {
+              btn.textContent = orig;
+            }, 1800);
+          });
+        });
+      });
+
+      // Click-to-enlarge lightbox
+      var dialog = document.getElementById("lightbox");
+      var lbImg = document.getElementById("lightbox-img");
+      var lbCap = document.getElementById("lightbox-caption");
+      var lbClose = document.getElementById("lightbox-close");
+      var lastTrigger = null;
+
+      document.querySelectorAll(".shot-trigger").forEach(function (trigger) {
+        trigger.addEventListener("click", function () {
+          if (!dialog || !dialog.showModal) {
+            return;
+          }
+          lastTrigger = trigger;
+          var img = trigger.querySelector("img");
+          lbImg.src = trigger.getAttribute("data-full") || (img ? img.src : "");
+          lbImg.alt = img ? img.alt : "";
+          lbCap.textContent = trigger.getAttribute("data-caption") || "";
+          dialog.showModal();
+          lbClose.focus();
+        });
+      });
+
+      if (lbClose && dialog) {
+        lbClose.addEventListener("click", function () {
+          dialog.close();
+        });
+        dialog.addEventListener("click", function (e) {
+          if (e.target === dialog) {
+            dialog.close();
+          }
+        });
+        dialog.addEventListener("close", function () {
+          if (lastTrigger) {
+            lastTrigger.focus();
+          }
+        });
+      }
+
+      // Active section highlighting in desktop nav
+      if ("IntersectionObserver" in window) {
+        var navLinks = Array.prototype.slice.call(document.querySelectorAll('.nav-desktop a[href^="#"]'));
+        var sections = navLinks
+          .map(function (a) { return document.querySelector(a.getAttribute("href")); })
+          .filter(Boolean);
+        var observer = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              var id = "#" + entry.target.id;
+              navLinks.forEach(function (a) {
+                var active = a.getAttribute("href") === id;
+                a.classList.toggle("active", active);
+                if (active) {
+                  a.setAttribute("aria-current", "true");
+                } else {
+                  a.removeAttribute("aria-current");
+                }
+              });
+            }
+          });
+        }, { rootMargin: "-20% 0px -65% 0px" });
+        sections.forEach(function (sec) { observer.observe(sec); });
+      }
     })();
   </script>
 </body>
