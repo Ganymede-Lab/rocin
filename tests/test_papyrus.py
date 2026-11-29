@@ -127,6 +127,22 @@ class TestPapyrusDeckTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.press("ctrl+o", "p")
             await pilot.pause()
 
+            # Stepping `status` (draft -> revise) live-updates the embedded Draft Scenes table
+            # BEFORE pressing Esc to save to disk!
+            await pilot.press("right")
+            await pilot.pause()
+            deck_modal = app.screen
+            assert deck_modal._table_result is not None
+            matching_rows = [
+                r for r in deck_modal._table_result.rows
+                if r.note.path.resolve() == self.scene.path.resolve()
+            ]
+            self.assertTrue(matching_rows)
+            self.assertIn("revise", matching_rows[0].values)
+            # Step back to draft before testing batch action below
+            await pilot.press("left")
+            await pilot.pause()
+
             # Press [2] (built-in batch action: Mark Revised + Snapshot)
             await pilot.press("2")
             await pilot.pause()

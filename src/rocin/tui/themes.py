@@ -526,6 +526,10 @@ Screen.theme-paper ListView {
     color: #2a2621;
     border: solid #b8ae97;
     background-tint: transparent;
+    scrollbar-color: #b8ae97;
+    scrollbar-color-hover: #8a806e;
+    scrollbar-color-active: #575045;
+    scrollbar-background: #dad1ba;
 }
 Screen.theme-paper ListView:focus {
     background-tint: transparent;
@@ -573,6 +577,10 @@ Screen.theme-paper DataTable {
     background: #e2dac4;
     color: #2a2621;
     border: solid #b8ae97;
+    scrollbar-color: #b8ae97;
+    scrollbar-color-hover: #8a806e;
+    scrollbar-color-active: #575045;
+    scrollbar-background: #dad1ba;
 }
 Screen.theme-paper DataTable > .datatable--header {
     background: #d4cbb3;
@@ -701,6 +709,10 @@ Screen.theme-sepia-night ListView {
     color: #d8cebc;
     border: solid #3a332a;
     background-tint: transparent;
+    scrollbar-color: #4a4237;
+    scrollbar-color-hover: #7d7364;
+    scrollbar-color-active: #a59b8a;
+    scrollbar-background: #231f1a;
 }
 Screen.theme-sepia-night ListView:focus {
     background-tint: transparent;
@@ -737,6 +749,10 @@ Screen.theme-sepia-night DataTable {
     background: #1e1b17;
     color: #d8cebc;
     border: solid #3a332a;
+    scrollbar-color: #4a4237;
+    scrollbar-color-hover: #7d7364;
+    scrollbar-color-active: #a59b8a;
+    scrollbar-background: #231f1a;
 }
 Screen.theme-sepia-night DataTable > .datatable--header {
     background: #2c2721;
@@ -854,6 +870,10 @@ Screen.theme-dark-mono ListView {
     color: #e4e7ec;
     border: solid #343b48;
     background-tint: transparent;
+    scrollbar-color: #475467;
+    scrollbar-color-hover: #667085;
+    scrollbar-color-active: #98a2b3;
+    scrollbar-background: #1b1e25;
 }
 Screen.theme-dark-mono ListView > ListItem {
     color: #e4e7ec;
@@ -994,6 +1014,10 @@ Screen.theme-amber-crt ListView {
     color: #ffb000;
     border: solid #996500;
     background-tint: transparent;
+    scrollbar-color: #996500;
+    scrollbar-color-hover: #ffb000;
+    scrollbar-color-active: #ffd166;
+    scrollbar-background: #1e170b;
 }
 Screen.theme-amber-crt ListView > ListItem {
     color: #ffb000;
@@ -1134,6 +1158,10 @@ Screen.theme-phosphor-green ListView {
     color: #33ff66;
     border: solid #1c8c3a;
     background-tint: transparent;
+    scrollbar-color: #1c8c3a;
+    scrollbar-color-hover: #33ff66;
+    scrollbar-color-active: #99ffb3;
+    scrollbar-background: #0c1f11;
 }
 Screen.theme-phosphor-green ListView > ListItem {
     color: #33ff66;
@@ -1274,6 +1302,10 @@ Screen.theme-wordstar-blue ListView {
     color: #f4f7ff;
     border: solid #00a8a8;
     background-tint: transparent;
+    scrollbar-color: #00a8a8;
+    scrollbar-color-hover: #55ffff;
+    scrollbar-color-active: #ffff55;
+    scrollbar-background: #00006e;
 }
 Screen.theme-wordstar-blue ListView > ListItem {
     color: #f4f7ff;

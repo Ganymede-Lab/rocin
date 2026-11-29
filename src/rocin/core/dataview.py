@@ -547,7 +547,14 @@ def run_dataview_query(
     expanded = _substitute_this_vars(query_text, context_note)
     parsed = parse_query(expanded)
 
-    notes = [n for n in workspace.iter_notes() if _matches_source(n, parsed.source)]
+    raw_notes = workspace.iter_notes()
+    if context_note is not None:
+        ctx_resolved = context_note.path.resolve()
+        raw_notes = [
+            context_note if n.path.resolve() == ctx_resolved else n
+            for n in raw_notes
+        ]
+    notes = [n for n in raw_notes if _matches_source(n, parsed.source)]
 
     if parsed.where_expr:
         tokens = _tokenize_where(parsed.where_expr)

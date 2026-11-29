@@ -2,6 +2,12 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.6] — 2026-11-28
+
+### Improved
+- **Live table preview inside Papyrus Deck:** `run_dataview_query()` now substitutes the in-memory `context_note` when matching the active note's path, so stepping YAML widgets inside `Ctrl-O P` (Papyrus Deck) updates the embedded Dataview table row in real time before saving.
+- **Themed modal list & table scrollbars:** Applied matched `scrollbar-color` styling directly on `ListView` and `DataTable` across all 6 Rocin themes so modal scrollbars blend seamlessly with each palette.
+
 ## [0.4.5] — 2026-11-28
 
 ### Added
