@@ -9,6 +9,8 @@
   <meta name="author" content="Kevin Kennedy">
   <meta name="theme-color" content="#eae2cc">
   <link rel="canonical" href="https://ganymede-lab.github.io/rocin/">
+  <link rel="alternate" type="text/plain" title="LLMs Summary" href="https://ganymede-lab.github.io/rocin/llms.txt">
+  <link rel="alternate" type="text/plain" title="LLMs Full Technical Reference" href="https://ganymede-lab.github.io/rocin/llms-full.txt">
 
   <!-- Open Graph / Social Discovery -->
   <meta property="og:type" content="website">
@@ -29,30 +31,94 @@
 
   <link rel="stylesheet" href="style.css">
 
-  <!-- Structured Data for Search Engines -->
+  <!-- Structured Data for Search & Generative AI Engines -->
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "SoftwareApplication",
-    "name": "Rocin",
-    "alternateName": ["Papyrus", "Scribe CLI"],
-    "description": "A keyboard-first terminal word processor combining WordStar 4.0 chord ergonomics, a Scrivener-style hierarchical Binder, the YAML-driven Papyrus workspace, Dataview queries, bidirectional WikiLinks, and the Scribe CLI.",
-    "applicationCategory": "UtilitiesApplication",
-    "operatingSystem": "macOS, Linux",
-    "softwareVersion": "0.4.11",
-    "url": "https://ganymede-lab.github.io/rocin/",
-    "downloadUrl": "https://github.com/Ganymede-Lab/rocin",
-    "codeRepository": "https://github.com/Ganymede-Lab/rocin",
-    "license": "https://opensource.org/licenses/MIT",
-    "author": {
-      "@type": "Person",
-      "name": "Kevin Kennedy"
-    },
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD"
-    }
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Rocin",
+        "alternateName": ["Papyrus", "Scribe CLI"],
+        "description": "A keyboard-first terminal word processor combining WordStar 4.0 chord ergonomics, a Scrivener-style hierarchical Binder, the YAML-driven Papyrus workspace, Dataview queries, bidirectional WikiLinks, and the standalone Scribe CLI.",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "Word Processor",
+        "operatingSystem": "macOS, Linux",
+        "softwareVersion": "0.4.11",
+        "programmingLanguage": "Python",
+        "softwareRequirements": "Python 3.11+",
+        "isAccessibleForFree": true,
+        "url": "https://ganymede-lab.github.io/rocin/",
+        "downloadUrl": "https://github.com/Ganymede-Lab/rocin",
+        "codeRepository": "https://github.com/Ganymede-Lab/rocin",
+        "license": "https://opensource.org/licenses/MIT",
+        "featureList": [
+          "WordStar 4.0 modeless control chords with 3 toggleable Help Levels",
+          "Scrivener-style hierarchical Draft Binder stored in binder.yaml",
+          "Papyrus Clean Prose editor with live YAML Header Strip and word-goal progress bars",
+          "Declarative YAML-framed Papyrus Pop-up Decks with Window Builder and multi-window switching",
+          "8 native YAML UI widgets including select, live link, words/value progress bars, rating, and toggle",
+          "Obsidian-Dataview-style TABLE and LIST query engine with zero eval()",
+          "Bidirectional [[WikiLinks]] and YAML frontmatter backlinks with instant unresolved-note creation",
+          "Standalone Scribe CLI for note capture, YAML queries, schema validation, snapshots, and manuscript compile",
+          "macOS iCloud Drive .icloud evicted-stub protection and mtime_ns conflict snapshots"
+        ],
+        "author": {
+          "@type": "Person",
+          "name": "Kevin Kennedy"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "What is Rocin, and how do Papyrus and Scribe fit together?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rocin is an open-source, keyboard-first terminal word processor built with Python and Textual. Inside Rocin, Papyrus is the distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header Strip, and customizable YAML pop-up Decks. Scribe is the included standalone CLI sharing Rocin's exact core engine so you can create notes, run Dataview queries, validate YAML schemas, take snapshots, and compile manuscripts directly from any shell."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is Rocin different from Scrivener or Obsidian?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Unlike Scrivener, Rocin runs natively inside your terminal and stores every scene, character sheet, and timeline as portable plain-text Markdown with YAML frontmatter—zero proprietary project bundles. Unlike Obsidian, Rocin requires no Electron window or third-party JavaScript plugins: YAML UI widgets, Dataview TABLE/LIST queries, Papyrus pop-up Decks, bidirectional WikiLinks, and ordered manuscript compilation are all built into one fast, declarative Python package."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use the Scribe CLI without opening the Rocin TUI?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Scribe works completely standalone in any terminal, script, or Vim/Neovim workflow. You can capture fleeting ideas to scratchpad.md with 'scribe quick', create notes with arbitrary '--set key=val' frontmatter, run 'scribe query' with '--json' output, validate worldbuilding schemas with 'scribe schemas validate', and compile your Draft Binder to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do YAML UI widgets, Dataview tables, and Papyrus Decks work without plugins?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Rocin uses strictly declarative YAML files (no eval or shell execution). Define 8 native widget types—select, live entity link, word-goal or value-meter progress bars, star rating, toggle, number, list, and text—in schemas/<kind>.yaml, or frame custom pop-up windows right inside a note's 'papyrus:' frontmatter using presets like 'research-hub' or the visual Window Builder."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Rocin safe to use with macOS iCloud Drive or local folders?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Rocin detects macOS '.icloud' evicted placeholders via brctl download so offloaded scenes are never pruned from your Binder or dropped during compilation, uses crash-safe atomic writes, and protects against multi-device overwrites by snapshotting external edits to '.snapshots/'. If you prefer a local folder or Linux, set ROCIN_DIR to any directory."
+            }
+          }
+        ]
+      }
+    ]
   }
   </script>
 </head>
@@ -66,7 +132,8 @@
       <nav class="nav-links" aria-label="Primary">
         <a href="#papyrus">Papyrus</a>
         <a href="#scribe">Scribe CLI</a>
-        <a href="#chords">Chords</a>
+        <a href="#compare">Compare</a>
+        <a href="#faq">FAQ</a>
         <a href="#install">Install</a>
         <a href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">GitHub</a>
         <button type="button" id="theme-toggle" class="theme-btn" aria-label="Switch color theme">Sepia Night</button>
@@ -347,6 +414,155 @@ scribe -p book-of-moons compile -f html --title "Book of Moons"</code></pre>
       </div>
     </section>
 
+    <!-- COMPARISON & FAQ (GEO / Direct-Answer Discovery) -->
+    <section id="compare" class="section">
+      <div class="wrap">
+        <p class="eyebrow">How Rocin Fits Your Stack</p>
+        <h2>Terminal Scrivener meets declarative Obsidian—with a standalone CLI.</h2>
+        <p class="section-intro">
+          Built for novelists, technical writers, and terminal power users who want plain-text
+          longevity without sacrificing structured Binder drafting, live YAML metadata, or fast queries.
+        </p>
+
+        <div class="table-scroll">
+          <table class="data-table compare-table">
+            <thead>
+              <tr>
+                <th>Capability</th>
+                <th>Rocin (Papyrus + Scribe)</th>
+                <th>Scrivener</th>
+                <th>Obsidian</th>
+                <th>Plain Vim / Neovim</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Runs natively in terminal (TUI)</strong></td>
+                <td>Yes (Python + Textual)</td>
+                <td>No (GUI app)</td>
+                <td>No (Electron app)</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><strong>100% plain-text Markdown + YAML</strong></td>
+                <td>Yes (round-trip YAML)</td>
+                <td>No (<code>.scriv</code> bundle)</td>
+                <td>Yes</td>
+                <td>Yes</td>
+              </tr>
+              <tr>
+                <td><strong>Hierarchical Draft Binder &amp; Compile</strong></td>
+                <td>Built-in (<code>binder.yaml</code>, MD/HTML/PDF)</td>
+                <td>Built-in</td>
+                <td>Via community plugins</td>
+                <td>Manual scripts</td>
+              </tr>
+              <tr>
+                <td><strong>Dataview Queries &amp; YAML UI Widgets</strong></td>
+                <td>Built-in (declarative, zero <code>eval</code>)</td>
+                <td>Custom metadata (GUI)</td>
+                <td>Via JS plugins</td>
+                <td>None built-in</td>
+              </tr>
+              <tr>
+                <td><strong>Standalone Companion CLI</strong></td>
+                <td>Built-in (<code>scribe</code> with <code>--json</code>)</td>
+                <td>No</td>
+                <td>Limited / external tools</td>
+                <td>Shell tools</td>
+              </tr>
+              <tr>
+                <td><strong>Bidirectional <code>[[WikiLinks]]</code> &amp; Backlinks</strong></td>
+                <td>Built-in (prose + YAML links)</td>
+                <td>Document links</td>
+                <td>Built-in</td>
+                <td>Via plugins</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="section section-tinted">
+      <div class="wrap">
+        <p class="eyebrow">Frequently Asked Questions</p>
+        <h2>Key facts about Rocin, Papyrus, and Scribe</h2>
+
+        <div class="faq-grid">
+          <article class="card">
+            <h3>What is Rocin, and how do Papyrus and Scribe fit together?</h3>
+            <p>
+              <strong>Rocin</strong> is an open-source (MIT), keyboard-first terminal word processor
+              built with Python and Textual. Inside Rocin, <strong>Papyrus</strong> is the
+              distraction-free center writing canvas—featuring Clean Prose View, a live YAML Header
+              Strip, and customizable YAML pop-up Decks. <strong><code>scribe</code></strong> is the
+              included standalone CLI sharing Rocin’s exact core engine for note capture, Dataview
+              queries, schema validation, snapshots, and manuscript compilation from any shell.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>How is Rocin different from Scrivener or Obsidian?</h3>
+            <p>
+              Unlike Scrivener, Rocin runs natively in your terminal and stores every scene, character
+              sheet, and custom type as portable plain-text Markdown with YAML frontmatter—no
+              proprietary bundles. Unlike Obsidian, Rocin requires no Electron runtime or third-party
+              JavaScript plugins: YAML UI widgets, Dataview <code>TABLE</code>/<code>LIST</code>
+              queries, Papyrus Decks, bidirectional <code>[[WikiLinks]]</code>, and ordered compilation
+              are all built in declaratively.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Can I use the Scribe CLI without opening the Rocin TUI?</h3>
+            <p>
+              Yes. <code>scribe</code> is a first-class standalone CLI that pairs naturally with Vim,
+              Neovim, shell scripts, or daily terminal workflows. Use <code>scribe quick</code> for
+              instant scratchpad notes, <code>scribe new --set key=val</code> for structured notes,
+              <code>scribe query --json</code> for structured metadata pipelines,
+              <code>scribe schemas validate</code> for continuity checks, and
+              <code>scribe compile</code> for Markdown, SMF HTML, Typst PDF, or Pandoc DOCX/EPUB.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>How do YAML UI widgets and Papyrus Decks stay secure without plugins?</h3>
+            <p>
+              Every schema, Dataview query, and Papyrus Deck action in Rocin is strictly declarative
+              with zero <code>eval()</code> or arbitrary shell execution. Actions are validated against
+              a narrow built-in allowlist (field updates, snapshots, Reference Split opens, snippet or
+              link insertion, Dataview queries, and bounded batches), and all file operations enforce
+              strict workspace confinement and symlink refusal.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Is Rocin safe to use with macOS iCloud Drive or local folders?</h3>
+            <p>
+              Yes. Rocin natively recognizes macOS <code>.icloud</code> evicted placeholders so
+              offloaded scenes are never pruned from your Binder or dropped from a compiled manuscript,
+              writes files atomically, and protects against multi-device overwrites by snapshotting
+              external edits to <code>.snapshots/</code>. On Linux or non-iCloud setups, point
+              <code>ROCIN_DIR</code> to any local folder.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>What themes, formats, and technical specs does Rocin ship with?</h3>
+            <p>
+              Rocin requires Python 3.11+ (Textual + PyYAML), ships with <strong>6 built-in themes</strong>
+              (warm paperback <code>paper</code>, low-blue <code>sepia-night</code>,
+              <code>dark-mono</code>, <code>amber-crt</code>, <code>phosphor-green</code>, and
+              <code>wordstar-blue</code>), <strong>8 YAML widget types</strong>,
+              <strong>4 Papyrus Window creation presets</strong>, full <code>man rocin</code> and
+              <code>man scribe</code> manpages, and an MIT license.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <!-- INSTALL -->
     <section id="install" class="section">
       <div class="wrap install-box">
@@ -384,6 +600,8 @@ scribe -p my-novel new "Chapter One" -t scene :act1</code></pre>
       <p class="footer-links">
         <a href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">Repository</a>
         <a href="https://github.com/Ganymede-Lab/rocin/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+        <a href="llms.txt">llms.txt</a>
+        <a href="llms-full.txt">llms-full.txt</a>
         <a href="https://github.com/Ganymede-Lab/rocin/issues" target="_blank" rel="noopener">Issues</a>
       </p>
     </div>

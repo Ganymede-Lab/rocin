@@ -395,6 +395,28 @@ td code {
   color: var(--muted);
 }
 
+.table-scroll {
+  overflow-x: auto;
+}
+
+.compare-table td:nth-child(2),
+.compare-table th:nth-child(2) {
+  background: var(--bg-alt);
+  font-weight: 600;
+  color: var(--ink-strong);
+}
+
+.faq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.25rem;
+}
+
+.faq-grid h3 {
+  font-size: 1.08rem;
+  margin-bottom: 0.55rem;
+}
+
 /* Install */
 .install-box .terminal-card {
   max-width: 780px;
