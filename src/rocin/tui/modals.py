@@ -199,21 +199,32 @@ class NewNoteModal(_ThemedModal):
         templates: list[str],
         default_template: str,
         workspace: Workspace | None = None,
+        initial_title: str = "",
     ) -> None:
         super().__init__()
         self._ws = workspace
         self._templates = list(templates)
         self._default_template = default_template
+        self._initial_title = initial_title.strip()
         self._suggested_template: str | None = None
         self._window_presets = list(PAPYRUS_WINDOW_PRESET_NAMES)
         self._suggested_window: str | None = None
 
     def compose(self) -> ComposeResult:
         tpl_list = ", ".join(self._templates)
+        modal_heading = (
+            f"Create Note for [[{self._initial_title}]]"
+            if self._initial_title
+            else "New Note / Scene"
+        )
         with Vertical(classes="modal-box"):
-            yield Label("New Note / Scene", classes="modal-title", markup=False)
+            yield Label(modal_heading, classes="modal-title", markup=False)
             yield Static("Title (required)", classes="field-label", markup=False)
-            yield Input(placeholder="e.g. Kaelen Vance or Opening Scene", id="nn-title")
+            yield Input(
+                value=self._initial_title,
+                placeholder="e.g. Kaelen Vance or Opening Scene",
+                id="nn-title",
+            )
             yield Static(
                 "Papyrus Type (→ autocomplete · ↑/↓ pick · Ctrl-N new)",
                 classes="field-label",
@@ -256,7 +267,12 @@ class NewNoteModal(_ThemedModal):
         self._apply_active_theme()
         self._refresh_type_strip(self._default_template)
         self._refresh_window_strip("default")
-        self.query_one("#nn-title", Input).focus()
+        if self._initial_title:
+            tpl_inp = self.query_one("#nn-template", Input)
+            tpl_inp.focus()
+            tpl_inp.cursor_position = len(tpl_inp.value)
+        else:
+            self.query_one("#nn-title", Input).focus()
 
     def _set_error(self, message: str) -> None:
         err = self.query_one("#nn-error", Static)
@@ -1887,23 +1903,23 @@ class LinksModal(_ThemedModal):
         all_notes = workspace.iter_notes()
         self._outgoing = find_outgoing_links(workspace, note, notes=all_notes)
         self._backlinks = find_backlinks(workspace, note, notes=all_notes)
-        # Unified selectable rows: (display_label, detail_text, target_path_or_None)
-        self._rows: list[tuple[str, str, Path | None]] = []
+        # Unified selectable rows: (display_label, detail_text, target_path_or_None, unresolved_title_or_None)
+        self._rows: list[tuple[str, str, Path | None, str | None]] = []
         for wl in self._outgoing:
             if wl.resolved_note is not None:
                 via_tag = f" ({wl.via})" if wl.via != "wikilink" else ""
                 label = f"→ [{wl.resolved_note.kind}] {wl.resolved_note.title}{via_tag}"
                 detail = f"Outgoing link → {wl.resolved_note.rel_path} · {wl.snippet}"
-                self._rows.append((label, detail, wl.resolved_note.path))
+                self._rows.append((label, detail, wl.resolved_note.path, None))
             else:
-                label = f"→ [[{wl.target}]]  (unresolved — not created yet)"
-                detail = f"Target '{wl.target}' does not exist yet — create it with Ctrl-K N. · {wl.snippet}"
-                self._rows.append((label, detail, None))
+                label = f"→ [[{wl.target}]]  (+ Enter create · R create in Ref)"
+                detail = f"Unresolved link '{wl.target}' — press Enter to create in Papyrus or [R] in Ref Split. · {wl.snippet}"
+                self._rows.append((label, detail, None, wl.target))
         for bl in self._backlinks:
             via_str = "[[link]]" if bl.via == "wikilink" else bl.via
             label = f"← [{bl.source_note.kind}] {bl.source_note.title}  (via {via_str})"
             detail = f"Backlink from {bl.source_note.rel_path} · {bl.snippet}"
-            self._rows.append((label, detail, bl.source_note.path))
+            self._rows.append((label, detail, bl.source_note.path, None))
 
     def compose(self) -> ComposeResult:
         counts = f"{len(self._outgoing)} outgoing · {len(self._backlinks)} backlinks"
@@ -1912,7 +1928,7 @@ class LinksModal(_ThemedModal):
             yield ListView(id="links-list", classes="modal-list")
             yield Static("", id="links-detail", markup=False)
             yield Static(
-                "↑/↓ select · Enter open in Papyrus · [R] Open in Ref Split · Esc close",
+                "↑/↓ select · Enter open/create in Papyrus · [R] Open/create in Ref Split · Esc close",
                 classes="modal-hint",
                 markup=False,
             )
@@ -1925,7 +1941,7 @@ class LinksModal(_ThemedModal):
                 "No outgoing [[links]] or incoming backlinks yet. Tip: use [[Note Title]] in prose or a YAML link field."
             )
             return
-        for label, _, _ in self._rows:
+        for label, _, _, _ in self._rows:
             lv.append(ListItem(Label(label, markup=False)))
         lv.index = 0
         self._update_detail(0)
@@ -1944,9 +1960,13 @@ class LinksModal(_ThemedModal):
         lv = self.query_one("#links-list", ListView)
         if lv.index is None or not (0 <= lv.index < len(self._rows)):
             return
-        _, detail, path = self._rows[lv.index]
+        _, detail, path, unresolved_title = self._rows[lv.index]
         if path is None:
-            self.query_one("#links-detail", Static).update(detail)
+            if unresolved_title:
+                create_action = "create_reference" if mode == "open_reference" else "create_main"
+                self.dismiss({"action": create_action, "title": unresolved_title})
+            else:
+                self.query_one("#links-detail", Static).update(detail)
             return
         self.dismiss({"action": mode, "path": path})
 

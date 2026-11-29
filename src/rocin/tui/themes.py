@@ -279,7 +279,7 @@ Screen {
 }
 
 #papyrus-hud-tools {
-    height: 1;
+    height: auto;
     opacity: 0.8;
 }
 

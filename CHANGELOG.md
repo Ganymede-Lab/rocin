@@ -2,6 +2,16 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.4.9] — 2026-11-28
+
+### Added
+- **Create Note Directly from Unresolved `[[WikiLinks]]`:**
+  - Press **`Ctrl-Q L`** on any unresolved link (e.g. `[[Vespera Station]]`) to immediately launch `New Note` pre-filled with `"Vespera Station"` and focus straight on **Papyrus Type** — pick a type and press `Enter` to create and open it directly in the Reference Split without losing your place in Papyrus!
+  - Inside **`Ctrl-K L`** (`Links & Backlinks`), highlight any unresolved `[[link]]` and press **`Enter`** to create & open in Papyrus or **`R`** to create & open in Reference Split.
+
+### Fixed
+- **Papyrus Header Strip tools line wrapping:** Switched `#papyrus-hud-tools` to `height: auto` with compact spacing so `^O Y Hide` never clips when all three panes (Binder, Papyrus, Reference Split) are open simultaneously.
+
 ## [0.4.8] — 2026-11-28
 
 ### Added

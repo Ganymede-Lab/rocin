@@ -142,6 +142,51 @@ class TestWikiLinksTUI(unittest.IsolatedAsyncioTestCase):
             assert main_ed.file_path is not None
             self.assertEqual(main_ed.file_path.resolve(), self.scene.path.resolve())
 
+            # Unresolved [[Vespera Station]]: Ctrl-Q L launches NewNoteModal pre-filled with
+            # "Vespera Station" & focus on Papyrus Type, creating & opening it in Reference Split!
+            from rocin.tui.modals import NewNoteModal
+
+            main_ed.insert("\nHeading toward [[Vespera Station]] tonight.\n")
+            await pilot.pause()
+            lines = main_ed.text.splitlines()
+            new_link_row = next(i for i, ln in enumerate(lines) if "[[Vespera Station]]" in ln)
+            main_ed.move_cursor((new_link_row, 20))
+            await pilot.press("ctrl+q", "l")
+            await pilot.pause()
+            nn = app.screen
+            self.assertIsInstance(nn, NewNoteModal)
+            self.assertEqual(nn.query_one("#nn-title").value, "Vespera Station")
+            self.assertTrue(nn.query_one("#nn-template").has_focus)
+            nn.query_one("#nn-template").value = "character"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert ref_ed.file_path is not None
+            self.assertIn("vespera-station", ref_ed.file_path.name)
+            self.assertEqual(ref_ed.doc_title, "Vespera Station")
+
+            # Unresolved link in LinksModal (Ctrl-K L): Enter creates & opens in main Papyrus!
+            main_ed.focus()
+            main_ed.insert("\nAlso check [[Orphan Lore]].\n")
+            await pilot.press("ctrl+k", "l")
+            await pilot.pause()
+            lm = app.screen
+            self.assertIsInstance(lm, LinksModal)
+            lv = lm.query_one("#links-list")
+            orphan_idx = next(
+                i for i, row in enumerate(lm._rows) if row[3] == "Orphan Lore"
+            )
+            lv.index = orphan_idx
+            await pilot.pause()
+            await pilot.press("enter")
+            await pilot.pause()
+            nn2 = app.screen
+            self.assertIsInstance(nn2, NewNoteModal)
+            self.assertEqual(nn2.query_one("#nn-title").value, "Orphan Lore")
+            await pilot.press("enter")
+            await pilot.pause()
+            assert main_ed.file_path is not None
+            self.assertEqual(main_ed.doc_title, "Orphan Lore")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

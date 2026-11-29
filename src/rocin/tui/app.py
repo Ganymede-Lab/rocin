@@ -270,7 +270,7 @@ class RocinApp(App[None]):
                 else "^K L Links"
             )
             self.query_one("#papyrus-hud-tools", Static).update(
-                f"^K Y Props  ·  ^O P Deck  ·  ^Q D Dataview  ·  {links_label}  ·  ^Q L Follow  ·  ^O Y Hide"
+                f"^K Y Props · ^O P Deck · ^Q D View · {links_label} · ^Q L Follow · ^O Y Hide"
             )
 
     # --- Binder Tree ---
@@ -607,7 +607,7 @@ class RocinApp(App[None]):
         self._save_preferences()
         self.exit()
 
-    def cmd_new_note(self) -> None:
+    def cmd_new_note(self, initial_title: str = "", open_in_reference: bool = False) -> None:
         templates = sorted(self.workspace.discover_templates().keys())
         default_tpl = "scene" if (self.workspace.is_project and "scene" in templates) else "entry"
 
@@ -642,30 +642,50 @@ class RocinApp(App[None]):
                 added = self.binder.add_file(note.path, title=note.title, parent_id=parent_id)
                 new_node_id = added.id
             self._rebuild_binder_tree(select_node_id=new_node_id)
-            self._open_in_main(note.path)
-            main_ed = self.query_one("#main-editor", RocinEditor)
-            main_ed.move_cursor_to_body()
-            main_ed.focus()
-            self._refresh_chrome()
+
+            if open_in_reference:
+                self._open_in_reference(note.path)
+                target_ed = self.query_one("#reference-editor", RocinEditor)
+                target_ed.move_cursor_to_body()
+                target_ed.focus()
+                self._refresh_active_schema()
+                self._refresh_chrome()
+            else:
+                self._open_in_main(note.path)
+                target_ed = self.query_one("#main-editor", RocinEditor)
+                target_ed.move_cursor_to_body()
+                target_ed.focus()
+                self._refresh_chrome()
+
             if window_preset == "custom":
                 def on_built(saved: bool | None) -> None:
                     if saved:
-                        main_ed.load_file(note.path, show_frontmatter=main_ed.show_frontmatter)
-                        main_ed.move_cursor_to_body()
+                        target_ed.load_file(note.path, show_frontmatter=target_ed.show_frontmatter)
+                        target_ed.move_cursor_to_body()
                         self._refresh_active_schema()
                         self._refresh_chrome()
                         self._set_message(f"Created {note.rel_path} with custom Papyrus window (Ctrl-O P)")
                     else:
                         self._set_message(f"Created {note.rel_path}")
-                    main_ed.focus()
+                    target_ed.focus()
 
                 self.push_screen(PapyrusWindowBuilderModal(self.workspace, note), on_built)
+            elif open_in_reference:
+                self._set_message(f"Created {note.rel_path} in Reference Split")
             elif preset_dict is not None:
                 self._set_message(f"Created {note.rel_path} with '{window_preset}' Papyrus window (Ctrl-O P)")
             else:
                 self._set_message(f"Created {note.rel_path}")
 
-        self.push_screen(NewNoteModal(templates, default_tpl, workspace=self.workspace), on_done)
+        self.push_screen(
+            NewNoteModal(
+                templates,
+                default_tpl,
+                workspace=self.workspace,
+                initial_title=initial_title,
+            ),
+            on_done,
+        )
 
     def cmd_new_folder(self) -> None:
         def on_done(title: str | None) -> None:
@@ -922,6 +942,10 @@ class RocinApp(App[None]):
             elif action == "open_reference" and isinstance(target_path, Path):
                 self._open_in_reference(target_path)
                 self._set_message(f"Opened {target_path.name} in Reference Split")
+            elif action == "create_main" and isinstance(result.get("title"), str):
+                self.cmd_new_note(initial_title=result["title"], open_in_reference=False)
+            elif action == "create_reference" and isinstance(result.get("title"), str):
+                self.cmd_new_note(initial_title=result["title"], open_in_reference=True)
 
         self.push_screen(LinksModal(self.workspace, note), on_done)
 
@@ -936,10 +960,11 @@ class RocinApp(App[None]):
             self.cmd_links_dialog()
             return
         found = resolve_wikilink(self.workspace, target)
-        if found is None:
-            self._set_message(f"Link [[{target}]] not found — press Ctrl-K N to create it.")
-            return
         ref_ed = self.query_one("#reference-editor", RocinEditor)
+        if found is None:
+            # Offer instant creation pre-filled with the [[Link]] title (opens in Ref Split if following from Papyrus)
+            self.cmd_new_note(initial_title=target, open_in_reference=(ed is not ref_ed))
+            return
         if ed is ref_ed:
             self._open_in_main(found.path)
             self.query_one("#main-editor", RocinEditor).focus()
