@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ganymede-lab.github.io/rocin/sitemap.xml
