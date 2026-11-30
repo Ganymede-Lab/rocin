@@ -785,10 +785,58 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _reorder_new_subcommand_args(argv: list[str]) -> list[str]:
+    """Allow intermixed flags and positional tags in 'scribe new' on Python 3.11."""
+    idx = 0
+    while idx < len(argv):
+        tok = argv[idx]
+        if tok in ("-p", "--project"):
+            idx += 2
+            continue
+        if tok.startswith("--project=") or tok in ("-h", "--help", "--version"):
+            idx += 1
+            continue
+        break
+    if idx >= len(argv) or argv[idx] != "new":
+        return argv
+
+    prefix = argv[: idx + 1]
+    rest = argv[idx + 1 :]
+    opts: list[str] = []
+    pos: list[str] = []
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok == "--":
+            pos.extend(rest[i:])
+            break
+        if tok in ("-t", "--template", "--set"):
+            opts.append(tok)
+            if i + 1 < len(rest):
+                opts.append(rest[i + 1])
+                i += 2
+            else:
+                i += 1
+            continue
+        if (
+            tok.startswith("--template=")
+            or tok.startswith("--set=")
+            or (tok.startswith("-t") and len(tok) > 2)
+            or tok in ("--no-edit", "-h", "--help")
+        ):
+            opts.append(tok)
+            i += 1
+            continue
+        pos.append(tok)
+        i += 1
+    return prefix + opts + pos
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     raw_argv = sys.argv[1:] if argv is None else argv
-    args = parser.parse_args(normalize_argv(raw_argv, _collect_long_flags(parser)))
+    normalized = normalize_argv(raw_argv, _collect_long_flags(parser))
+    args = parser.parse_args(_reorder_new_subcommand_args(normalized))
     args.func(args)
 
 
