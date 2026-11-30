@@ -28,7 +28,7 @@ By default on macOS, workspaces live under `~/Library/Mobile Documents/com~apple
     ├── draft/                   # Ordered manuscript scenes (.md)
     ├── characters/              # Character sheets (.md)
     ├── timelines/               # Timelines (.md)
-    ├── <custom-type>/           # Auto-discovered custom Papyrus type folders (e.g. vehicles/, place/)
+    ├── <custom-type>/           # Auto-discovered custom Note Type folders (e.g. steeds/, places/)
     ├── templates/               # Per-project custom templates
     ├── schemas/                 # Per-project YAML UI schemas & Papyrus Decks
     ├── .snapshots/              # Plain-file timestamped snapshots (diffable & restorable)
@@ -37,15 +37,16 @@ By default on macOS, workspaces live under `~/Library/Mobile Documents/com~apple
     └── scratchpad.md            # Instant quick-capture scratchpad
 ```
 
-## 3. The Papyrus Workspace (`rocin`)
-- **Clean Prose View (`Ctrl-O F` toggle):** Hides YAML frontmatter while drafting and preserves arbitrary custom YAML keys intact on save.
-- **Live Papyrus YAML Header Strip (`Ctrl-O Y` toggle, auto-hidden in Zen Mode `Ctrl-O Z`):** Displays active schema/pinned YAML widgets and real-time word-goal progress bars above the prose on every keystroke, plus a live incoming backlinks count (`^K L Links (N)`).
-- **Papyrus Pop-Up Decks (`Ctrl-O P`):** Declarative YAML-framed pop-up windows defined per note (`papyrus:` frontmatter), per type (`schemas/<kind>.yaml`), or built-in defaults.
-  - Creation presets in `Ctrl-K N`: `default`, `scene-command`, `revision-desk`, `research-hub` (World & Lore lookup into Reference Split + `[[WikiLink]]` inserter), and `custom` (opens the visual Window Builder).
-  - Visual Window Builder (`[C]` inside `Ctrl-O P`): Customize title, widgets, pinned header fields, Ledger table query (validated inline), row action (`open_reference | open_main | insert_link`), and action preset, saved directly to YAML frontmatter.
-  - Multi-window frontmatter (`papyrus.windows: [...]`): Switch between multiple named pop-up windows on one note with `[` and `]`.
+## 3. The Papyrus Sheet & Papyrus Decks (`rocin`)
+- **First-Run Welcome Dialog:** On a fresh workspace with no projects or notes, bare `rocin` offers `[1]` the built-in *Don Quixote* (`la-mancha`) example project (with `Start Here` orientation Sheet), `[2]` creating a new project, or `[3]` the blank global workspace.
+- **Papyrus Sheet (`Ctrl-O F` Raw YAML toggle):** Clean Prose editor canvas that hides YAML frontmatter while drafting and preserves arbitrary custom YAML keys intact on save.
+- **Live YAML Header Strip (`Ctrl-O Y` toggle, auto-hidden in Zen Mode `Ctrl-O Z`):** Displays active schema/pinned YAML widgets and real-time word-goal progress bars above the prose on every keystroke, plus a live incoming backlinks count (`^K L Links (N)`).
+- **Papyrus Decks (`Ctrl-O P`):** Declarative YAML-driven contextual views anchored to the active Papyrus Sheet, defined per note (`papyrus:` frontmatter), per Note Type (`schemas/<type>.yaml`), or built-in defaults.
+  - Creation presets in `Ctrl-K N`: `default`, `scene-command`, `revision-desk`, `research-hub` (World & Lore lookup into Reference Split + `[[WikiLink]]` inserter), and `custom` (opens the visual Deck Builder).
+  - Visual **Deck Builder** (`[C]` inside `Ctrl-O P`): Customize title, widgets, pinned header fields, Ledger table query (validated inline), row action (`open_reference | open_main | insert_link`), and action preset, saved directly to YAML frontmatter.
+  - Switchable multi-deck frontmatter (`[` and `]`): Define multiple named decks on one note (e.g., `Scene Desk` and `Research Hub`).
   - Strict security allowlist for actions (zero `eval`/shell execution): `set_field`, `cycle_field`, `snapshot`, `open_reference`, `open_main`, `insert_snippet`, `insert_link`, `run_query`, `toggle_view`, and bounded `batch` (max 10 steps).
-- **In-App Custom Papyrus Types (`Ctrl-N` inside `Ctrl-K N`):** Uses Fish-shell ghost autocomplete (`→` accepts completion while `Tab` stays dedicated to form navigation) and scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` per-project by default (or global).
+- **In-App Custom Note Types (`Ctrl-N` inside `Ctrl-K N`):** Uses Fish-shell ghost autocomplete (`→` accepts completion while `Tab` stays dedicated to form navigation) and scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` per-project by default (or global).
 - **Bidirectional `[[WikiLinks]]` & Backlinks:**
   - `Ctrl-Q L`: Follow `[[Target]]` or `[[Target|Alias]]` under the cursor straight into the Reference Split; if the target note does not exist yet, opens `New Note` pre-filled with that title and creates it directly into Reference Split.
   - `Ctrl-K L`: Opens the Links & Backlinks modal listing both outgoing links (`[[WikiLinks]]` + YAML `link` fields) and incoming backlinks (from prose `[[links]]` and YAML fields like `pov:` or `pilot:`).

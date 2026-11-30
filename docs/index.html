@@ -55,12 +55,14 @@
         "featureList": [
           "WordStar 4.0 modeless control chords with 3 toggleable Help Levels",
           "Scrivener-style hierarchical Draft Binder stored in binder.yaml",
-          "Papyrus Clean Prose editor with live YAML Header Strip and word-goal progress bars",
-          "Declarative YAML-framed Papyrus Pop-up Decks with Window Builder and multi-window switching",
+          "Papyrus Sheet Clean Prose editor with live YAML Header Strip and word-goal progress bars",
+          "Declarative YAML-framed Papyrus Decks with Deck Builder and switchable card decks",
           "8 native YAML UI widgets including select, live link, words/value progress bars, rating, and toggle",
+          "Custom per-project Note Types (templates and YAML schemas) with Fish-shell ghost autocomplete",
           "Ledger declarative TABLE and LIST YAML query engine with heading-aware note blocks and zero eval()",
           "Bidirectional [[WikiLinks]] and YAML frontmatter backlinks with instant unresolved-note creation",
           "Non-destructive Trash & Recovery with .trash/manifest.yaml, incoming backlinks warnings, and 1-key Draft Binder restoration",
+          "First-run Welcome dialog and built-in Don Quixote (la-mancha) starter project",
           "Standalone Scribe CLI for note capture, Ledger YAML queries, schema validation, trash recovery, snapshots, and manuscript compile",
           "macOS iCloud Drive .icloud evicted-stub protection and mtime_ns conflict snapshots"
         ],
@@ -107,6 +109,22 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Rocin requires Python 3.11+ on macOS or Linux and includes 6 built-in themes (paper, sepia-night, dark-mono, amber-crt, phosphor-green, and wordstar-blue), 8 YAML widget types, man rocin / man scribe pages, and an MIT license."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I recover deleted notes or roll back revisions?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Trashing a note (Ctrl-K X) warns if other notes link to it and moves it into .trash/ with a manifest so you can restore it in one keystroke via Ctrl-K T, the Binder Trash leaf, or scribe trash restore. Milestone snapshots in .snapshots/ let you diff and restore older drafts non-destructively."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where is Rocin headed next?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Upcoming milestones in ROADMAP.md include a toggleable Live Markdown and Inline Ledger Preview pane (Ctrl-O M), project-wide Find & Replace, Outliner view, user-defined YAML themes and presets, scribe doctor, PyPI packaging, and a long-term native SwiftUI iPad and iPhone companion app sharing the exact same plain-text workspace."
             }
           }
         ]
@@ -180,8 +198,8 @@
         </p>
 
         <ul class="anatomy-list">
-          <li><strong>Papyrus</strong> — the distraction-free writing workspace inside Rocin, with live progress cues and pop-up research decks.</li>
-          <li><strong>Scribe</strong> — the included command-line tool for instant capture, queries, validation, and manuscript compiling from any terminal.</li>
+          <li><strong>Papyrus Sheet &amp; Decks</strong> — the distraction-free writing canvas (with a live YAML Header Strip) and contextual YAML-driven <strong>Papyrus Decks</strong> anchored to your draft.</li>
+          <li><strong>Scribe</strong> — the included command-line tool for instant capture, Ledger queries, schema validation, trash recovery, and manuscript compiling from any terminal.</li>
         </ul>
 
         <div class="cta-row">
@@ -239,7 +257,7 @@
             </figure>
             <p>
               Keep your ordered manuscript under <strong>Draft</strong> while Characters, Places,
-              Steeds, Timelines, and custom types stay one keystroke away in the Binder (<code>F2</code>).
+              Steeds, Timelines, and custom <strong>Note Types</strong> stay one keystroke away in the Binder (<code>F2</code>).
             </p>
           </li>
 
@@ -249,20 +267,20 @@
               <h3>Draft cleanly with live vitals</h3>
             </div>
             <figure class="shot-frame compact-shot">
-              <button type="button" class="shot-trigger" data-full="assets/detail-hud.jpg" data-caption="Step 2: Papyrus writing canvas hiding raw YAML while showing Status, POV Character (Don Quixote), live Word Goal progress bar, and inline [[Rocinante]] link.">
+              <button type="button" class="shot-trigger" data-full="assets/detail-hud.jpg" data-caption="Step 2: Papyrus Sheet hiding raw YAML while showing Status, POV Character (Don Quixote), live Word Goal progress bar, and inline [[Rocinante]] link.">
                 <img
                   src="assets/detail-hud.jpg"
                   width="665"
                   height="560"
                   loading="lazy"
-                  alt="Zoomed detail of the Papyrus writing canvas on The Knight of La Mancha showing the live YAML Header Strip with Status, POV Character Don Quixote, Word Goal progress bar, and prose containing [[Rocinante]]"
+                  alt="Zoomed detail of the Papyrus Sheet on The Knight of La Mancha showing the live YAML Header Strip with Status, POV Character Don Quixote, Word Goal progress bar, and prose containing [[Rocinante]]"
                 >
                 <span class="zoom-badge">Enlarge</span>
               </button>
             </figure>
             <p>
-              <strong>Papyrus</strong> hides raw metadata while you write, updating your POV, tension,
-              and <code>Word Goal</code> bar on every keystroke. Toggle it off anytime with <code>Ctrl-O Y</code>.
+              The <strong>Papyrus Sheet</strong> hides raw metadata while you write, updating your POV, tension,
+              and <code>Word Goal</code> bar on every keystroke. Toggle the Header Strip anytime with <code>Ctrl-O Y</code>.
             </p>
           </li>
 
@@ -323,38 +341,38 @@
       </div>
     </section>
 
-    <!-- 4. PAPYRUS WORKSPACE & DECKS -->
+    <!-- 4. PAPYRUS SHEET & DECKS -->
     <section id="papyrus" class="section section-tinted">
       <div class="wrap">
         <p class="eyebrow">Inside the Papyrus Workspace</p>
-        <h2>Custom pop-up windows and backlinks—driven purely by YAML</h2>
+        <h2>Contextual Papyrus Decks and backlinks—driven purely by YAML</h2>
         <p class="section-intro">
-          When you want more than a blank page, Papyrus gives you interactive pop-up windows and
-          bidirectional links without installing a single plugin.
+          When you want more than a blank page, Rocin anchors interactive <strong>Papyrus Decks</strong>
+          and bidirectional links directly to your active <strong>Papyrus Sheet</strong>—without installing a single plugin.
         </p>
 
         <div class="feature-split">
           <div class="feature-copy">
             <h3>Papyrus Decks (<code>Ctrl-O P</code>)</h3>
             <p>
-              Open a focused pop-up window right over your prose to update scene metadata, browse a live
-              table of related notes, or run 1-key actions like <em>Open POV in Ref</em> or
-              <em>Mark Revised + Snapshot</em>.
+              Open a focused <strong>Papyrus Deck</strong> right over your Papyrus Sheet to update scene
+              metadata, browse a live Ledger table of related notes, or run 1-key actions like
+              <em>Open POV in Ref</em> or <em>Mark Revised + Snapshot</em>.
             </p>
             <ul class="check-list">
-              <li><strong>Ready-to-use presets:</strong> Pick <code>research-hub</code>, <code>scene-command</code>, <code>revision-desk</code>, or <code>custom</code> right when creating a note.</li>
-              <li><strong>Visual Window Builder:</strong> Press <code>C</code> inside any Deck to tailor its title, widgets, Ledger query, and actions—saved as clean YAML in your note’s frontmatter.</li>
-              <li><strong>Custom Papyrus Types:</strong> Press <code>Ctrl-N</code> in New Note to create per-project types (like <code>steeds</code> or <code>places</code>) with Fish-shell ghost autocomplete (<code>→</code>).</li>
+              <li><strong>Ready-to-use Deck presets:</strong> Pick <code>research-hub</code>, <code>scene-command</code>, <code>revision-desk</code>, or <code>custom</code> right when creating a note, or switch between multiple decks on one note with <code>[</code> and <code>]</code>.</li>
+              <li><strong>Visual Deck Builder:</strong> Press <code>C</code> inside any Deck to tailor its title, widgets, Ledger query, and actions—saved as clean YAML in your note’s frontmatter.</li>
+              <li><strong>Custom Note Types:</strong> Press <code>Ctrl-N</code> in New Note to create per-project Note Types (like <code>steeds</code> or <code>places</code>) with Fish-shell ghost autocomplete (<code>→</code>).</li>
             </ul>
           </div>
           <figure class="shot-frame">
-            <button type="button" class="shot-trigger" data-full="assets/papyrus-deck.jpg" data-caption="Papyrus Scene Desk modal (Ctrl-O P) on The Knight of La Mancha: editable YAML widgets at top, live Draft Scenes table in the middle, and numbered quick actions along the bottom.">
+            <button type="button" class="shot-trigger" data-full="assets/papyrus-deck.jpg" data-caption="Papyrus Scene Desk Deck (Ctrl-O P) on The Knight of La Mancha: editable YAML widgets at top, live Draft Scenes table in the middle, and numbered quick actions along the bottom.">
               <img
                 src="assets/papyrus-deck.jpg"
                 width="1600"
                 height="968"
                 loading="lazy"
-                alt="Papyrus Scene Desk pop-up modal on The Knight of La Mancha displaying editable status, Don Quixote POV link, word goal, tension star rating, embedded Draft Scenes table, and numbered quick actions"
+                alt="Papyrus Scene Desk Deck on The Knight of La Mancha displaying editable status, Don Quixote POV link, word goal, tension star rating, embedded Draft Scenes table, and numbered quick actions"
               >
               <span class="zoom-badge">Enlarge image</span>
             </button>
@@ -375,7 +393,7 @@
             <ul class="check-list">
               <li><strong>Instant lookup:</strong> Press <code>Ctrl-Q L</code> on any <code>[[Link]]</code> to open it in Reference Split—or create it on the spot if it doesn’t exist yet.</li>
               <li><strong>Full Backlinks panel:</strong> Press <code>Ctrl-K L</code> on any character, place, or steed to see every scene and note that references it.</li>
-              <li><strong>Live header indicator:</strong> The Papyrus Header Strip quietly displays <code>^K L Links (N)</code> whenever other notes point to your current document.</li>
+              <li><strong>Live Header Strip indicator:</strong> The Header Strip quietly displays <code>^K L Links (N)</code> whenever other notes point to your current Papyrus Sheet.</li>
             </ul>
           </div>
           <figure class="shot-frame">
@@ -391,7 +409,7 @@
             </button>
             <figcaption>
               <strong>Links &amp; Backlinks (<code>Ctrl-K L</code>):</strong> jump to any linked note in
-              Papyrus (<code>Enter</code>) or Reference Split (<code>R</code>).
+              your Papyrus Sheet (<code>Enter</code>) or Reference Split (<code>R</code>).
             </figcaption>
           </figure>
         </div>
@@ -423,15 +441,16 @@ Created Don Quixote demo project 'la-mancha'
 $ scribe -p la-mancha query \
     'TABLE title, status, pov, word_count FROM draft SORT title ASC'
 
-Title                     Status   Pov           Word Count
-------------------------  -------  ------------  ----------
-Manuscript Ledger         outline  Don Quixote   48
-The Knight of La Mancha   revise   Don Quixote   137
-The Windmills of Montiel  draft    Sancho Panza  131</code></pre>
+Title                         Status   Pov           Word Count
+----------------------------  -------  ------------  ----------
+Manuscript Ledger             outline  Don Quixote   203
+Start Here — Example Project  outline  Don Quixote   219
+The Knight of La Mancha       revise   Don Quixote   137
+The Windmills of Montiel      draft    Sancho Panza  131</code></pre>
         </div>
 
         <details class="disclosure">
-          <summary class="disclosure-summary">More Scribe workflows: quick capture, Ledger JSON, schema validation, snapshots &amp; compiling (4 examples)</summary>
+          <summary class="disclosure-summary">More Scribe workflows: quick capture, Ledger JSON, schema validation, snapshots, trash &amp; compiling (4 examples)</summary>
           <div class="disclosure-body">
             <div class="cli-grid">
               <div class="terminal-card">
@@ -475,12 +494,13 @@ scribe -p la-mancha schemas validate</code></pre>
 
               <div class="terminal-card">
                 <div class="terminal-bar">
-                  <span>Snapshots &amp; Compile</span>
-                  <button type="button" class="copy-btn" data-copy="scribe -p la-mancha snapshot &quot;Windmills&quot; -l before-rewrite&#10;scribe -p la-mancha compile -f html --title &quot;Don Quixote&quot;">Copy</button>
+                  <span>Snapshots, Trash &amp; Compile</span>
+                  <button type="button" class="copy-btn" data-copy="scribe -p la-mancha snapshot &quot;Windmills&quot; -l before-rewrite&#10;scribe -p la-mancha trash list&#10;scribe -p la-mancha compile -f html --title &quot;Don Quixote&quot;">Copy</button>
                 </div>
-<pre tabindex="0" role="region" aria-label="Scribe snapshot and compile commands"><code><span class="c"># Plain-file milestone snapshot</span>
+<pre tabindex="0" role="region" aria-label="Scribe snapshot, trash, and compile commands"><code><span class="c"># Plain-file milestone snapshot &amp; recoverable trash</span>
 scribe -p la-mancha snapshot \
   "Windmills" -l before-rewrite
+scribe -p la-mancha trash list
 
 <span class="c"># Compile Draft Binder to Markdown, HTML, PDF, DOCX</span>
 scribe -p la-mancha compile -f html \
@@ -536,7 +556,7 @@ scribe -p la-mancha compile -f html \
             </div>
 
             <p class="fine-note">
-              Upgrade anytime with <code>brew update &amp;&amp; brew upgrade rocin</code>.
+              Upgrade anytime with <code>brew update &amp;&amp; brew upgrade ganymede-lab/tap/rocin</code>.
             </p>
           </li>
 
@@ -571,7 +591,7 @@ scribe -p la-mancha compile -f html \
               <span class="step-num">3</span>
               <h3>Try the Don Quixote demo (or start fresh)</h3>
             </div>
-            <p>Launch the built-in <code>la-mancha</code> starter book with scenes, characters, <code>[[WikiLinks]]</code>, and Ledger queries ready:</p>
+            <p>Run <code>rocin</code> on a fresh workspace for the Welcome dialog, or jump straight into the built-in <code>la-mancha</code> starter book:</p>
             <div class="terminal-card stack-gap">
               <div class="terminal-bar">
                 <span>Launch Demo</span>
@@ -580,7 +600,7 @@ scribe -p la-mancha compile -f html \
 <pre tabindex="0" role="region" aria-label="Launch the built-in Don Quixote demo project in Rocin"><code>rocin --demo</code></pre>
             </div>
             <p class="fine-note">
-              Or start an empty novel anytime with <code>rocin --new-project my-novel</code>.
+              Or start an empty novel anytime with <code>rocin --new-project my-novel</code> (or <code>rocin -p my-novel</code>).
             </p>
           </li>
 
@@ -733,6 +753,28 @@ scribe -p la-mancha compile -f html \
               <code>man scribe</code> documentation, and an MIT license.
             </p>
           </article>
+
+          <article class="card">
+            <h3>Can I recover deleted notes or roll back revisions?</h3>
+            <p>
+              Yes. Trashing a note (<code>Ctrl-K X</code>) warns if other notes link to it and archives it in
+              <code>.trash/</code> with a manifest for 1-key recovery (<code>Ctrl-K T</code> or
+              <code>scribe trash restore</code>). Plain-file snapshots in <code>.snapshots/</code> let you
+              diff and restore earlier drafts non-destructively.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Where is Rocin headed next?</h3>
+            <p>
+              Active milestones in the
+              <a class="inline-cta" href="https://github.com/Ganymede-Lab/rocin/blob/main/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
+              include a live Markdown &amp; inline Ledger preview pane (<code>Ctrl-O M</code>), project-wide
+              Find &amp; Replace, Outliner view, user YAML themes/presets, and a long-term SwiftUI iPad &amp; iPhone
+              companion app built on the same plain-text contract in
+              <a class="inline-cta" href="https://github.com/Ganymede-Lab/rocin/blob/main/DESIGN.md" target="_blank" rel="noopener">DESIGN.md</a>.
+            </p>
+          </article>
         </div>
       </div>
     </section>
@@ -795,13 +837,13 @@ scribe -p la-mancha compile -f html \
                       </tr>
                     </thead>
                     <tbody>
-                      <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
+                      <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Note Type + Deck) / Folder / Move</td></tr>
                       <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
                       <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
                       <tr><td><code>Ctrl-K X / T</code></td><td>Trash Note / Trash &amp; Recovery</td></tr>
                       <tr><td><code>Ctrl-Q D / L / P</code></td><td>Ledger Table / Follow Link / Quick Open</td></tr>
-                      <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
-                      <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
+                      <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus Sheet / Reference</td></tr>
+                      <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / Header Strip / Theme / Zen</td></tr>
                       <tr><td><code>Ctrl-P B / S / H / D</code></td><td>Bold / Italic / Heading / Scene Break</td></tr>
                     </tbody>
                   </table>
@@ -835,6 +877,8 @@ scribe -p la-mancha compile -f html \
       <p><strong>Rocin</strong> · Papyrus Workspace &amp; Scribe CLI · Released under the MIT License.</p>
       <p class="footer-links">
         <a href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">Repository</a>
+        <a href="https://github.com/Ganymede-Lab/rocin/blob/main/ROADMAP.md" target="_blank" rel="noopener">Roadmap</a>
+        <a href="https://github.com/Ganymede-Lab/rocin/blob/main/DESIGN.md" target="_blank" rel="noopener">Design</a>
         <a href="https://github.com/Ganymede-Lab/rocin/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
         <a href="https://github.com/Ganymede-Lab/rocin/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
         <a href="https://github.com/Ganymede-Lab/rocin/issues" target="_blank" rel="noopener">Issues</a>
