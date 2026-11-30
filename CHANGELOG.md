@@ -2,6 +2,17 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.6.1] — 2026-11-30
+
+### Added
+- **First-Run Welcome Modal (`WelcomeModal`):** On a fresh workspace with no existing projects or notes, bare `rocin` now greets new writers with a compact one-time choice: `[1]` open the *Don Quixote* example project (`la-mancha`) in place (no restart required), `[2]` create a new project right away, or `[3]` continue in the blank global workspace (`onboarded: true` saved in `config.yaml`).
+- **Orientation Sheet inside `la-mancha` (`00-start-here.md`):** Added `Start Here — Example Project` at the top of `la-mancha`'s Draft Binder explaining that `la-mancha` is Rocin's safe sandbox, giving a 30-second tour of **Papyrus Sheet**, **Papyrus Deck**, **Ledger**, and `[[WikiLinks]]`, and showing how to start a new book (`Ctrl-K P` or `rocin --new-project`).
+- **Canonical Cross-Platform Design Contract ([`DESIGN.md`](DESIGN.md)):** Documented Rocin's unified terminology (**Binder**, **Papyrus Sheet**, **Papyrus Deck**, **Note Type**, **Ledger**) and Terminal → iPadOS → iOS spatial philosophy.
+
+### Fixed
+- **Python 3.11 CLI Compatibility:** Fixed intermixed optional flags and positional `:tags` in `scribe new` on Python 3.11.
+- **CI & Docs Parity:** Upgraded GitHub Actions CI to Node 24-native `actions/checkout@v6` and `actions/setup-python@v6` and added an automated version-parity gate across `README.md`, `docs/index.html`, `docs/llms*.txt`, and manpages.
+
 ## [0.6.0] — 2026-11-30
 
 ### Added

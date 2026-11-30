@@ -1,6 +1,6 @@
 # Rocin Roadmap
 
-Rocin is developed iteratively in plain-text-first milestones. All files remain portable Markdown + YAML across versions.
+Rocin is developed iteratively in plain-text-first milestones. All files remain portable Markdown + YAML across versions. See [`DESIGN.md`](DESIGN.md) for the canonical cross-platform vocabulary (**Binder**, **Papyrus Sheet**, **Papyrus Deck**, **Note Type**, **Ledger**) shared across Terminal, iPadOS, and iOS.
 
 ## Track A — Foundation, Recovery & Scale (`v0.6.0` — Shipped)
 - [x] Built-in *Don Quixote* (`la-mancha`) demo project (`rocin --demo`, `scribe projects demo`)

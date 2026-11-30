@@ -58,6 +58,7 @@ from rocin.tui.modals import (
     QuickOpenModal,
     SnapshotModal,
     TrashModal,
+    WelcomeModal,
     open_exported_file,
 )
 from rocin.tui.themes import (
@@ -92,6 +93,7 @@ class RocinApp(App[None]):
     def __init__(self, project: str | None = None, theme_override: str | None = None) -> None:
         super().__init__()
         self.config = load_config()
+        self._explicit_project = project is not None
         chosen_project = project if project is not None else self.config.get("active_project")
         if chosen_project and chosen_project not in list_projects():
             chosen_project = None
@@ -164,6 +166,9 @@ class RocinApp(App[None]):
         self.set_interval(5.0, self._autosave_tick)
         self.query_one("#main-editor", RocinEditor).focus()
         self._sync_focus_chrome()
+        if self._should_show_welcome():
+            self._open_welcome_modal()
+            return
         trash_count, _, old_trash = self.workspace.trash_summary()
         if purged > 0:
             self._set_message(f"Trash retention cleaned {purged} archived note(s). Ctrl-K T to view Trash.")
@@ -1098,6 +1103,73 @@ class RocinApp(App[None]):
 
         self.push_screen(CompileModal(self.workspace), on_done)
 
+    def _should_show_welcome(self) -> bool:
+        if self._explicit_project:
+            return False
+        if self.config.get("onboarded", False):
+            return False
+        if self.workspace.project is not None:
+            return False
+        if list_projects(self.workspace.root_dir):
+            return False
+        if self.workspace.iter_notes():
+            return False
+        return True
+
+    def _switch_to_project(self, proj: str | None, message: str | None = None) -> None:
+        self.workspace = get_workspace(project=proj, root_dir=self.workspace.root_dir)
+        self.workspace.init()
+        self.binder = Binder(self.workspace)
+        self._save_preferences()
+        self._rebuild_binder_tree()
+        self._open_initial_document()
+        self._refresh_chrome()
+        self.query_one("#main-editor", RocinEditor).focus()
+        self._set_message(message or f"Switched workspace to '{self.workspace.name}'")
+
+    def _open_welcome_modal(self) -> None:
+        def on_choice(choice: str | None) -> None:
+            self.config["onboarded"] = True
+            if choice == "demo":
+                ws, _ = create_demo_project(root_dir=self.workspace.root_dir)
+                self._switch_to_project(
+                    ws.project,
+                    message="Opened Don Quixote example project ('la-mancha') · Ctrl-K P starts your own project",
+                )
+                return
+            if choice == "new_project":
+                def on_name(name: str | None) -> None:
+                    if not name or not name.strip():
+                        self._save_preferences()
+                        self.query_one("#main-editor", RocinEditor).focus()
+                        self._set_message("Ready. Press Ctrl-K P to create a project or Ctrl-K N for a new note.")
+                        return
+                    try:
+                        ws = create_project(name.strip(), root_dir=self.workspace.root_dir)
+                    except (ValueError, FileExistsError) as exc:
+                        self._save_preferences()
+                        self._set_message(f"Could not create project: {exc} (press Ctrl-K P to retry)")
+                        return
+                    self._switch_to_project(
+                        ws.project,
+                        message=f"Created project '{ws.project}' · Press Ctrl-K N to create your first scene",
+                    )
+
+                self.push_screen(
+                    PromptModal(
+                        "Create New Project",
+                        placeholder="e.g. my-novel",
+                        field_label="Project slug (lowercase letters, digits, hyphens)",
+                    ),
+                    on_name,
+                )
+                return
+            self._save_preferences()
+            self.query_one("#main-editor", RocinEditor).focus()
+            self._set_message("Ready. Press Ctrl-K N for a new note, Ctrl-K P for projects, or Ctrl-J for help.")
+
+        self.push_screen(WelcomeModal(), on_choice)
+
     def cmd_project_dialog(self) -> None:
         self._autosave_tick()
 
@@ -1105,14 +1177,7 @@ class RocinApp(App[None]):
             if not choice:
                 return
             proj = None if choice == "global" else choice
-            self.workspace = get_workspace(project=proj, root_dir=self.workspace.root_dir)
-            self.workspace.init()
-            self.binder = Binder(self.workspace)
-            self._save_preferences()
-            self._rebuild_binder_tree()
-            self._open_initial_document()
-            self._refresh_chrome()
-            self._set_message(f"Switched workspace to '{self.workspace.name}'")
+            self._switch_to_project(proj)
 
         self.push_screen(ProjectModal(self.workspace.project), on_done)
 

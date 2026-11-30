@@ -222,6 +222,39 @@ tags: :timeline :part1
 | Road West | Seeking lodging and counsel after the fray | [[El Toboso]] road | [[Don Quixote]], [[Sancho Panza]], [[Dapple]] | Proverbs fly thick as dust |
 """
 
+_START_HERE = """---
+type: scene
+title: Start Here — Example Project
+date: 2026-11-30
+status: outline
+pov: Don Quixote
+word_goal: 200
+tension: 1
+act: 1
+tags:
+  - :guide
+  - :example
+---
+
+# Start Here — Example Project (`la-mancha`)
+
+Welcome! **`la-mancha`** is Rocin's built-in *Don Quixote* example project—a safe sandbox where you can explore how Rocin works, edit freely, or reset anytime with `scribe projects demo --reset`.
+
+### A 30-Second Tour of Rocin
+You are currently looking at a **Papyrus Sheet** (the clean center editor, with its live YAML **Header Strip** at the top).
+
+- **`F2`** (or `Ctrl-Q B`) — Focus the **Binder** on the left. Open *The Knight of La Mancha* inside **Part I**, or expand **Characters**, **Places**, **Steeds**, and **Timelines**.
+- **`Ctrl-O P`** — Open the **Papyrus Deck** (the YAML-driven contextual card stack). On *The Knight of La Mancha*, press `[` and `]` to switch between `Scene Desk` and `Research Hub`.
+- **`Ctrl-Q D`** — Open **Ledger** live YAML tables. Open *Manuscript Ledger* and press `0` to cycle through its saved queries.
+- **`Ctrl-Q L`** — Put your cursor on `[[Don Quixote]]` or `[[Rocinante]]` and press `Ctrl-Q L` to open that note in Reference Split.
+- **`Ctrl-K Y`** — Edit live YAML properties & word-goal bars on any Papyrus Sheet.
+- **`Ctrl-J`** or **`F1`** — Cycle WordStar help levels (`0` Pure Prose · `1` Compact · `2` Full).
+
+### Ready to Start Your Own Book?
+- Press **`Ctrl-K P`** right now to create a new project (or launch `rocin --new-project my-novel` from your terminal).
+- Inside any project, press **`Ctrl-K N`** to add a new scene, character, or custom **Note Type**.
+"""
+
 _SCENE_1 = """---
 type: scene
 title: The Knight of La Mancha
@@ -428,16 +461,19 @@ def create_demo_project(
     atomic_write_text(ws.base_dir / "timelines" / "chronicle-of-sallies.md", _TIMELINE_SALLIES)
     atomic_write_text(ws.scratchpad, _SCRATCHPAD)
 
-    # Draft scenes ordered inside a Part I chapter folder in binder.yaml
+    # Draft scenes ordered with Start Here guide + Part I chapter folder in binder.yaml
+    s0_path = ws.draft_dir / "00-start-here.md"
     s1_path = ws.draft_dir / "01-the-knight-of-la-mancha.md"
     s2_path = ws.draft_dir / "02-the-windmills-of-montiel.md"
     s3_path = ws.draft_dir / "03-manuscript-ledger.md"
+    atomic_write_text(s0_path, _START_HERE)
     atomic_write_text(s1_path, _SCENE_1)
     atomic_write_text(s2_path, _SCENE_2)
     atomic_write_text(s3_path, _SCENE_OUTLINE)
 
     binder = Binder(ws)
     binder.draft = []
+    binder.add_file(s0_path, title="Start Here — Example Project")
     part1 = binder.add_folder("Part I")
     binder.add_file(s1_path, title="The Knight of La Mancha", parent_id=part1.id)
     binder.add_file(s2_path, title="The Windmills of Montiel", parent_id=part1.id)

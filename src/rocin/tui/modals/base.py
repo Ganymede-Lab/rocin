@@ -226,6 +226,60 @@ class ConfirmModal(_ThemedModal):
         self.dismiss(False)
 
 
+class WelcomeModal(_ThemedModal):
+    """First-run onboarding modal offering the Don Quixote example project or a fresh start."""
+
+    BINDINGS = [
+        ("escape", "choose_blank", "Blank workspace"),
+        ("1", "choose_demo", "Open example project"),
+        ("2", "choose_new", "Create new project"),
+        ("3", "choose_blank", "Blank workspace"),
+    ]
+
+    _CHOICES = [
+        ("demo", "[1] Open Don Quixote example (la-mancha)  [Recommended]"),
+        ("new_project", "[2] Create a new project  (start your own book)"),
+        ("blank", "[3] Continue in blank global workspace"),
+    ]
+
+    def compose(self) -> ComposeResult:
+        with Vertical(classes="modal-box"):
+            yield Label("Welcome to Rocin", classes="modal-title", markup=False)
+            yield Static(
+                "Everything in Rocin lives as plain-text Markdown + YAML. "
+                "How would you like to get started?",
+                markup=False,
+            )
+            yield ListView(id="welcome-list", classes="modal-list")
+            yield Static(
+                "[1-3 / Enter] Choose · [Esc] Blank · Ctrl-K P switches projects",
+                classes="modal-hint",
+                markup=False,
+            )
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
+        lv = self.query_one("#welcome-list", ListView)
+        for _, label in self._CHOICES:
+            lv.append(ListItem(Label(label, markup=False)))
+        lv.index = 0
+        lv.focus()
+
+    def on_list_view_selected(self, event: ListView.Selected) -> None:
+        lv = self.query_one("#welcome-list", ListView)
+        if lv.index is not None and 0 <= lv.index < len(self._CHOICES):
+            self.dismiss(self._CHOICES[lv.index][0])
+
+    def action_choose_demo(self) -> None:
+        self.dismiss("demo")
+
+    def action_choose_new(self) -> None:
+        self.dismiss("new_project")
+
+    def action_choose_blank(self) -> None:
+        self.dismiss("blank")
+
+
 def _coerce_yaml_input(raw: str) -> Any:
     low = raw.strip().lower()
     if low == "true":

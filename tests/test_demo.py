@@ -48,18 +48,20 @@ class TestDemoProject(unittest.IsolatedAsyncioTestCase):
         issues = validate_workspace_schemas(ws)
         self.assertEqual(issues, [])
 
-        # Hierarchical Binder has Part I folder + Manuscript Ledger
+        # Hierarchical Binder has Start Here guide, Part I folder, and Manuscript Ledger
         binder = Binder(ws)
-        self.assertEqual(binder.draft[0].node_type, "folder")
-        self.assertIn("Part I", binder.draft[0].title)
-        self.assertEqual(len(binder.draft[0].children), 2)
+        self.assertEqual(binder.draft[0].node_type, "file")
+        self.assertIn("Start Here", binder.draft[0].title)
+        self.assertEqual(binder.draft[1].node_type, "folder")
+        self.assertIn("Part I", binder.draft[1].title)
+        self.assertEqual(len(binder.draft[1].children), 2)
 
         # Embedded Ledger queries inside Manuscript Ledger execute cleanly
         ledger_note = ws.load_note(ws.draft_dir / "03-manuscript-ledger.md")
         blocks = extract_dataview_blocks(ledger_note.content)
         self.assertEqual(len(blocks), 2)
         draft_res = run_dataview_query(ws, blocks[0])
-        self.assertEqual(len(draft_res.rows), 3)
+        self.assertEqual(len(draft_res.rows), 4)
         steeds_res = run_dataview_query(ws, blocks[1])
         steed_titles = [r.note.title for r in steeds_res.rows]
         self.assertEqual(steed_titles, ["Dapple", "Rocinante"])
@@ -107,10 +109,51 @@ class TestDemoProject(unittest.IsolatedAsyncioTestCase):
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause()
             editor = app.query_one("#main-editor", RocinEditor)
-            self.assertEqual(editor.doc_title, "The Knight of La Mancha")
+            self.assertEqual(editor.doc_title, "Start Here — Example Project")
             hud_text = str(app.query_one("#papyrus-hud-fields").render())
             self.assertIn("Don Quixote", hud_text)
             self.assertIn("Word Goal", hud_text)
+
+    async def test_first_run_welcome_modal_opens_demo_in_place_and_does_not_repeat(self) -> None:
+        from rocin.tui.modals import WelcomeModal
+
+        app = RocinApp()
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            self.assertIsInstance(app.screen, WelcomeModal)
+
+            # Pressing 1 creates and switches into la-mancha in place (no restart needed)
+            await pilot.press("1")
+            await pilot.pause()
+            self.assertEqual(app.workspace.project, DEMO_PROJECT_NAME)
+            editor = app.query_one("#main-editor", RocinEditor)
+            self.assertEqual(editor.doc_title, "Start Here — Example Project")
+            self.assertTrue(load_config(self.root).get("onboarded"))
+
+        # Subsequent bare launch does not show WelcomeModal again
+        app2 = RocinApp()
+        async with app2.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            self.assertNotIsInstance(app2.screen, WelcomeModal)
+            self.assertEqual(app2.workspace.project, DEMO_PROJECT_NAME)
+
+    async def test_first_run_welcome_modal_can_create_new_project(self) -> None:
+        from rocin.tui.modals import PromptModal, WelcomeModal
+
+        app = RocinApp()
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            self.assertIsInstance(app.screen, WelcomeModal)
+
+            await pilot.press("2")
+            await pilot.pause()
+            self.assertIsInstance(app.screen, PromptModal)
+            app.screen.query_one("#prompt-input").value = "winter-crown"
+            await pilot.press("enter")
+            await pilot.pause()
+
+            self.assertEqual(app.workspace.project, "winter-crown")
+            self.assertTrue(load_config(self.root).get("onboarded"))
 
 
 if __name__ == "__main__":

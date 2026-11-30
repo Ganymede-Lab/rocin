@@ -79,6 +79,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "show_binder": True,
     "show_reference": False,
     "trash_retention_days": 0,
+    "onboarded": False,
 }
 
 DEFAULT_TEMPLATES = {
