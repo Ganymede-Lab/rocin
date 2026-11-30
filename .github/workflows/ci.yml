@@ -17,10 +17,10 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -41,24 +41,39 @@ jobs:
           ROCIN_DIR="$RUNNER_TEMP/rocin-ci" scribe -p la-mancha query --from-note "Manuscript Ledger"
 
   docs-check:
-    name: Verify Docs JSON-LD & Accessibility Invariants
+    name: Verify Docs JSON-LD, Version Parity & Accessibility
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - name: Validate docs/index.html & sitemap.xml
+      - name: Validate docs/index.html, version parity & sitemap.xml
         run: |
           python - <<'EOF'
           import json, re, xml.etree.ElementTree as ET
           from pathlib import Path
+
+          init_text = Path("src/rocin/__init__.py").read_text(encoding="utf-8")
+          ver_m = re.search(r'__version__\s*=\s*"([^"]+)"', init_text)
+          assert ver_m, "Missing __version__"
+          version = ver_m.group(1)
 
           html = Path("docs/index.html").read_text(encoding="utf-8")
           m = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
           assert m, "Missing JSON-LD"
           data = json.loads(m.group(1))
           assert data["@graph"][0]["name"] == "Rocin"
+          assert data["@graph"][0]["softwareVersion"] == version, f"JSON-LD version mismatch vs {version}"
+
+          expected_pipx = f"rocin.git@v{version}"
+          for doc_path in ("README.md", "docs/index.html", "docs/llms.txt", "docs/llms-full.txt"):
+              text = Path(doc_path).read_text(encoding="utf-8")
+              assert expected_pipx in text, f"{doc_path} missing {expected_pipx}"
+
+          for man_path, prog in (("man/rocin.1", "rocin"), ("man/scribe.1", "scribe")):
+              first_line = Path(man_path).read_text(encoding="utf-8").splitlines()[0]
+              assert f'"{prog} {version}"' in first_line, f"{man_path} header mismatch vs {version}"
 
           for attrs in re.findall(r"<pre([^>]*)>", html):
               assert 'tabindex="0"' in attrs and 'role="region"' in attrs and "aria-label=" in attrs
@@ -67,5 +82,5 @@ jobs:
               assert 'tabindex="0"' in attrs and 'role="region"' in attrs and "aria-label=" in attrs
 
           ET.parse("docs/sitemap.xml")
-          print("Docs JSON-LD, accessibility regions, and sitemap.xml verified.")
+          print(f"Docs JSON-LD, v{version} parity, accessibility regions, and sitemap.xml verified.")
           EOF

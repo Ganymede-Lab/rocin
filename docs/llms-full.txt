@@ -1,11 +1,11 @@
 # Rocin — Complete Technical Reference (Papyrus Workspace, Ledger & Scribe CLI)
 
 - **Name:** Rocin (`rocin` TUI + `scribe` CLI, featuring the Papyrus editor canvas, Papyrus Decks, and Ledger YAML queries)
-- **Version:** 0.5.0
+- **Version:** 0.6.0
 - **License:** MIT
 - **Language & Stack:** Python 3.11+, Textual TUI, PyYAML
 - **Platforms:** macOS (with native iCloud Drive `.icloud` stub safety) and Linux (automatic `~/Rocin` fallback or `ROCIN_DIR`)
-- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0`
+- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.0`
 - **Website:** https://ganymede-lab.github.io/rocin/
 - **Repository:** https://github.com/Ganymede-Lab/rocin
 - **Homebrew Tap:** https://github.com/Ganymede-Lab/homebrew-tap
@@ -69,10 +69,10 @@ Safe recursive-descent YAML query parser (inspired by Obsidian Dataview, zero `e
 - `SORT`: multi-column `ASC`/`DESC`
 - `LIMIT`: integer row limit
 - Virtual fields: `title`, `kind`, `word_count`, `mtime`, `tags`, `file`, `path`, plus any nested YAML frontmatter key and `{{this.<field>}}` context substitution
-- Embedded blocks: execute ```` ```ledger ```` (and compatibility ```` ```rocin ```` / ```` ```dataview ````) blocks inside any note via `scribe query --from-note <note>` or preset `[0]` inside `Ctrl-Q D`
+- Embedded blocks: execute ```` ```ledger ```` (and compatibility ```` ```rocin ```` / ```` ```dataview ````) blocks inside any note via `scribe query --from-note <note>` or press `0` inside `Ctrl-Q D` to cycle heading-named blocks saved in the active note
 
 ## 6. Scribe CLI Reference (`scribe`)
-Global flag: `-p <project>` / `--project <project>`
+Global flag: `-p <project>` / `--project <project>` (also accepted by `rocin -p <project>`)
 - `scribe new "<title>" [-t <template>] [:tag ...] [--set key=val ...] [--no-edit]`
 - `scribe open [query] [--last]`
 - `scribe quick "<text>" [:tag ...]`
@@ -81,6 +81,7 @@ Global flag: `-p <project>` / `--project <project>`
 - `scribe templates [list | new <name> [--no-edit] | edit <name>]`
 - `scribe projects [list | new <name> | use <name> | demo [--reset]]` (built-in *Don Quixote* `la-mancha` demo project; also launch via `rocin --demo`)
 - `scribe snapshot "<query>" [-l <label>]` and `scribe snapshots "<query>"`
+- `scribe trash [list | restore <query> | empty [--older-than DAYS]]` (backed by `.trash/manifest.yaml`; opt-in `trash_retention_days` in `config.yaml`, default `0` manual)
 - `scribe compile [-f markdown|html|pdf|docx|epub] [-o <path>] [--title ...] [--author ...]`
 - `scribe query ["<TABLE/LIST query>"] [--from-note <note>] [--json]`
 - `scribe schemas [list | new <kind> [--no-edit] | edit <kind> | validate [<kind>]]`
@@ -88,7 +89,7 @@ Global flag: `-p <project>` / `--project <project>`
 ## 7. WordStar 4.0 Chord Summary (`rocin`)
 - `Ctrl-J` / `F1`: Cycle Help Levels `0` (pure prose), `1` (compact ribbon), `2` (full multi-row menu)
 - `F2` / `F3` / `F4` (or `Ctrl-Q B / E / V`, `Esc` to editor): Focus Binder / Papyrus / Reference Split
-- `Ctrl-K`: `S` Save · `D` Save & Quit · `Q` Quit · `N` New Note · `F` New Chapter · `R` Rename · `M` Move to Folder · `U/J` Reorder · `X` Safe Trash · `Y` YAML Properties · `L` Links & Backlinks · `B` Snapshot · `H` Snapshot History · `C` Compile (`O` Open / `R` Finder) · `P` Projects
+- `Ctrl-K`: `S` Save · `D` Save & Quit · `Q` Quit · `N` New Note · `F` New Chapter · `R` Rename · `M` Move to Folder · `U/J` Reorder · `X` Safe Trash (with incoming backlinks warning) · `T` Trash & Recovery Modal · `Y` YAML Properties · `L` Links & Backlinks · `B` Snapshot · `H` Snapshot History · `C` Compile (`O` Open / `R` Finder) · `P` Projects
 - `Ctrl-Q`: `B/E/V` Focus · `D` Ledger Table · `L` Follow Link · `P/G` Quick Open & YAML Filter · `F` Find (`Ctrl-L` Next) · `K` Open in Ref · `S` Quick Scratch · `R/C` Top/Bottom
 - `Ctrl-O`: `P` Papyrus Deck · `Y` YAML Header Strip · `B` Binder · `R` Ref Split · `F` Raw YAML · `W` Typewriter Scroll · `T` Theme · `Z` Zen Mode
 - `Ctrl-P`: `B` Bold · `S` Italic · `H` Heading · `Q` Blockquote · `D` Scene Break (`* * *`)

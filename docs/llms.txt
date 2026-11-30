@@ -5,17 +5,17 @@
 ## Core Identity
 - **Rocin (`rocin`)**: Fullscreen Python/Textual TUI word processor with 3 panes (Binder, Papyrus editor, Reference Split), 6 writing themes (`paper` default, `sepia-night`, `dark-mono`, `amber-crt`, `phosphor-green`, `wordstar-blue`), and WordStar 4.0 control chords (`^K`, `^Q`, `^O`, `^P`, `^J/F1`).
 - **Papyrus**: The distraction-free center editor canvas inside Rocin featuring Clean Prose View (hides raw YAML while keeping it intact), a live-updating YAML Header Strip (`Ctrl-O Y`) with real-time word-goal progress bars, and YAML-framed **Papyrus Decks** (`Ctrl-O P`) combining editable widgets, live Ledger tables, and safe declarative actions.
-- **Ledger**: Rocin's built-in declarative YAML query engine (`Ctrl-Q D`, `scribe query`, and ```` ```ledger ```` fenced blocks — inspired by Obsidian Dataview, with zero `eval()`).
-- **Scribe (`scribe`)**: Fast standalone companion CLI sharing Rocin's core engine for note creation (`--set key=val`), quick scratchpad capture, filtering (`--where`), Ledger queries (`scribe query`, `--from-note`, `--json`), YAML UI schema management & validation (`scribe schemas`), plain-file snapshots, and manuscript compilation.
+- **Ledger**: Rocin's built-in declarative YAML query engine (`Ctrl-Q D`, `scribe query`, and ```` ```ledger ```` fenced blocks — inspired by Obsidian Dataview, with heading-aware note-block cycling via `0` and zero `eval()`).
+- **Scribe (`scribe`)**: Fast standalone companion CLI sharing Rocin's core engine for note creation (`--set key=val`), quick scratchpad capture, filtering (`--where`), Ledger queries (`scribe query`, `--from-note`, `--json`), YAML UI schema management & validation (`scribe schemas`), recoverable trash management (`scribe trash`), plain-file snapshots, and manuscript compilation.
 
 ## Key Differentiators
-- **Alternative to Scrivener in the terminal**: Hierarchical Parts/Chapters/Scenes in `binder.yaml`, compile to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc), plus non-destructive plain-file snapshots in `.snapshots/`.
+- **Alternative to Scrivener in the terminal**: Hierarchical Parts/Chapters/Scenes in `binder.yaml`, compile to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc), non-destructive plain-file snapshots in `.snapshots/`, and manifest-backed Trash & Recovery (`Ctrl-K T`, `.trash/manifest.yaml`, incoming backlinks warnings, 1-key Draft Binder restoration).
 - **Terminal-native alternative to Obsidian metadata & query plugins**: Built-in Ledger `TABLE`/`LIST` queries (zero `eval()`), 8 interactive YAML UI widgets (`select`, `link`, `progress` in `words` or `value` mode, `rating`, `toggle`, `number`, `list`, `text`), custom per-project Papyrus types (`Ctrl-N`), frontmatter Papyrus Decks (`research-hub`, `scene-command`, `revision-desk`, `custom`), and bidirectional `[[WikiLinks]]` + YAML backlinks.
-- **iCloud-safe & zero lock-in**: Handles macOS `.icloud` evicted stubs via `brctl download`, atomic writes, `mtime_ns` conflict snapshots, and local directory override (`ROCIN_DIR`).
+- **iCloud-safe & zero lock-in**: Handles macOS `.icloud` evicted stubs via `brctl download`, atomic writes, `mtime_ns` note caching & conflict snapshots, automatic `~/Rocin/` non-iCloud fallback, built-in *Don Quixote* (`la-mancha`) demo (`rocin --demo`), and local directory override (`ROCIN_DIR`).
 
 ## Install & Links
 - Install (Homebrew, macOS & Linux): `brew install ganymede-lab/tap/rocin` (includes `rocin`, `scribe`, `man rocin`, and `man scribe`)
-- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0`
+- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.0`
 - Homebrew Tap: https://github.com/Ganymede-Lab/homebrew-tap
 - Website: https://ganymede-lab.github.io/rocin/
 - Full AI/LLM Reference: https://ganymede-lab.github.io/rocin/llms-full.txt

@@ -12,11 +12,11 @@ Rocin is developed iteratively in plain-text-first milestones. All files remain 
 - [x] Public `ROADMAP.md`, `SECURITY.md`, terminal/`tmux` compatibility table, and Homebrew tap bump script
 
 ## Track B — Novel & Revision Superpowers (`v0.7.0`)
-- Live Markdown & Inline Ledger Preview right pane (`Ctrl-O M`): side-by-side rendered Markdown view of the active note that evaluates embedded ` ```ledger ` blocks inline as live formatted tables
-- Project-wide Find & Replace (`Ctrl-Q A`) across prose and YAML frontmatter with preview + automatic snapshot
-- Outliner / Corkboard view (`Ctrl-Q O`) of Draft chapters and scenes with status, POV, and live word goals
-- Daily session word goals and `scribe stats` breakdowns (by POV, status, chapter)
-- External data-driven YAML extensibility:
+- **Live Markdown & Inline Ledger Preview (`Ctrl-O M`):** Toggleable read-only right-hand preview of the active note (swapping with Reference Split while active) that renders Markdown prose and evaluates embedded ```` ```ledger ```` blocks inline as live formatted tables, refreshing cleanly on save or idle (not a WYSIWYG editor)
+- **Project-Wide Find & Replace (`Ctrl-Q A`):** Search across scenes and notes in the active project with explicit match preview, optional YAML frontmatter scope, and automatic pre-replace `.snapshots/` safety backup
+- **Outliner / Corkboard View (`Ctrl-Q O`):** Scannable Draft Binder overview of chapters and scenes showing status, POV, and live word-goal progress bars with keyboard reordering
+- **Session Word Goals & `scribe stats`:** In-memory session word delta in the editor chrome plus CLI `scribe stats` breakdowns by POV, status, and chapter
+- **Data-Driven YAML Extensibility (strictly declarative, zero code execution):**
   - User custom themes (`themes/<name>.yaml`)
   - Per-project saved Ledger query presets (`queries.yaml`)
   - Reusable custom Papyrus Window presets (`schemas/presets.yaml`)

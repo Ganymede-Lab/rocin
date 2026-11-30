@@ -52,8 +52,9 @@ scribe -p la-mancha schemas list
 scribe -p la-mancha schemas edit steeds
 scribe -p la-mancha schemas validate
 
-# Plain-file iCloud-safe snapshots & ordered manuscript compile
+# Plain-file iCloud-safe snapshots, recoverable trash & ordered manuscript compile
 scribe -p la-mancha snapshot "Windmills" -l before-rewrite
+scribe -p la-mancha trash list
 scribe -p la-mancha compile -f html --title "Don Quixote"
 ```
 
@@ -77,7 +78,7 @@ brew install ganymede-lab/tap/rocin
 ### pipx (Python 3.11+)
 
 ```bash
-pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.5.0
+pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.0
 ```
 
 Or install locally from a clone:
@@ -157,7 +158,7 @@ Rocin automatically disables terminal `IXON` flow control on startup (restoring 
 - **Status (`0.x` Beta):** Rocin is actively developed in `0.x` releases—see [`ROADMAP.md`](ROADMAP.md) for upcoming milestones and [`CHANGELOG.md`](CHANGELOG.md) for release history. Your writing is always plain Markdown + YAML, so you can open or migrate your files at any time.
 - **Security & Threat Model:** See [`SECURITY.md`](SECURITY.md) for workspace path confinement, symlink refusal, declarative zero-`eval()` guarantees, and `.icloud` stub safety.
 - **Known Limitations:** Terminal-first UI (not a WYSIWYG page-layout editor); PDF export requires optional `typst` and DOCX/EPUB require optional `pandoc`; simultaneous offline edits to the exact same file on two devices can produce an iCloud conflict copy.
-- **Test Suite (52 automated tests across CI):** Covers core Binder/frontmatter, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, security confinement, `.icloud` evicted stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
+- **Test Suite (53 automated tests across CI):** Covers core Binder/frontmatter, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, security confinement, `.icloud` evicted stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
 
 ```bash
 python3 -m unittest discover -s tests -v
