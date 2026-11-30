@@ -21,6 +21,7 @@ from rocin.core import (
     ActionOutcome,
     Binder,
     BinderNode,
+    LedgerBlock,
     NoteSchema,
     Workspace,
     build_papyrus_preset,
@@ -28,7 +29,7 @@ from rocin.core import (
     create_demo_project,
     create_project,
     create_snapshot,
-    extract_dataview_blocks,
+    extract_ledger_blocks_with_titles,
     format_papyrus_hud_fields,
     get_workspace,
     is_icloud_evicted,
@@ -45,7 +46,7 @@ from rocin.tui.editor import RocinEditor
 from rocin.tui.modals import (
     CompileModal,
     ConfirmModal,
-    DataviewModal,
+    LedgerModal,
     LinksModal,
     MoveToFolderModal,
     NewNoteModal,
@@ -56,6 +57,7 @@ from rocin.tui.modals import (
     PropertiesModal,
     QuickOpenModal,
     SnapshotModal,
+    TrashModal,
     open_exported_file,
 )
 from rocin.tui.themes import (
@@ -155,12 +157,20 @@ class RocinApp(App[None]):
     def on_mount(self) -> None:
         self._apply_theme()
         self._apply_layout_visibility()
+        purged, _ = self.workspace.apply_trash_retention()
         self._rebuild_binder_tree()
         self._open_initial_document()
         self._refresh_chrome()
         self.set_interval(5.0, self._autosave_tick)
         self.query_one("#main-editor", RocinEditor).focus()
         self._sync_focus_chrome()
+        trash_count, _, old_trash = self.workspace.trash_summary()
+        if purged > 0:
+            self._set_message(f"Trash retention cleaned {purged} archived note(s). Ctrl-K T to view Trash.")
+        elif old_trash > 0 or trash_count >= 20:
+            self._set_message(
+                f"Trash has {trash_count} archived note(s) ({old_trash} >30d) — Ctrl-K T to review or empty."
+            )
 
     # --- State & Visual Refresh ---
     def _save_preferences(self) -> None:
@@ -367,6 +377,12 @@ class RocinApp(App[None]):
             Text(f"{scratch_bullet} Scratchpad"),
             data={"kind": "scratchpad", "path": self.workspace.scratchpad},
         )
+        trash_count = len(self.workspace.list_trash())
+        if trash_count > 0:
+            root.add_leaf(
+                Text(f"• Trash ({trash_count})"),
+                data={"kind": "trash"},
+            )
         root.expand()
 
         if target_tree_node is not None:
@@ -507,6 +523,9 @@ class RocinApp(App[None]):
 
     def on_tree_node_selected(self, event: Tree.NodeSelected[Any]) -> None:
         data = event.node.data or {}
+        if data.get("kind") == "trash":
+            self.cmd_trash_dialog()
+            return
         self._selected_binder_node_id = data.get("id")
         path = data.get("path")
         self._selected_binder_path = path if isinstance(path, Path) else None
@@ -829,9 +848,16 @@ class RocinApp(App[None]):
                     "Any scenes inside it will be moved up to the parent level (nothing deleted)."
                 )
             else:
+                backlink_warn = ""
+                if node.path:
+                    full_preview = self.workspace.base_dir / node.path
+                    if full_preview.exists():
+                        bl_count = count_backlinks(self.workspace, self.workspace.load_note(full_preview))
+                        if bl_count > 0:
+                            backlink_warn = f"\nWarning: {bl_count} note(s) currently link to '{node.title}'."
                 msg = (
-                    f"Move '{node.title}' to .trash/ inside this project?\n"
-                    "(You can recover it anytime from .trash/.)"
+                    f"Move '{node.title}' to .trash/ inside this project?{backlink_warn}\n"
+                    "(Recoverable anytime via Ctrl-K T or scribe trash.)"
                 )
 
             def on_confirm(confirmed: bool | None) -> None:
@@ -846,7 +872,7 @@ class RocinApp(App[None]):
                 if node.path:
                     full = self.workspace.base_dir / node.path
                     try:
-                        archived = self.workspace.trash_note(full)
+                        archived = self.workspace.trash_note(full, in_draft_binder=True)
                     except (ValueError, FileNotFoundError) as exc:
                         self._set_message(f"Trash failed: {exc}")
                         return
@@ -856,20 +882,27 @@ class RocinApp(App[None]):
                     if self.query_one("#main-editor", RocinEditor).file_path is None:
                         self._open_initial_document()
                     self._refresh_chrome()
-                    self._set_message(f"Archived to .trash/{archived.name}")
+                    self._set_message(f"Archived to .trash/{archived.name} (Ctrl-K T to restore)")
 
             self.push_screen(ConfirmModal("Trash / Remove Binder Item", msg), on_confirm)
             return
 
         if ref_path is not None and ref_path.resolve() != self.workspace.scratchpad.resolve():
-            title = self.workspace.load_note(ref_path).title
+            ref_note = self.workspace.load_note(ref_path)
+            title = ref_note.title
+            bl_count = count_backlinks(self.workspace, ref_note) if ref_path.exists() else 0
+            backlink_warn = (
+                f"\nWarning: {bl_count} note(s) currently link to '{title}'."
+                if bl_count > 0
+                else ""
+            )
 
             def on_confirm_ref(confirmed: bool | None) -> None:
                 if not confirmed:
                     return
                 self._autosave_tick()
                 try:
-                    archived = self.workspace.trash_note(ref_path)
+                    archived = self.workspace.trash_note(ref_path, in_draft_binder=False)
                 except (ValueError, FileNotFoundError) as exc:
                     self._set_message(f"Trash failed: {exc}")
                     return
@@ -878,18 +911,51 @@ class RocinApp(App[None]):
                 if self.query_one("#main-editor", RocinEditor).file_path is None:
                     self._open_initial_document()
                 self._refresh_chrome()
-                self._set_message(f"Archived to .trash/{archived.name}")
+                self._set_message(f"Archived to .trash/{archived.name} (Ctrl-K T to restore)")
 
             self.push_screen(
                 ConfirmModal(
                     "Trash Reference Note",
-                    f"Move '{title}' to .trash/ inside this project?\n(Recoverable anytime from .trash/.)",
+                    f"Move '{title}' to .trash/ inside this project?{backlink_warn}\n"
+                    "(Recoverable anytime via Ctrl-K T or scribe trash.)",
                 ),
                 on_confirm_ref,
             )
             return
 
         self._set_message("Highlight a note or folder in the Binder first to trash/remove it.")
+
+    def cmd_trash_dialog(self) -> None:
+        def on_done(result: tuple[str, str] | None) -> None:
+            if not result:
+                return
+            action, name = result
+            if action == "restore":
+                try:
+                    restored = self.workspace.restore_trashed_note(name, binder=self.binder)
+                except (ValueError, FileNotFoundError, OSError) as exc:
+                    self._set_message(f"Restore failed: {exc}")
+                    return
+                self._rebuild_binder_tree()
+                self._open_in_main(restored)
+                self._refresh_chrome()
+                self._set_message(f"Restored {restored.relative_to(self.workspace.base_dir)}")
+            elif action == "delete":
+                try:
+                    self.workspace.delete_trashed_note(name)
+                except (ValueError, FileNotFoundError, OSError) as exc:
+                    self._set_message(f"Delete failed: {exc}")
+                    return
+                self._rebuild_binder_tree()
+                self._refresh_chrome()
+                self._set_message(f"Permanently deleted {name} from Trash.")
+            elif action == "empty":
+                removed, _ = self.workspace.empty_trash()
+                self._rebuild_binder_tree()
+                self._refresh_chrome()
+                self._set_message(f"Emptied Trash ({removed} archived note(s) deleted).")
+
+        self.push_screen(TrashModal(self.workspace), on_done)
 
     def cmd_move_up(self) -> None:
         node_id = self._selected_binder_node_id
@@ -1083,7 +1149,11 @@ class RocinApp(App[None]):
         self.query_one("#reference-editor", RocinEditor).focus()
         self._set_message("Reference pane focused (Ctrl-Q K open note · Esc editor)")
 
-    def _open_dataview_modal(self, context_note: Any = None, note_queries: list[str] | None = None) -> None:
+    def _open_dataview_modal(
+        self,
+        context_note: Any = None,
+        note_blocks: list[LedgerBlock] | None = None,
+    ) -> None:
         def on_done(result: dict[str, Any] | None) -> None:
             if not result:
                 return
@@ -1105,7 +1175,7 @@ class RocinApp(App[None]):
                 self._set_message(f"Opened {target_path.name} in Reference Split")
 
         self.push_screen(
-            DataviewModal(self.workspace, context_note=context_note, note_queries=note_queries),
+            LedgerModal(self.workspace, context_note=context_note, note_blocks=note_blocks),
             on_done,
         )
 
@@ -1113,11 +1183,11 @@ class RocinApp(App[None]):
         self._autosave_tick()
         main_ed = self.query_one("#main-editor", RocinEditor)
         context_note = None
-        note_queries: list[str] = []
+        note_blocks: list[LedgerBlock] = []
         if main_ed.file_path is not None and main_ed.file_path.exists():
             context_note = self.workspace.load_note(main_ed.file_path)
-            note_queries = extract_dataview_blocks(context_note.content)
-        self._open_dataview_modal(context_note=context_note, note_queries=note_queries)
+            note_blocks = extract_ledger_blocks_with_titles(context_note.content)
+        self._open_dataview_modal(context_note=context_note, note_blocks=note_blocks)
 
     def cmd_find_in_scene(self) -> None:
         ed = self._active_editor()
@@ -1390,7 +1460,7 @@ def _disable_ixon() -> list[Any] | None:
         new_attrs[0] = new_attrs[0] & ~termios.IXON
         termios.tcsetattr(fd, termios.TCSANOW, new_attrs)
         return old_attrs
-    except Exception:
+    except (OSError, termios.error, ValueError):
         return None
 
 
@@ -1399,7 +1469,7 @@ def _restore_termios(old_attrs: list[Any] | None) -> None:
         return
     try:
         termios.tcsetattr(sys.stdin.fileno(), termios.TCSANOW, old_attrs)
-    except Exception:
+    except (OSError, termios.error, ValueError):
         pass
 
 
@@ -1410,6 +1480,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     parser.add_argument("--version", action="version", version=f"rocin {__version__}")
     parser.add_argument("project", nargs="?", help="Project name to open (or 'global')")
+    parser.add_argument(
+        "-p",
+        "--project",
+        dest="project_flag",
+        metavar="NAME",
+        help="Project name to open (same as positional project argument)",
+    )
     parser.add_argument("--new-project", metavar="NAME", help="Create and open a new project")
     parser.add_argument(
         "--demo",
@@ -1419,7 +1496,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--theme", choices=THEME_ORDER, help="Override startup color theme")
     args = parser.parse_args(argv)
 
-    project = args.project
+    project = args.project_flag or args.project
     if args.demo:
         ws, _ = create_demo_project()
         project = ws.project

@@ -86,7 +86,7 @@ class Binder:
                         for item in data["draft"]
                         if isinstance(item, dict)
                     ]
-            except Exception:
+            except (yaml.YAMLError, ValueError, TypeError):
                 self.draft = []
 
         self._prune_missing_files(self.draft)

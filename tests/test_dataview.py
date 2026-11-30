@@ -188,6 +188,58 @@ class TestDataviewTUIModal(unittest.IsolatedAsyncioTestCase):
             main_ed = app.query_one("#main-editor", RocinEditor)
             self.assertEqual(main_ed.meta.get("status"), "revise")
 
+    async def test_ledger_modal_cycles_multiple_note_blocks_with_zero(self) -> None:
+        self.ws.save_note_text(
+            self.s1.path,
+            (
+                "---\n"
+                "type: scene\n"
+                "title: Opening Watch\n"
+                "pov: Kaelen\n"
+                "status: draft\n"
+                "---\n\n"
+                "# Opening Watch\n\n"
+                "## Draft Overview\n\n"
+                "```ledger\n"
+                "TABLE title, status FROM draft\n"
+                "```\n\n"
+                "```ledger\n"
+                "TABLE title FROM characters\n"
+                "```\n"
+            ),
+        )
+        app = RocinApp(project="dv-tui")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+
+            await pilot.press("ctrl+q", "d")
+            await pilot.pause()
+            modal = app.screen
+            inp = modal.query_one("#dv-query")
+            note_bar = modal.query_one("#dv-note-blocks")
+            status = modal.query_one("#dv-status")
+            self.assertIn("FROM draft", inp.value)
+            # First block auto-named from ## Draft Overview; second falls back to FROM characters -> Characters
+            bar_text = str(note_bar.render())
+            self.assertIn('From "Opening Watch"', bar_text)
+            self.assertIn("▸ 1. Draft Overview", bar_text)
+            self.assertIn("2. Characters", bar_text)
+            self.assertIn('Showing "Draft Overview" saved in Opening Watch (1/2', str(status.render()))
+
+            # Press 0 to cycle to the 2nd fenced ledger block in the note
+            await pilot.press("0")
+            await pilot.pause()
+            self.assertIn("FROM characters", inp.value)
+            bar_text2 = str(note_bar.render())
+            self.assertIn("▸ 2. Characters", bar_text2)
+            self.assertIn('Showing "Characters" saved in Opening Watch (2/2', str(status.render()))
+
+            # Press 0 again to wrap back to the 1st block
+            await pilot.press("0")
+            await pilot.pause()
+            self.assertIn("FROM draft", inp.value)
+            self.assertIn("▸ 1. Draft Overview", str(note_bar.render()))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

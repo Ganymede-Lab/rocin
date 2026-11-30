@@ -15,7 +15,8 @@ from rocin import __version__
 from rocin.core import (
     BUILTIN_DIRS,
     DEMO_PROJECT_NAME,
-    DataviewSyntaxError,
+    Binder,
+    LedgerSyntaxError,
     Workspace,
     compile_manuscript,
     create_demo_project,
@@ -25,7 +26,7 @@ from rocin.core import (
     default_custom_template,
     discover_schemas,
     exists_or_evicted,
-    extract_dataview_blocks,
+    extract_ledger_blocks_with_titles,
     format_result_json,
     format_result_text,
     get_workspace,
@@ -36,7 +37,7 @@ from rocin.core import (
     materialize_icloud_file,
     matches_where,
     normalize_template_name,
-    run_dataview_query,
+    run_ledger_query,
     sanitize_tag,
     save_config,
     validate_template_name,
@@ -44,26 +45,18 @@ from rocin.core import (
 )
 from rocin.core.frontmatter import parse_where_clauses
 
-KNOWN_LONG_FLAGS = {
-    "template",
-    "no-edit",
-    "last",
-    "kind",
-    "help",
-    "project",
-    "where",
-    "set",
-    "format",
-    "output",
-    "title",
-    "author",
-    "label",
-    "version",
-    "json",
-    "from-note",
-    "name",
-    "reset",
-}
+
+def _collect_long_flags(parser: argparse.ArgumentParser) -> set[str]:
+    """Recursively derive all --long flags directly from the argparse definition."""
+    flags: set[str] = set()
+    for action in parser._actions:
+        for opt in action.option_strings:
+            if opt.startswith("--"):
+                flags.add(opt[2:])
+        if isinstance(action, argparse._SubParsersAction):
+            for subparser in action.choices.values():
+                flags.update(_collect_long_flags(subparser))
+    return flags
 
 
 def get_editor_cmd() -> list[str]:
@@ -453,7 +446,7 @@ def cmd_compile(args: argparse.Namespace) -> None:
 
 def cmd_query(args: argparse.Namespace) -> None:
     ws = _resolve_workspace(args)
-    queries: list[str] = []
+    blocks: list[tuple[str | None, str]] = []
     context_note = None
 
     if args.from_note:
@@ -462,19 +455,20 @@ def cmd_query(args: argparse.Namespace) -> None:
             print(f"No notes matching '{args.from_note}'.", file=sys.stderr)
             sys.exit(1)
         context_note = matches[0]
-        queries = extract_dataview_blocks(context_note.content)
-        if not queries:
+        extracted = extract_ledger_blocks_with_titles(context_note.content)
+        if not extracted:
             print(f"No ```ledger blocks found in '{context_note.title}'.", file=sys.stderr)
             sys.exit(1)
+        blocks = [(b.title, b.query) for b in extracted]
     elif args.query:
-        queries = [args.query]
+        blocks = [(None, args.query)]
     else:
-        queries = ["TABLE title, kind, status, word_count, mtime FROM * SORT mtime DESC"]
+        blocks = [(None, "TABLE title, kind, status, word_count, mtime FROM * SORT mtime DESC")]
 
-    for idx, q in enumerate(queries):
+    for idx, (label, q) in enumerate(blocks):
         try:
-            res = run_dataview_query(ws, q, context_note=context_note)
-        except DataviewSyntaxError as exc:
+            res = run_ledger_query(ws, q, context_note=context_note)
+        except LedgerSyntaxError as exc:
             print(f"Query error: {exc}", file=sys.stderr)
             sys.exit(1)
         if idx > 0 and not args.as_json:
@@ -482,6 +476,8 @@ def cmd_query(args: argparse.Namespace) -> None:
         if args.as_json:
             print(format_result_json(res))
         else:
+            if label and len(blocks) > 1:
+                print(f"── {label} ──")
             print(format_result_text(res))
 
 
@@ -536,12 +532,77 @@ def cmd_schemas_validate(args: argparse.Namespace) -> None:
     sys.exit(1)
 
 
-def normalize_argv(argv: list[str]) -> list[str]:
+def _format_bytes(num_bytes: int) -> str:
+    if num_bytes < 1024:
+        return f"{num_bytes}B"
+    if num_bytes < 1024 * 1024:
+        return f"{num_bytes / 1024:.1f}KB"
+    return f"{num_bytes / (1024 * 1024):.1f}MB"
+
+
+def cmd_trash_list(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    items = ws.list_trash()
+    if not items:
+        print("Trash is empty.")
+        return
+    total_bytes = sum(i.size_bytes for i in items)
+    for item in items:
+        stamp = item.trashed_at[:16].replace("T", " ")
+        print(
+            f"{stamp}  [{item.kind:9}]  {item.title}  "
+            f"({_format_bytes(item.size_bytes)})  <- {item.original_rel_path}  [{item.trashed_name}]"
+        )
+    print(f"\n{len(items)} archived note(s), {_format_bytes(total_bytes)} total.")
+
+
+def cmd_trash_restore(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    items = ws.list_trash()
+    needle = args.query.strip().lower()
+    matches = [
+        item
+        for item in items
+        if needle in item.trashed_name.lower()
+        or needle in item.title.lower()
+        or needle in item.original_rel_path.lower()
+    ]
+    if not matches:
+        print(f"No trashed note matching '{args.query}'.", file=sys.stderr)
+        sys.exit(1)
+    target = matches[0]
+    binder = Binder(ws) if ws.is_project else None
+    try:
+        restored = ws.restore_trashed_note(target.trashed_name, binder=binder)
+    except (ValueError, FileNotFoundError, OSError) as exc:
+        print(f"Restore failed: {exc}", file=sys.stderr)
+        sys.exit(1)
+    print(f"Restored '{target.title}' to {restored.relative_to(ws.base_dir)}")
+
+
+def cmd_trash_empty(args: argparse.Namespace) -> None:
+    ws = _resolve_workspace(args)
+    older_than = args.older_than
+    if older_than is not None and older_than < 0:
+        print("--older-than must be a non-negative integer.", file=sys.stderr)
+        sys.exit(1)
+    removed, freed = ws.empty_trash(older_than_days=older_than)
+    if removed == 0:
+        if older_than is not None:
+            print(f"No trashed notes older than {older_than} day(s).")
+        else:
+            print("Trash is already empty.")
+        return
+    print(f"Permanently deleted {removed} trashed note(s) ({_format_bytes(freed)} freed).")
+
+
+def normalize_argv(argv: list[str], known_long_flags: set[str] | None = None) -> list[str]:
+    flags = known_long_flags if known_long_flags is not None else _collect_long_flags(build_parser())
     normalized = []
     for arg in argv:
         if arg.startswith("—"):
             flag_name = arg[1:].split("=", 1)[0]
-            if flag_name in KNOWN_LONG_FLAGS:
+            if flag_name in flags:
                 normalized.append("--" + arg[1:])
                 continue
         normalized.append(arg)
@@ -700,13 +761,34 @@ def build_parser() -> argparse.ArgumentParser:
     p_sch_val.add_argument("kind", nargs="?", help="Optional kind filter (e.g. scene, character)")
     p_sch_val.set_defaults(func=cmd_schemas_validate)
 
+    p_trash = sub.add_parser("trash", help="List, restore, or empty archived notes in .trash/")
+    p_trash.set_defaults(func=cmd_trash_list)
+    trash_sub = p_trash.add_subparsers(dest="trash_command")
+
+    p_trash_list = trash_sub.add_parser("list", help="List archived notes in .trash/")
+    p_trash_list.set_defaults(func=cmd_trash_list)
+
+    p_trash_restore = trash_sub.add_parser("restore", help="Restore an archived note from .trash/")
+    p_trash_restore.add_argument("query", help="Title fragment or trashed filename")
+    p_trash_restore.set_defaults(func=cmd_trash_restore)
+
+    p_trash_empty = trash_sub.add_parser("empty", help="Permanently empty archived notes in .trash/")
+    p_trash_empty.add_argument(
+        "--older-than",
+        type=int,
+        default=None,
+        metavar="DAYS",
+        help="Only delete trashed notes older than DAYS days",
+    )
+    p_trash_empty.set_defaults(func=cmd_trash_empty)
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> None:
     parser = build_parser()
     raw_argv = sys.argv[1:] if argv is None else argv
-    args = parser.parse_args(normalize_argv(raw_argv))
+    args = parser.parse_args(normalize_argv(raw_argv, _collect_long_flags(parser)))
     args.func(args)
 
 

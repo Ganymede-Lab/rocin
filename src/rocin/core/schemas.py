@@ -248,7 +248,7 @@ def _load_yaml_file(path: Path) -> dict[str, Any] | None:
     try:
         loaded = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
         return loaded if isinstance(loaded, dict) else None
-    except Exception:
+    except (OSError, yaml.YAMLError, ValueError, TypeError):
         return None
 
 

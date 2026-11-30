@@ -75,7 +75,7 @@ def materialize_icloud_file(path: Path, timeout: float = 4.0) -> bool:
             check=False,
             timeout=3.0,
         )
-    except Exception:
+    except (OSError, subprocess.SubprocessError):
         return False
 
     deadline = time.monotonic() + timeout

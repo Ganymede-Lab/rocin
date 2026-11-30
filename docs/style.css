@@ -742,6 +742,22 @@ pre > code {
   color: var(--code-comment);
 }
 
+.copy-fallback {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0.65rem 1.15rem;
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+  background: var(--code-bar-bg);
+  color: var(--code-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  resize: none;
+}
+
 /* Inline code only (never matches pre > code inside lists) */
 :not(pre) > code {
   background: var(--surface);
@@ -752,13 +768,13 @@ pre > code {
   overflow-wrap: anywhere;
 }
 
-/* Install Steps */
+/* Install Steps (explicit 2-column sequential layout on desktop) */
 .install-steps {
   list-style: none;
   padding: 0;
   margin: 0 0 1.8rem;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.25rem;
 }
 
@@ -890,6 +906,38 @@ pre > code {
   text-align: center;
 }
 
+/* Closing CTA */
+.closing-cta {
+  background: var(--bg-alt);
+  border-top: 1.5px solid var(--border);
+  padding: 3rem 0;
+}
+
+.closing-cta-inner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1.5rem 2.2rem;
+  flex-wrap: wrap;
+}
+
+.closing-cta-inner h2 {
+  margin-bottom: 0.45rem;
+}
+
+.closing-cta-copy {
+  margin: 0;
+  color: var(--muted);
+  max-width: 56ch;
+}
+
+.closing-cta-actions {
+  display: flex;
+  gap: 0.85rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
 /* Footer */
 .site-footer {
   background: var(--bg-alt);
@@ -957,5 +1005,11 @@ pre > code {
 
   .hero {
     padding: 2.4rem 0 2.2rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .install-steps {
+    grid-template-columns: 1fr;
   }
 }

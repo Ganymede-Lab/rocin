@@ -2,6 +2,27 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.6.0] — 2026-11-30
+
+### Added
+- **Built-in *Don Quixote* (`la-mancha`) Demo Project (`rocin --demo` / `scribe projects demo [--reset]`):** Explore scenes, characters, places, custom `steeds` schemas, `[[WikiLinks]]`, Papyrus Pop-up Decks, and a self-explaining `Manuscript Ledger` dashboard with zero setup.
+- **Trash, Recovery & Retention (`Ctrl-K T`, Binder `Trash (N)`, `scribe trash`):**
+  - Moving a note to `.trash/` records its original relative path, Draft Binder membership, timestamp, and size in `.trash/manifest.yaml`.
+  - Press **`Ctrl-K T`** (or select **`• Trash (N)`** in the Binder when non-empty) to restore notes with one key (**`R`**, automatically re-inserting Draft scenes into `binder.yaml`), permanently delete single items (**`X`**), or empty trash (**`E`**) with explicit confirmations.
+  - **`Ctrl-K X`** now warns when incoming `[[WikiLinks]]` or YAML links still point to the note being archived.
+  - CLI parity via `scribe trash [list | restore <query> | empty [--older-than DAYS]]`, plus opt-in `trash_retention_days` (default `0`, manual only) and gentle >30-day / >20-item status nudges.
+- **Heading-Aware Ledger Note Queries (`Ctrl-Q D` + `0`):**
+  - `LedgerModal` now visually separates queries saved inside the open note (`From "<Note Title>" ([0] In This Note · cycle)`) from `Built-in Presets`, auto-names each ` ```ledger ` block from its nearest Markdown subheading (falling back to its `FROM` folder), and cycles cleanly across multiple embedded queries with **`0`**.
+  - `scribe query --from-note` prints matching section headers when a note contains multiple Ledger blocks.
+- **`rocin -p / --project` Flag:** `rocin` now accepts `-p NAME` / `--project NAME` alongside the positional `[project]` argument for seamless parity with `scribe -p`.
+- **Workspace Performance Cache:** Added an `mtime_ns` + file-size in-memory note cache in `Workspace` with automatic invalidation and stale-entry pruning for snappy 500+ note libraries.
+- **GitHub Actions CI, Roadmap & Trust Docs:** Added macOS + Linux Python 3.11–3.14 CI (`.github/workflows/ci.yml`), `ROADMAP.md`, `scripts/bump_homebrew_formula.py`, and expanded `README.md` with CI/release badges, workspace directory tree, terminal/`tmux` compatibility table, and Status & Known Limitations.
+
+### Changed & Improved
+- **Modular TUI Architecture:** Refactored `src/rocin/tui/themes.py` into a palette-driven CSS generator (`ThemePalette` + `render_theme_css()`), split monolithic `modals.py` into `src/rocin/tui/modals/`, aligned internal `rocin.core.ledger` exports (preserving `dataview.py` shim), auto-derived `KNOWN_LONG_FLAGS` in `cli.py`, and narrowed exception handlers.
+- **Scratchpad External Append Hardening:** Ensured `append_quick()` preserves trailing newlines, indents multiline captures, and `fsync`s writes; `Ctrl-Q S` safely saves dirty buffers and reloads both panes for iPad/Shortcuts quick-capture workflows.
+- **GitHub Pages UX & Accessibility:** Added chord explanation, 2-column desktop install grid, function-first Ledger copy, closing CTA, and command-only clipboard fallback while preserving WCAG AAA/AA contrast compliance.
+
 ## [0.5.0] — 2026-11-28
 
 ### Added

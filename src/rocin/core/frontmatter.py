@@ -65,7 +65,7 @@ def parse_document(content: str) -> tuple[dict[str, Any], str, bool]:
             if isinstance(loaded, dict):
                 return dict(loaded), body, True
             return {}, body, True
-        except Exception:
+        except (yaml.YAMLError, ValueError, TypeError):
             return _fallback_parse_yaml(raw_yaml), body, True
     return _fallback_parse_yaml(raw_yaml), body, True
 

@@ -2,7 +2,8 @@
 
 **WordStar 4.0 chords · Scrivener-style Binder · Papyrus YAML Workspace · Scribe CLI**
 
-[![Version](https://img.shields.io/badge/version-0.5.0-2a2621?style=flat-square)](CHANGELOG.md)
+[![CI](https://github.com/Ganymede-Lab/rocin/actions/workflows/ci.yml/badge.svg)](https://github.com/Ganymede-Lab/rocin/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Ganymede-Lab/rocin?color=2a2621&style=flat-square)](https://github.com/Ganymede-Lab/rocin/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-575045?style=flat-square)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-8a806e?style=flat-square)](pyproject.toml)
 [![Website](https://img.shields.io/badge/docs-GitHub%20Pages-2a2621?style=flat-square)](https://ganymede-lab.github.io/rocin/)
@@ -87,23 +88,45 @@ cd rocin
 pipx install -e .
 ```
 
-### Workspace Location
+### Workspace Location & Directory Layout
 On macOS with iCloud Drive enabled, Rocin stores projects in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/`, shown in Finder as **iCloud Drive / Scribe**). On Linux or macOS machines without iCloud Drive, Rocin automatically falls back to `~/Rocin/`. Override anytime via:
 
 ```bash
 export ROCIN_DIR="$HOME/Rocin"
 ```
 
+Every project is ordinary plain-text Markdown + YAML (Git-friendly and readable in Vim, iA Writer, Obsidian, or Zettlr):
+
+```text
+<ROCIN_DIR>/
+├── config.yaml                  # Theme, help level, active project, opt-in trash_retention_days
+├── templates/                   # Shared Markdown templates
+├── schemas/                     # Shared YAML UI widget schemas
+└── projects/<project-name>/
+    ├── binder.yaml              # Hierarchical Draft Parts/Chapters/Scenes ordering
+    ├── draft/                   # Ordered manuscript scenes (.md)
+    ├── characters/              # Character sheets (.md)
+    ├── timelines/               # Timelines (.md)
+    ├── <custom-type>/           # Per-project Papyrus types (e.g. steeds/, places/)
+    ├── templates/ & schemas/    # Per-project custom templates & YAML widget schemas
+    ├── .snapshots/              # Plain-file diffable milestone & conflict snapshots
+    ├── .trash/                  # Recoverable Trash archive + manifest.yaml (Ctrl-K T / scribe trash)
+    ├── exports/                 # Compiled manuscripts (.md, .html, .pdf, .docx, .epub)
+    └── scratchpad.md            # Instant quick-capture scratchpad
+```
+
+> **Backups:** Because everything is plain text, you can initialize a Git repository inside any project folder or back up `<ROCIN_DIR>` with Time Machine / Syncthing alongside iCloud Drive.
+
 ---
 
 ## Essential WordStar Chords
 
-Press **`Ctrl-J`** or **`F1`** to cycle WordStar Help Levels (`0` Pure Prose · `1` Compact Ribbon · `2` Full Command Summary).
+Press **`Ctrl-J`** or **`F1`** to cycle WordStar Help Levels (`0` Pure Prose · `1` Compact Ribbon · `2` Full Command Summary). Two-key chords like `Ctrl-K N` mean: press `Ctrl+K`, release, then press `N`.
 
 | Chord | Command |
 | :--- | :--- |
 | `Ctrl-K N` / `F` / `M` | New Note (Type + Window preset) · New Chapter Folder · Move to Folder |
-| `Ctrl-K U` / `J` / `R` / `X` | Reorder Up/Down · Rename (updates YAML + heading) · Safe Trash (`.trash/`) |
+| `Ctrl-K U` / `J` / `R` / `X` / `T` | Reorder Up/Down · Rename · Safe Trash (backlink warning) · Trash & Recovery Modal |
 | `Ctrl-K Y` / `L` | YAML Properties UI Widgets · Links & Backlinks Modal |
 | `Ctrl-K B` / `H` / `C` | Snapshot Scene · Snapshot History / Diff / Restore · Compile (`[O]` Open / `[R]` Finder) |
 | `Ctrl-K S` / `D` / `Q` / `P` | Save · Save & Quit · Quit · Switch / Create Project |
@@ -116,7 +139,25 @@ Full manual pages are included in [`man/rocin.1`](man/rocin.1) and [`man/scribe.
 
 ---
 
-## Running Tests
+## Terminal & `tmux` Compatibility
+
+Rocin automatically disables terminal `IXON` flow control on startup (restoring it on exit) so `Ctrl-Q` and `Ctrl-S` reach the editor cleanly without freezing output.
+
+| Environment | WordStar Chords (`^K`/`^Q`/`^O`/`^P`) | Notes |
+| :--- | :--- | :--- |
+| macOS Terminal.app / iTerm2 | Full support | Works out of the box; `F1`–`F4` supported |
+| Ghostty / Kitty / WezTerm / Alacritty | Full support | Full true-color `paper` & `sepia-night` rendering |
+| `tmux` (default `Ctrl-B` prefix) | Full support | No conflict with `^K`/`^Q`/`^O`/`^P` (`set -g extended-keys on` optional) |
+| GNU `screen` (default `Ctrl-A` prefix) | Full support | No conflict with Rocin chords |
+
+---
+
+## Status, Testing & Known Limitations
+
+- **Status (`0.x` Beta):** Rocin is actively developed in `0.x` releases—see [`ROADMAP.md`](ROADMAP.md) for upcoming milestones and [`CHANGELOG.md`](CHANGELOG.md) for release history. Your writing is always plain Markdown + YAML, so you can open or migrate your files at any time.
+- **Security & Threat Model:** See [`SECURITY.md`](SECURITY.md) for workspace path confinement, symlink refusal, declarative zero-`eval()` guarantees, and `.icloud` stub safety.
+- **Known Limitations:** Terminal-first UI (not a WYSIWYG page-layout editor); PDF export requires optional `typst` and DOCX/EPUB require optional `pandoc`; simultaneous offline edits to the exact same file on two devices can produce an iCloud conflict copy.
+- **Test Suite (52 automated tests across CI):** Covers core Binder/frontmatter, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, security confinement, `.icloud` evicted stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
 
 ```bash
 python3 -m unittest discover -s tests -v

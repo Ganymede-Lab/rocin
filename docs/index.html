@@ -44,7 +44,7 @@
         "applicationCategory": "UtilitiesApplication",
         "applicationSubCategory": "Word Processor",
         "operatingSystem": "macOS, Linux",
-        "softwareVersion": "0.5.0",
+        "softwareVersion": "0.6.0",
         "programmingLanguage": "Python",
         "softwareRequirements": "Python 3.11+",
         "isAccessibleForFree": true,
@@ -501,8 +501,8 @@ scribe -p la-mancha compile -f html \
             <span class="zoom-badge">Enlarge image</span>
           </button>
           <figcaption>
-            The same declarative <strong>Ledger</strong> query engine powers <strong><code>scribe query</code></strong> in your
-            shell and <strong><code>Ctrl-Q D</code></strong> inside Rocin.
+            Query your manuscript's metadata with <strong>Ledger</strong>—the same declarative engine powers
+            <strong><code>scribe query</code></strong> in your shell and <strong><code>Ctrl-Q D</code></strong> inside Rocin.
           </figcaption>
         </figure>
       </div>
@@ -588,6 +588,9 @@ scribe -p la-mancha compile -f html \
               <span class="step-num">4</span>
               <h3>Learn your first three shortcuts</h3>
             </div>
+            <p class="fine-note">
+              <code>Ctrl-K N</code> means press <code>Ctrl+K</code>, release, then press <code>N</code>.
+            </p>
             <ul class="check-list">
               <li><strong><code>Ctrl-K N</code></strong> — Create your first scene or character sheet.</li>
               <li><strong><code>Ctrl-K Y</code></strong> — Edit status, POV, and live word-goal progress bars.</li>
@@ -794,6 +797,7 @@ scribe -p la-mancha compile -f html \
                       <tr><td><code>Ctrl-K N / F / M</code></td><td>New Note (Type + Window) / Folder / Move</td></tr>
                       <tr><td><code>Ctrl-K Y / L</code></td><td>YAML Properties UI / Links &amp; Backlinks</td></tr>
                       <tr><td><code>Ctrl-K B / H / C</code></td><td>Snapshot / History &amp; Diff / Compile</td></tr>
+                      <tr><td><code>Ctrl-K X / T</code></td><td>Trash Note / Trash &amp; Recovery</td></tr>
                       <tr><td><code>Ctrl-Q D / L / P</code></td><td>Ledger Table / Follow Link / Quick Open</td></tr>
                       <tr><td><code>F2 / F3 / F4</code></td><td>Focus Binder / Papyrus / Reference Split</td></tr>
                       <tr><td><code>Ctrl-O P / Y / T / Z</code></td><td>Papyrus Deck / YAML Strip / Theme / Zen</td></tr>
@@ -805,6 +809,22 @@ scribe -p la-mancha compile -f html \
             </div>
           </div>
         </details>
+      </div>
+    </section>
+
+    <section class="section closing-cta">
+      <div class="wrap closing-cta-inner">
+        <div>
+          <p class="eyebrow">Start Writing</p>
+          <h2>Ready to write your first scene?</h2>
+          <p class="closing-cta-copy">
+            Install Rocin and Scribe in under a minute, or explore the built-in <em>Don Quixote</em> demo with <code>rocin --demo</code>.
+          </p>
+        </div>
+        <div class="closing-cta-actions">
+          <a class="btn btn-primary" href="#install">Install Rocin &amp; Scribe</a>
+          <a class="btn btn-ghost" href="https://github.com/Ganymede-Lab/rocin" target="_blank" rel="noopener">View on GitHub</a>
+        </div>
       </div>
     </section>
   </main>
@@ -896,17 +916,25 @@ scribe -p la-mancha compile -f html \
         });
       }
 
-      // Copy-to-clipboard buttons with success + failure fallback & selection
-      function selectCodeNear(btn) {
+      // Copy-to-clipboard buttons with command-only selectable fallback
+      function showCopyFallback(btn, text) {
         var card = btn.closest(".terminal-card, .story-card");
-        var code = card ? card.querySelector("pre code") : null;
-        if (code && window.getSelection && document.createRange) {
-          var range = document.createRange();
-          range.selectNodeContents(code);
-          var sel = window.getSelection();
-          sel.removeAllRanges();
-          sel.addRange(range);
+        if (!card) {
+          return;
         }
+        var box = card.querySelector(".copy-fallback");
+        if (!box) {
+          box = document.createElement("textarea");
+          box.className = "copy-fallback";
+          box.setAttribute("readonly", "");
+          box.setAttribute("aria-label", "Command text to copy manually");
+          card.appendChild(box);
+        }
+        box.value = text;
+        var lines = Math.min(4, Math.max(1, text.split("\n").length));
+        box.rows = lines;
+        box.focus();
+        box.select();
       }
 
       function flashButton(btn, label, statusMsg) {
@@ -927,8 +955,8 @@ scribe -p la-mancha compile -f html \
             flashButton(btn, "Copied", "Copied command to clipboard");
           }
           function onFailure() {
-            selectCodeNear(btn);
-            flashButton(btn, "Select & Copy", "Automatic copy unavailable. Command text selected for manual copy.");
+            showCopyFallback(btn, text);
+            flashButton(btn, "Select & Copy", "Automatic copy unavailable. Exact command selected for manual copy.");
           }
 
           if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {

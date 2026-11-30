@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rocin.core.dataview import format_cell_value, get_note_field
+from rocin.core.ledger import format_cell_value, get_note_field
 from rocin.core.schemas import (
     ALLOWED_WIDGET_TYPES,
     FieldSpec,

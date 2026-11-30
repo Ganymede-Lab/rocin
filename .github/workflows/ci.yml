@@ -1,0 +1,71 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }} · Python ${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install Rocin
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e .
+
+      - name: Run unit & TUI test suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Verify CLI smoke test & demo project
+        run: |
+          rocin --version
+          scribe --version
+          ROCIN_DIR="$RUNNER_TEMP/rocin-ci" scribe projects demo
+          ROCIN_DIR="$RUNNER_TEMP/rocin-ci" scribe -p la-mancha schemas validate
+          ROCIN_DIR="$RUNNER_TEMP/rocin-ci" scribe -p la-mancha query --from-note "Manuscript Ledger"
+
+  docs-check:
+    name: Verify Docs JSON-LD & Accessibility Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate docs/index.html & sitemap.xml
+        run: |
+          python - <<'EOF'
+          import json, re, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          html = Path("docs/index.html").read_text(encoding="utf-8")
+          m = re.search(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+          assert m, "Missing JSON-LD"
+          data = json.loads(m.group(1))
+          assert data["@graph"][0]["name"] == "Rocin"
+
+          for attrs in re.findall(r"<pre([^>]*)>", html):
+              assert 'tabindex="0"' in attrs and 'role="region"' in attrs and "aria-label=" in attrs
+
+          for attrs in re.findall(r'<div class="table-scroll"([^>]*)>', html):
+              assert 'tabindex="0"' in attrs and 'role="region"' in attrs and "aria-label=" in attrs
+
+          ET.parse("docs/sitemap.xml")
+          print("Docs JSON-LD, accessibility regions, and sitemap.xml verified.")
+          EOF

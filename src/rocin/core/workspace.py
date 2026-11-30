@@ -78,6 +78,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "show_papyrus_hud": True,
     "show_binder": True,
     "show_reference": False,
+    "trash_retention_days": 0,
 }
 
 DEFAULT_TEMPLATES = {
@@ -232,7 +233,7 @@ def load_config(root_dir: Path | None = None) -> dict[str, Any]:
             loaded = yaml.safe_load(raw)
             if isinstance(loaded, dict):
                 config.update(loaded)
-        except Exception:
+        except (yaml.YAMLError, ValueError, TypeError):
             pass
     return config
 
@@ -267,11 +268,39 @@ class Note:
     evicted: bool = False
 
 
+@dataclass
+class TrashedNote:
+    trashed_name: str
+    path: Path
+    original_rel_path: str
+    title: str
+    kind: str
+    trashed_at: str
+    size_bytes: int
+    in_draft_binder: bool = False
+    evicted: bool = False
+
+    @property
+    def age_days(self) -> float:
+        try:
+            dt = datetime.fromisoformat(self.trashed_at)
+            return max(0.0, (datetime.now() - dt).total_seconds() / 86400.0)
+        except (ValueError, TypeError):
+            try:
+                mtime = self.path.stat().st_mtime
+                return max(0.0, (datetime.now().timestamp() - mtime) / 86400.0)
+            except OSError:
+                return 0.0
+
+
 class Workspace:
     """Represents either the global Scribe/ workspace or a specific project."""
 
     def __init__(self, root_dir: Path | None = None, project: str | None = None) -> None:
         self.root_dir = (root_dir or get_root_dir()).expanduser()
+        self._note_cache: dict[Path, tuple[int, int, str, Note]] = {}
+        self._cache_hits: int = 0
+        self._cache_misses: int = 0
         if project is not None:
             valid, err = validate_project_name(project)
             if err or valid is None:
@@ -309,6 +338,21 @@ class Workspace:
     @property
     def snapshots_dir(self) -> Path:
         return self.base_dir / ".snapshots"
+
+    @property
+    def trash_dir(self) -> Path:
+        return self.base_dir / ".trash"
+
+    @property
+    def trash_manifest_path(self) -> Path:
+        return self.trash_dir / "manifest.yaml"
+
+    def invalidate_cache(self, path: Path | None = None) -> None:
+        """Invalidate one cached note or the entire note parse cache."""
+        if path is None:
+            self._note_cache.clear()
+            return
+        self._note_cache.pop(path.resolve(), None)
 
     @property
     def exports_dir(self) -> Path:
@@ -416,6 +460,7 @@ class Workspace:
             resolved_kind = DIR_TO_KIND.get(top, top)
 
         if is_icloud_evicted(path):
+            self._note_cache.pop(resolved, None)
             stub = icloud_placeholder_for(path)
             return Note(
                 kind=resolved_kind,
@@ -431,11 +476,32 @@ class Workspace:
                 evicted=True,
             )
 
+        st = path.stat()
+        cached = self._note_cache.get(resolved)
+        if cached is not None:
+            c_mtime_ns, c_size, c_kind, c_note = cached
+            if c_mtime_ns == st.st_mtime_ns and c_size == st.st_size and c_kind == resolved_kind:
+                self._cache_hits += 1
+                return Note(
+                    kind=c_note.kind,
+                    path=path,
+                    rel_path=c_note.rel_path,
+                    title=c_note.title,
+                    tags=list(c_note.tags),
+                    meta=dict(c_note.meta),
+                    body=c_note.body,
+                    content=c_note.content,
+                    mtime=c_note.mtime,
+                    word_count=c_note.word_count,
+                    evicted=False,
+                )
+
+        self._cache_misses += 1
         content = path.read_text(encoding="utf-8", errors="replace")
         meta, body, _ = parse_document(content)
         tags = extract_tags(content, meta=meta)
         title = extract_title(meta, body, path.stem)
-        return Note(
+        note = Note(
             kind=resolved_kind,
             path=path,
             rel_path=rel,
@@ -444,13 +510,28 @@ class Workspace:
             meta=meta,
             body=body,
             content=content,
-            mtime=path.stat().st_mtime,
+            mtime=st.st_mtime,
             word_count=count_words(body),
+            evicted=False,
+        )
+        self._note_cache[resolved] = (st.st_mtime_ns, st.st_size, resolved_kind, note)
+        return Note(
+            kind=note.kind,
+            path=note.path,
+            rel_path=note.rel_path,
+            title=note.title,
+            tags=list(note.tags),
+            meta=dict(note.meta),
+            body=note.body,
+            content=note.content,
+            mtime=note.mtime,
+            word_count=note.word_count,
             evicted=False,
         )
 
     def iter_notes(self) -> list[Note]:
         notes: list[Note] = []
+        all_seen: set[Path] = set()
         for kind, directory in self.iter_note_dirs():
             seen: set[Path] = set()
             for path in sorted(directory.rglob("*.md")):
@@ -458,11 +539,16 @@ class Workspace:
                     continue
                 if any(part.startswith(".") for part in path.relative_to(directory).parts):
                     continue
-                seen.add(path.resolve())
+                resolved = path.resolve()
+                seen.add(resolved)
+                all_seen.add(resolved)
                 notes.append(self.load_note(path, kind=kind))
             for logical in find_evicted_markdown(directory, recursive=True):
                 if logical.resolve() not in seen:
                     notes.append(self.load_note(logical, kind=kind))
+        # Prune deleted/trashed files from the in-memory parse cache
+        for stale in [k for k in self._note_cache if k not in all_seen]:
+            self._note_cache.pop(stale, None)
         return notes
 
     def unique_target_path(self, directory: Path, stem: str) -> Path:
@@ -637,6 +723,7 @@ class Workspace:
     def save_note_text(self, path: Path, content: str) -> Note:
         resolved = self.ensure_inside_workspace(path)
         atomic_write_text(resolved, content)
+        self.invalidate_cache(resolved)
         return self.load_note(resolved)
 
     def rename_note_title(self, path: Path, new_title: str) -> Note:
@@ -670,6 +757,7 @@ class Workspace:
 
         updated = dump_document(meta, new_body, include_empty_frontmatter=has_fm or True)
         atomic_write_text(resolved, updated)
+        self.invalidate_cache(resolved)
         return self.load_note(resolved)
 
     def update_note_fields(self, path: Path, updates: dict[str, Any]) -> Note:
@@ -692,28 +780,256 @@ class Workspace:
                 meta[clean_key] = value
         updated = dump_document(meta, body, include_empty_frontmatter=has_fm or bool(meta))
         atomic_write_text(resolved, updated)
+        self.invalidate_cache(resolved)
         return self.load_note(resolved)
 
-    def trash_note(self, path: Path) -> Path:
-        """Safely archive a note into .trash/ inside the workspace instead of permanently deleting."""
+    def _load_trash_manifest(self) -> dict[str, dict[str, Any]]:
+        manifest_path = self.trash_manifest_path
+        if manifest_path.is_symlink() or not manifest_path.exists() or yaml is None:
+            return {}
+        try:
+            loaded = yaml.safe_load(manifest_path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, yaml.YAMLError, ValueError, TypeError):
+            return {}
+        if not isinstance(loaded, dict):
+            return {}
+        items = loaded.get("items")
+        if not isinstance(items, dict):
+            return {}
+        return {str(k): v for k, v in items.items() if isinstance(v, dict)}
+
+    def _save_trash_manifest(self, items: dict[str, dict[str, Any]]) -> None:
+        manifest_path = self.trash_manifest_path
+        if not items:
+            if manifest_path.exists() and not manifest_path.is_symlink():
+                manifest_path.unlink(missing_ok=True)
+            return
+        self.trash_dir.mkdir(parents=True, exist_ok=True)
+        if yaml is not None:
+            dumped = yaml.safe_dump({"items": items}, sort_keys=False, allow_unicode=True)
+        else:
+            dumped = "items: {}\n"
+        atomic_write_text(manifest_path, dumped)
+
+    def _resolve_trash_file(self, trashed_name: str) -> Path:
+        clean = trashed_name.strip()
+        if not clean or "/" in clean or "\\" in clean or clean in {".", ".."} or "\x00" in clean:
+            raise ValueError(f"Invalid trashed filename: '{trashed_name}'")
+        candidate = self.trash_dir / clean
+        if candidate.is_symlink():
+            raise ValueError(f"Refusing to operate on symlink in .trash/: {clean}")
+        trash_resolved = self.trash_dir.resolve()
+        resolved = candidate.resolve()
+        try:
+            resolved.relative_to(trash_resolved)
+        except ValueError as exc:
+            raise ValueError(f"Path escapes .trash/: {trashed_name}") from exc
+        return candidate
+
+    def trash_note(self, path: Path, in_draft_binder: bool = False) -> Path:
+        """Safely archive a note into .trash/ with manifest metadata for 1-key recovery."""
         resolved = self.ensure_inside_workspace(path)
         if resolved == self.scratchpad.resolve():
             raise ValueError("Scratchpad cannot be trashed.")
-        trash_dir = self.base_dir / ".trash"
-        trash_dir.mkdir(parents=True, exist_ok=True)
+        self.trash_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        src = resolved
-        if is_icloud_evicted(resolved):
-            src = icloud_placeholder_for(resolved)
+        trashed_at = datetime.now().isoformat(timespec="seconds")
+
+        evicted = is_icloud_evicted(resolved)
+        src = icloud_placeholder_for(resolved) if evicted else resolved
         if not src.exists():
             raise FileNotFoundError(f"File not found: {resolved}")
-        dest = trash_dir / f"{stamp}-{src.name}"
+
+        try:
+            rel_path = resolved.relative_to(self.base_dir.resolve()).as_posix()
+        except ValueError:
+            rel_path = resolved.name
+        top = Path(rel_path).parts[0] if len(Path(rel_path).parts) > 1 else "draft"
+        kind = DIR_TO_KIND.get(top, top)
+        title = resolved.stem
+        size_bytes = 0
+        try:
+            size_bytes = src.stat().st_size
+        except OSError:
+            size_bytes = 0
+        if not evicted:
+            try:
+                note = self.load_note(resolved)
+                title = note.title
+                kind = note.kind
+            except (OSError, ValueError):
+                pass
+
+        dest = self.trash_dir / f"{stamp}-{src.name}"
         counter = 2
         while dest.exists():
-            dest = trash_dir / f"{stamp}-{counter}-{src.name}"
+            dest = self.trash_dir / f"{stamp}-{counter}-{src.name}"
             counter += 1
         os.replace(src, dest)
+        self.invalidate_cache(resolved)
+
+        manifest = self._load_trash_manifest()
+        manifest[dest.name] = {
+            "original_rel_path": rel_path,
+            "title": title,
+            "kind": kind,
+            "trashed_at": trashed_at,
+            "size_bytes": size_bytes,
+            "in_draft_binder": bool(in_draft_binder or top == "draft"),
+        }
+        self._save_trash_manifest(manifest)
         return dest
+
+    def list_trash(self) -> list[TrashedNote]:
+        """List all archived notes in .trash/ (newest first), including legacy files."""
+        if not self.trash_dir.exists() or self.trash_dir.is_symlink():
+            return []
+        manifest = self._load_trash_manifest()
+        entries: list[TrashedNote] = []
+        seen_names: set[str] = set()
+
+        for item in sorted(self.trash_dir.iterdir()):
+            if item.is_symlink() or not item.is_file():
+                continue
+            if item.name == "manifest.yaml":
+                continue
+            evicted = False
+            if item.name.startswith(".") and item.name.endswith(".icloud"):
+                evicted = True
+            elif item.suffix.lower() != ".md":
+                continue
+            seen_names.add(item.name)
+            meta = manifest.get(item.name, {})
+            orig_rel = str(meta.get("original_rel_path") or "").strip()
+            if not orig_rel:
+                # Infer clean filename for legacy .trash/ files without manifest entry
+                inferred_name = re.sub(r"^\d{8}-\d{6}(?:-\d+)?-", "", item.name)
+                orig_rel = f"draft/{inferred_name}"
+            title = str(meta.get("title") or "").strip()
+            kind = str(meta.get("kind") or "").strip() or "note"
+            if not title:
+                if not evicted:
+                    try:
+                        raw = item.read_text(encoding="utf-8", errors="replace")
+                        fm, body, _ = parse_document(raw)
+                        title = extract_title(fm, body, item.stem)
+                        if isinstance(fm.get("type"), str) and fm["type"].strip():
+                            kind = fm["type"].strip().lower()
+                    except OSError:
+                        title = item.stem
+                else:
+                    title = item.stem
+            trashed_at = str(meta.get("trashed_at") or "").strip()
+            try:
+                st = item.stat()
+                size_bytes = int(meta.get("size_bytes") or st.st_size)
+                if not trashed_at:
+                    trashed_at = datetime.fromtimestamp(st.st_mtime).isoformat(timespec="seconds")
+            except OSError:
+                size_bytes = int(meta.get("size_bytes") or 0)
+            entries.append(
+                TrashedNote(
+                    trashed_name=item.name,
+                    path=item,
+                    original_rel_path=orig_rel,
+                    title=title,
+                    kind=kind,
+                    trashed_at=trashed_at,
+                    size_bytes=size_bytes,
+                    in_draft_binder=bool(meta.get("in_draft_binder", orig_rel.startswith("draft/"))),
+                    evicted=evicted,
+                )
+            )
+
+        entries.sort(key=lambda e: e.trashed_at, reverse=True)
+        return entries
+
+    def restore_trashed_note(self, trashed_name: str, binder: Any = None) -> Path:
+        """Restore a trashed note back to its original folder (and Binder if Draft)."""
+        src = self._resolve_trash_file(trashed_name)
+        if not src.exists():
+            raise FileNotFoundError(f"Trashed note not found: {trashed_name}")
+        manifest = self._load_trash_manifest()
+        info = manifest.get(src.name, {})
+
+        orig_rel = str(info.get("original_rel_path") or "").strip()
+        if not orig_rel:
+            inferred = re.sub(r"^\d{8}-\d{6}(?:-\d+)?-", "", src.name)
+            orig_rel = f"draft/{inferred}"
+
+        rel_candidate = Path(orig_rel)
+        if rel_candidate.is_absolute() or ".." in rel_candidate.parts or "\x00" in orig_rel:
+            rel_candidate = Path("draft") / Path(orig_rel).name
+
+        target = self.base_dir / rel_candidate
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self.ensure_inside_workspace(target, allow_global_templates=False)
+        if exists_or_evicted(target):
+            target = self.unique_target_path(target.parent, target.stem)
+
+        os.replace(src, target)
+        manifest.pop(src.name, None)
+        self._save_trash_manifest(manifest)
+        self.invalidate_cache(target)
+
+        in_draft = bool(info.get("in_draft_binder", False)) or (
+            target.parent.resolve() == self.draft_dir.resolve()
+        )
+        if in_draft and binder is not None:
+            note_title = str(info.get("title") or target.stem)
+            binder.add_file(target, title=note_title)
+        return target
+
+    def delete_trashed_note(self, trashed_name: str) -> None:
+        """Permanently delete a single archived note strictly inside .trash/."""
+        target = self._resolve_trash_file(trashed_name)
+        if not target.exists():
+            raise FileNotFoundError(f"Trashed note not found: {trashed_name}")
+        target.unlink()
+        manifest = self._load_trash_manifest()
+        if target.name in manifest:
+            manifest.pop(target.name, None)
+            self._save_trash_manifest(manifest)
+
+    def empty_trash(self, older_than_days: int | None = None) -> tuple[int, int]:
+        """Permanently delete archived notes in .trash/ (all or older than N days)."""
+        items = self.list_trash()
+        if not items:
+            return 0, 0
+        manifest = self._load_trash_manifest()
+        removed = 0
+        freed_bytes = 0
+        for item in items:
+            if older_than_days is not None and item.age_days < float(older_than_days):
+                continue
+            target = self._resolve_trash_file(item.trashed_name)
+            if target.exists():
+                target.unlink()
+                removed += 1
+                freed_bytes += item.size_bytes
+            manifest.pop(item.trashed_name, None)
+        self._save_trash_manifest(manifest)
+        return removed, freed_bytes
+
+    def trash_summary(self) -> tuple[int, int, int]:
+        """Return (total_count, total_bytes, count_older_than_30_days) for .trash/."""
+        items = self.list_trash()
+        total_bytes = sum(i.size_bytes for i in items)
+        old_count = sum(1 for i in items if i.age_days >= 30.0)
+        return len(items), total_bytes, old_count
+
+    def apply_trash_retention(self, retention_days: int | None = None) -> tuple[int, int]:
+        """Apply opt-in trash_retention_days policy (0 or None = manual, never deletes)."""
+        days = retention_days
+        if days is None:
+            cfg = load_config(self.root_dir)
+            try:
+                days = int(cfg.get("trash_retention_days") or 0)
+            except (ValueError, TypeError):
+                days = 0
+        if days <= 0:
+            return 0, 0
+        return self.empty_trash(older_than_days=days)
 
     def append_quick(self, note_text: str, tags: list[str] | None = None) -> Path:
         if self.scratchpad.is_symlink():

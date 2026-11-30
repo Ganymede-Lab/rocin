@@ -347,11 +347,25 @@ tags:
 
 # Manuscript Ledger
 
-Press `Ctrl-Q D` (then `0`) inside Rocin—or run `scribe -p la-mancha query --from-note "Manuscript Ledger"`—to run the live Ledger queries below.
+A **Ledger note** turns an ordinary Markdown note into a self-updating manuscript dashboard. Any ` ```ledger ` block you save inside a note queries your project's YAML frontmatter live—so instead of maintaining static chapter tables or character checklists by hand, your note updates itself as you draft.
+
+**How to use the queries saved in this note:**
+- Press **`Ctrl-Q D`** to open the live Ledger table—Rocin automatically detects every ` ```ledger ` block inside the open note and names it after the heading above it (`Draft Scenes`, `Steeds Roster`).
+- Press **`0`** inside Ledger to cycle through the queries saved in this note, or **`1`–`4`** for built-in project presets.
+- Press **`E`** on any row to edit its YAML metadata inline, or **`Enter` / `R`** to jump straight to that file.
+- From your terminal, run `scribe -p la-mancha query --from-note "Manuscript Ledger"` to print every table below at once.
+
+## Draft Scenes
+
+Track every scene's revision status, POV character, and live word count across your Draft Binder:
 
 ```ledger
 TABLE title, status, pov, word_count FROM draft SORT title ASC
 ```
+
+## Steeds Roster
+
+Query custom worldbuilding folders and custom YAML fields (`rider`, `temperament`, `endurance`) the exact same way:
 
 ```ledger
 TABLE title, rider, temperament, endurance, status FROM steeds SORT title ASC
