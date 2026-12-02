@@ -2,6 +2,13 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.6.2] — 2026-12-01
+
+### Fixed
+- **macOS iCloud Drive FileProvider (`SF_DATALESS`) Offline Crash (`TimeoutError: [Errno 60]`):**
+  - Updated `is_icloud_evicted()` and `materialize_icloud_file()` in `rocin.core.icloud` to detect modern macOS FileProvider dataless files (`SF_DATALESS` / `0x40000000`) via non-materializing `os.lstat()` alongside legacy `.icloud` placeholder stubs.
+  - Guarded `load_config()`, `load_note()`, `Binder.load()`, Trash manifest reads, and TUI `_ensure_local_file()` against both dataless files and `OSError` / `TimeoutError` (`Errno 60`) so `rocin` and `scribe` launch cleanly even when macOS offloaded iCloud files while offline.
+
 ## [0.6.1] — 2026-11-30
 
 ### Added

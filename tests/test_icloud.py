@@ -148,6 +148,62 @@ class TestICloudStubs(unittest.IsolatedAsyncioTestCase):
                 os.environ["ROCIN_DIR"] = str(self.root / "custom")
                 self.assertEqual(ws_mod.get_root_dir(), self.root / "custom")
 
+    def test_dataless_fileprovider_and_offline_timeout_never_crash_config_or_notes(self) -> None:
+        import errno
+        from types import SimpleNamespace
+        from rocin.core import icloud as icloud_mod
+        from rocin.core import load_config
+
+        ws = create_project("dataless-test", root_dir=self.root)
+        note = ws.create_note("Offline Scene", template="scene")
+        cfg_path = self.root / "config.yaml"
+        cfg_path.write_text("theme: sepia-night\n", encoding="utf-8")
+
+        real_lstat = os.lstat
+
+        def fake_lstat(p):
+            st = real_lstat(p)
+            if Path(p) in (cfg_path, note.path, ws.binder_path):
+                return SimpleNamespace(
+                    st_flags=icloud_mod.SF_DATALESS,
+                    st_mtime=st.st_mtime,
+                    st_mtime_ns=st.st_mtime_ns,
+                    st_size=st.st_size,
+                    st_mode=st.st_mode,
+                )
+            return st
+
+        with (
+            mock.patch.object(icloud_mod.os, "lstat", side_effect=fake_lstat),
+            mock.patch.object(icloud_mod, "materialize_icloud_file", return_value=False),
+            mock.patch("rocin.core.workspace.materialize_icloud_file", return_value=False),
+            mock.patch("rocin.core.binder.materialize_icloud_file", return_value=False),
+        ):
+            self.assertTrue(is_icloud_evicted(cfg_path))
+            self.assertTrue(is_icloud_evicted(note.path))
+
+            # load_config falls back to defaults cleanly without blocking/crashing
+            cfg = load_config(self.root)
+            self.assertEqual(cfg["theme"], "paper")
+
+            # load_note marks dataless file evicted without FileNotFoundError on missing .icloud stub
+            loaded = ws.load_note(note.path)
+            self.assertTrue(loaded.evicted)
+
+            # Binder.load survives dataless binder.yaml cleanly
+            binder = Binder(ws)
+            self.assertIsInstance(binder.draft, list)
+
+        # Even if an unflagged iCloud read stalls with Errno 60 TimeoutError, load_config & load_note survive
+        with mock.patch.object(
+            Path, "read_text", side_effect=TimeoutError(errno.ETIMEDOUT, "Operation timed out")
+        ):
+            cfg2 = load_config(self.root)
+            self.assertEqual(cfg2["theme"], "paper")
+            ws.invalidate_cache()
+            loaded2 = ws.load_note(note.path)
+            self.assertTrue(loaded2.evicted)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

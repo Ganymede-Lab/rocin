@@ -74,11 +74,14 @@ class Binder:
 
     def load(self) -> None:
         self.draft = []
-        if is_icloud_evicted(self.workspace.binder_path):
-            materialize_icloud_file(self.workspace.binder_path, timeout=2.0)
+        if is_icloud_evicted(self.workspace.binder_path) and not materialize_icloud_file(
+            self.workspace.binder_path, timeout=2.0
+        ):
+            self._sync_untracked_draft_files()
+            return
         if self.workspace.binder_path.exists() and yaml is not None:
-            raw = self.workspace.binder_path.read_text(encoding="utf-8", errors="replace")
             try:
+                raw = self.workspace.binder_path.read_text(encoding="utf-8", errors="replace")
                 data = yaml.safe_load(raw) or {}
                 if isinstance(data, dict) and isinstance(data.get("draft"), list):
                     self.draft = [
@@ -86,7 +89,7 @@ class Binder:
                         for item in data["draft"]
                         if isinstance(item, dict)
                     ]
-            except (yaml.YAMLError, ValueError, TypeError):
+            except (OSError, yaml.YAMLError, ValueError, TypeError):
                 self.draft = []
 
         self._prune_missing_files(self.draft)

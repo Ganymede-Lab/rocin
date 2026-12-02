@@ -15,7 +15,7 @@
 
 ## Install & Links
 - Install (Homebrew, macOS & Linux): `brew install ganymede-lab/tap/rocin` (includes `rocin`, `scribe`, `man rocin`, and `man scribe`)
-- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.1`
+- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.2`
 - Homebrew Tap: https://github.com/Ganymede-Lab/homebrew-tap
 - Website: https://ganymede-lab.github.io/rocin/
 - Full AI/LLM Reference: https://ganymede-lab.github.io/rocin/llms-full.txt

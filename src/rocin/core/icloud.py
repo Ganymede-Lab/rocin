@@ -1,11 +1,27 @@
-"""Helpers for handling macOS iCloud Drive evicted (.icloud) placeholder files safely."""
+"""Helpers for handling macOS iCloud Drive evicted (.icloud & SF_DATALESS) files safely."""
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 import subprocess
 import time
 from pathlib import Path
+
+# macOS FileProvider marks offloaded iCloud Drive files with SF_DATALESS (0x40000000).
+# Reading a dataless file while offline blocks the kernel and raises TimeoutError (Errno 60).
+SF_DATALESS: int = getattr(stat, "SF_DATALESS", 0x40000000)
+
+
+def is_dataless_file(path: Path) -> bool:
+    """Return True if path is a macOS FileProvider dataless (evicted) file via non-materializing lstat."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    flags = getattr(st, "st_flags", 0)
+    return bool(flags & SF_DATALESS)
 
 
 def icloud_placeholder_for(path: Path) -> Path:
@@ -30,12 +46,14 @@ def path_from_icloud_placeholder(placeholder: Path) -> Path | None:
 
 
 def is_icloud_evicted(path: Path) -> bool:
-    """Return True if path is currently evicted to iCloud (missing locally, .icloud stub present)."""
+    """Return True if path is currently evicted to iCloud (SF_DATALESS or .icloud stub)."""
+    if is_dataless_file(path):
+        return True
     return not path.exists() and icloud_placeholder_for(path).exists()
 
 
 def exists_or_evicted(path: Path) -> bool:
-    """Return True if path exists locally OR is present as an evicted .icloud stub."""
+    """Return True if path exists locally OR is present as an evicted .icloud/dataless file."""
     return path.exists() or icloud_placeholder_for(path).exists()
 
 
@@ -59,18 +77,27 @@ def find_evicted_markdown(directory: Path, recursive: bool = True) -> list[Path]
 
 
 def materialize_icloud_file(path: Path, timeout: float = 4.0) -> bool:
-    """Trigger macOS `brctl download` for an evicted file and wait briefly for it to appear."""
-    if path.exists():
+    """Trigger macOS `brctl download` for an evicted (.icloud or SF_DATALESS) file and wait briefly."""
+    dataless = is_dataless_file(path)
+    if path.exists() and not dataless:
         return True
-    stub = icloud_placeholder_for(path)
-    if stub.is_symlink() or not stub.exists():
-        return False
+
+    if dataless:
+        if path.is_symlink():
+            return False
+        target = path
+    else:
+        stub = icloud_placeholder_for(path)
+        if stub.is_symlink() or not stub.exists():
+            return False
+        target = stub
+
     brctl = shutil.which("brctl")
     if not brctl:
         return False
     try:
         subprocess.run(
-            [brctl, "download", str(stub.resolve())],
+            [brctl, "download", str(target.resolve())],
             capture_output=True,
             check=False,
             timeout=3.0,
@@ -80,7 +107,7 @@ def materialize_icloud_file(path: Path, timeout: float = 4.0) -> bool:
 
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        if path.exists():
+        if path.exists() and not is_dataless_file(path):
             return True
         time.sleep(0.1)
-    return path.exists()
+    return path.exists() and not is_dataless_file(path)

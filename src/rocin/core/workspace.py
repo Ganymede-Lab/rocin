@@ -224,11 +224,14 @@ def load_config(root_dir: Path | None = None) -> dict[str, Any]:
     root = root_dir or get_root_dir()
     cfg_path = root / "config.yaml"
     config = dict(DEFAULT_CONFIG)
-    if is_icloud_evicted(cfg_path):
-        materialize_icloud_file(cfg_path, timeout=2.0)
+    if is_icloud_evicted(cfg_path) and not materialize_icloud_file(cfg_path, timeout=2.0):
+        return config
     if not cfg_path.exists():
         return config
-    raw = cfg_path.read_text(encoding="utf-8", errors="replace")
+    try:
+        raw = cfg_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return config
     if yaml is not None:
         try:
             loaded = yaml.safe_load(raw)
@@ -463,6 +466,10 @@ class Workspace:
         if is_icloud_evicted(path):
             self._note_cache.pop(resolved, None)
             stub = icloud_placeholder_for(path)
+            try:
+                evicted_mtime = os.lstat(path).st_mtime if path.exists() else stub.stat().st_mtime
+            except OSError:
+                evicted_mtime = 0.0
             return Note(
                 kind=resolved_kind,
                 path=path,
@@ -472,7 +479,7 @@ class Workspace:
                 meta={},
                 body="",
                 content="",
-                mtime=stub.stat().st_mtime,
+                mtime=evicted_mtime,
                 word_count=0,
                 evicted=True,
             )
@@ -498,7 +505,23 @@ class Workspace:
                 )
 
         self._cache_misses += 1
-        content = path.read_text(encoding="utf-8", errors="replace")
+        try:
+            content = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            self._note_cache.pop(resolved, None)
+            return Note(
+                kind=resolved_kind,
+                path=path,
+                rel_path=rel,
+                title=path.stem,
+                tags=[],
+                meta={},
+                body="",
+                content="",
+                mtime=st.st_mtime,
+                word_count=0,
+                evicted=True,
+            )
         meta, body, _ = parse_document(content)
         tags = extract_tags(content, meta=meta)
         title = extract_title(meta, body, path.stem)
@@ -786,7 +809,11 @@ class Workspace:
 
     def _load_trash_manifest(self) -> dict[str, dict[str, Any]]:
         manifest_path = self.trash_manifest_path
-        if manifest_path.is_symlink() or not manifest_path.exists() or yaml is None:
+        if manifest_path.is_symlink() or yaml is None:
+            return {}
+        if is_icloud_evicted(manifest_path) and not materialize_icloud_file(manifest_path, timeout=2.0):
+            return {}
+        if not manifest_path.exists():
             return {}
         try:
             loaded = yaml.safe_load(manifest_path.read_text(encoding="utf-8", errors="replace"))
@@ -899,6 +926,8 @@ class Workspace:
                 evicted = True
             elif item.suffix.lower() != ".md":
                 continue
+            elif is_icloud_evicted(item):
+                evicted = True
             seen_names.add(item.name)
             meta = manifest.get(item.name, {})
             orig_rel = str(meta.get("original_rel_path") or "").strip()

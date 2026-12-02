@@ -408,14 +408,14 @@ class RocinApp(App[None]):
         if notes:
             self._open_in_main(notes[0].path)
             return
-        if self.workspace.scratchpad.exists() or materialize_icloud_file(self.workspace.scratchpad, timeout=2.0):
+        if (
+            self.workspace.scratchpad.exists() and not is_icloud_evicted(self.workspace.scratchpad)
+        ) or materialize_icloud_file(self.workspace.scratchpad, timeout=2.0):
             self._open_in_main(self.workspace.scratchpad)
         else:
             self._set_message("Notes are currently offloaded in iCloud. Download in Finder to edit.")
 
     def _ensure_local_file(self, path: Path) -> bool:
-        if path.exists():
-            return True
         if is_icloud_evicted(path):
             self._set_message(f"Downloading {path.name} from iCloud...")
             if materialize_icloud_file(path):
@@ -425,6 +425,8 @@ class RocinApp(App[None]):
                 f"'{path.name}' is offloaded in iCloud (offline). Download in Finder to edit."
             )
             return False
+        if path.exists():
+            return True
         self._set_message(f"File not found: {path.name}")
         return False
 
