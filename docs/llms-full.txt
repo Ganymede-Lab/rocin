@@ -1,11 +1,11 @@
 # Rocin — Complete Technical Reference (Papyrus Workspace, Ledger & Scribe CLI)
 
 - **Name:** Rocin (`rocin` TUI + `scribe` CLI, featuring the Papyrus editor canvas, Papyrus Decks, and Ledger YAML queries)
-- **Version:** 0.6.2
+- **Version:** 0.6.3
 - **License:** MIT
 - **Language & Stack:** Python 3.11+, Textual TUI, PyYAML
 - **Platforms:** macOS (with native iCloud Drive `.icloud` stub safety) and Linux (automatic `~/Rocin` fallback or `ROCIN_DIR`)
-- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.2`
+- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.3`
 - **Website:** https://ganymede-lab.github.io/rocin/
 - **Repository:** https://github.com/Ganymede-Lab/rocin
 - **Homebrew Tap:** https://github.com/Ganymede-Lab/homebrew-tap

@@ -62,3 +62,9 @@ version = {attr = "rocin.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.data-files]
+"share/man/man1" = [
+    "man/rocin.1",
+    "man/scribe.1",
+]

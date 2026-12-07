@@ -2,6 +2,11 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.6.3] — 2026-12-07
+
+### Fixed
+- **Bundle Manpages in Python Wheels / `pipx` Installs (`pyproject.toml`):** Added `[tool.setuptools.data-files]` mapping `man/rocin.1` and `man/scribe.1` into `share/man/man1` so `pipx` (`>= 1.4`) and wheel installs on Linux and macOS automatically expose `man rocin` and `man scribe` alongside Homebrew installs.
+
 ## [0.6.2] — 2026-12-01
 
 ### Fixed
