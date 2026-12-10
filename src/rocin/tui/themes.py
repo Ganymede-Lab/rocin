@@ -354,8 +354,9 @@ ModalScreen {
     text-style: bold;
 }
 
-#welcome-list {
-    height: 5;
+#welcome-list,
+#storage-list {
+    height: 6;
 }
 
 .deck-section-label {

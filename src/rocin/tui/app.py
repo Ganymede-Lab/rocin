@@ -29,16 +29,24 @@ from rocin.core import (
     create_demo_project,
     create_project,
     create_snapshot,
+    describe_storage_root,
+    detect_cwd_project,
     extract_ledger_blocks_with_titles,
     format_papyrus_hud_fields,
     get_workspace,
+    init_external_project,
     is_icloud_evicted,
+    is_rocin_project_dir,
+    link_external_project,
+    list_linked_projects,
     list_projects,
     load_config,
+    looks_like_path,
     materialize_icloud_file,
     resolve_schema_for_note,
     resolve_wikilink,
     save_config,
+    set_storage_root,
     wikilink_at_cursor,
 )
 from rocin.tui.chords import CHORD_ACTION_MAP, CHORD_PREFIXES, render_help_ribbon
@@ -57,6 +65,7 @@ from rocin.tui.modals import (
     PropertiesModal,
     QuickOpenModal,
     SnapshotModal,
+    StorageModal,
     TrashModal,
     WelcomeModal,
     open_exported_file,
@@ -90,14 +99,51 @@ class RocinApp(App[None]):
         Binding("ctrl+q", "chord_ctrl_q", show=False, priority=True),
     ]
 
-    def __init__(self, project: str | None = None, theme_override: str | None = None) -> None:
+    def __init__(
+        self,
+        project: str | None = None,
+        theme_override: str | None = None,
+        base_dir: Path | None = None,
+        pending_init_dir: Path | None = None,
+    ) -> None:
         super().__init__()
         self.config = load_config()
-        self._explicit_project = project is not None
-        chosen_project = project if project is not None else self.config.get("active_project")
-        if chosen_project and chosen_project not in list_projects():
-            chosen_project = None
-        self.workspace: Workspace = get_workspace(project=chosen_project)
+        self._explicit_project = (
+            project is not None or base_dir is not None or pending_init_dir is not None
+        )
+        self._pending_init_dir: Path | None = (
+            Path(pending_init_dir).expanduser() if pending_init_dir is not None else None
+        )
+
+        if base_dir is not None:
+            self.workspace = get_workspace(base_dir=base_dir)
+        elif project is not None:
+            if looks_like_path(project):
+                self.workspace = get_workspace(base_dir=Path(project))
+            else:
+                chosen_project = project if project in list_projects() else None
+                self.workspace = get_workspace(project=chosen_project)
+        elif self._pending_init_dir is not None:
+            self.workspace = get_workspace(project=None)
+        else:
+            cwd_project = detect_cwd_project()
+            if cwd_project is not None:
+                self.workspace = get_workspace(base_dir=cwd_project)
+            else:
+                active_ext = self.config.get("active_external_dir")
+                ext_path = (
+                    Path(str(active_ext)).expanduser()
+                    if isinstance(active_ext, str) and active_ext.strip()
+                    else None
+                )
+                if ext_path is not None and not ext_path.is_symlink() and ext_path.is_dir():
+                    self.workspace = get_workspace(base_dir=ext_path)
+                else:
+                    chosen_project = self.config.get("active_project")
+                    if chosen_project and chosen_project not in list_projects():
+                        chosen_project = None
+                    self.workspace = get_workspace(project=chosen_project)
+
         self.workspace.init()
         self.binder: Binder = Binder(self.workspace)
 
@@ -166,6 +212,11 @@ class RocinApp(App[None]):
         self.set_interval(5.0, self._autosave_tick)
         self.query_one("#main-editor", RocinEditor).focus()
         self._sync_focus_chrome()
+        if self._pending_init_dir is not None:
+            target = self._pending_init_dir
+            self._pending_init_dir = None
+            self._open_or_init_external_folder(str(target))
+            return
         if self._should_show_welcome():
             self._open_welcome_modal()
             return
@@ -179,7 +230,14 @@ class RocinApp(App[None]):
 
     # --- State & Visual Refresh ---
     def _save_preferences(self) -> None:
-        self.config["active_project"] = self.workspace.project
+        latest = load_config(self.workspace.root_dir)
+        self.config["linked_projects"] = latest.get("linked_projects", self.config.get("linked_projects", []))
+        if self.workspace.is_external and self.workspace.external_path is not None:
+            self.config["active_project"] = None
+            self.config["active_external_dir"] = str(self.workspace.external_path)
+        else:
+            self.config["active_project"] = self.workspace.project
+            self.config["active_external_dir"] = None
         self.config["theme"] = self.active_theme
         self.config["help_level"] = self.help_level
         self.config["show_binder"] = self.show_binder
@@ -306,7 +364,8 @@ class RocinApp(App[None]):
         help_bar.set_class(not bool(help_text), "hidden")
 
         binder_prefix = "● BINDER" if pane == "BINDER" else "BINDER"
-        self.query_one("#binder-header", Static).update(f"{binder_prefix} · {proj_label}")
+        git_suffix = " [git]" if (self.workspace.is_external and self.workspace.is_git_repo) else ""
+        self.query_one("#binder-header", Static).update(f"{binder_prefix} · {proj_label}{git_suffix}")
         ref = self.query_one("#reference-editor", RocinEditor)
         ref_mod = " *MOD" if ref.dirty else ""
         ref_title = ref.doc_title if ref.file_path else "Empty (Ctrl-Q K to open)"
@@ -1110,16 +1169,23 @@ class RocinApp(App[None]):
             return False
         if self.config.get("onboarded", False):
             return False
-        if self.workspace.project is not None:
+        if self.workspace.is_external or self.workspace.project is not None:
             return False
-        if list_projects(self.workspace.root_dir):
+        if list_projects(self.workspace.root_dir) or list_linked_projects(self.workspace.root_dir):
             return False
         if self.workspace.iter_notes():
             return False
         return True
 
-    def _switch_to_project(self, proj: str | None, message: str | None = None) -> None:
-        self.workspace = get_workspace(project=proj, root_dir=self.workspace.root_dir)
+    def _switch_to_project(
+        self,
+        proj: str | None = None,
+        message: str | None = None,
+        base_dir: Path | None = None,
+        root_dir: Path | None = None,
+    ) -> None:
+        effective_root = root_dir if root_dir is not None else self.workspace.root_dir
+        self.workspace = get_workspace(project=proj, root_dir=effective_root, base_dir=base_dir)
         self.workspace.init()
         self.binder = Binder(self.workspace)
         self._save_preferences()
@@ -1128,6 +1194,129 @@ class RocinApp(App[None]):
         self._refresh_chrome()
         self.query_one("#main-editor", RocinEditor).focus()
         self._set_message(message or f"Switched workspace to '{self.workspace.name}'")
+
+    def _open_or_init_external_folder(self, raw_path: str | None = None) -> None:
+        def handle_path(chosen: str | None) -> None:
+            if not chosen or not chosen.strip():
+                self.query_one("#main-editor", RocinEditor).focus()
+                return
+            candidate = Path(chosen.strip()).expanduser()
+            if candidate.is_symlink():
+                self._set_message(f"Refusing to open symlinked folder: {candidate}")
+                return
+            if candidate.exists() and not candidate.is_dir():
+                self._set_message(f"Not a directory: {candidate}")
+                return
+            try:
+                resolved = candidate.resolve()
+            except OSError as exc:
+                self._set_message(f"Invalid path: {exc}")
+                return
+
+            if resolved.is_dir() and is_rocin_project_dir(resolved):
+                try:
+                    link_external_project(resolved, root_dir=self.workspace.root_dir)
+                except (ValueError, OSError) as exc:
+                    self._set_message(f"Could not link folder: {exc}")
+                    return
+                self.config["onboarded"] = True
+                self._switch_to_project(
+                    base_dir=resolved,
+                    message=f"Opened folder '{resolved.name}' ({resolved})",
+                )
+                return
+
+            def finish_init(add_gitignore: bool) -> None:
+                try:
+                    ws, added = init_external_project(
+                        resolved,
+                        root_dir=self.workspace.root_dir,
+                        add_gitignore=add_gitignore,
+                    )
+                except (ValueError, OSError) as exc:
+                    self._set_message(f"Could not initialize folder: {exc}")
+                    return
+                self.config["onboarded"] = True
+                extra = f" · updated .gitignore ({', '.join(added)})" if added else ""
+                self._switch_to_project(
+                    base_dir=ws.base_dir,
+                    message=f"Initialized '{ws.name}' at {ws.base_dir}{extra}",
+                )
+
+            def on_confirm_init(confirmed: bool | None) -> None:
+                if not confirmed:
+                    self.query_one("#main-editor", RocinEditor).focus()
+                    self._set_message("Folder initialization cancelled.")
+                    return
+                if (resolved / ".git").exists():
+                    self.push_screen(
+                        ConfirmModal(
+                            "Git Repository Detected",
+                            (
+                                f"'{resolved.name}' is a Git repository.\n\n"
+                                "Add Rocin's generated folders (exports/ and .trash/) to .gitignore?\n"
+                                "Your prose, YAML frontmatter, and binder.yaml stay tracked in Git."
+                            ),
+                        ),
+                        lambda ans: finish_init(bool(ans)),
+                    )
+                else:
+                    finish_init(False)
+
+            self.push_screen(
+                ConfirmModal(
+                    "Initialize Rocin Project?",
+                    (
+                        f"'{resolved}' does not have a binder.yaml yet.\n\n"
+                        "Initialize it as a Rocin project (adds draft/, characters/, timelines/, "
+                        "binder.yaml, and scratchpad.md)?"
+                    ),
+                ),
+                on_confirm_init,
+            )
+
+        if raw_path is not None:
+            handle_path(raw_path)
+            return
+        self.push_screen(
+            PromptModal(
+                "Open Folder / Git Repo",
+                placeholder="e.g. ~/repos/my-novel or .",
+                field_label="Directory path (local folder or cloned Git repository)",
+            ),
+            handle_path,
+        )
+
+    def _open_storage_modal(self) -> None:
+        def apply_mode(mode: str, custom_path: str | None = None) -> None:
+            try:
+                new_root = set_storage_root(mode, custom_path=custom_path)
+            except ValueError as exc:
+                self._set_message(f"Storage update failed: {exc}")
+                return
+            self.config = load_config(new_root)
+            self._switch_to_project(
+                proj=None,
+                root_dir=new_root,
+                message=f"Default storage set to {describe_storage_root(new_root)}",
+            )
+
+        def on_pick(mode: str | None) -> None:
+            if not mode:
+                return
+            if mode == "custom":
+                self.push_screen(
+                    PromptModal(
+                        "Custom Default Storage Folder",
+                        placeholder="e.g. ~/Writing/Rocin",
+                        field_label="Folder where new managed projects & config live",
+                    ),
+                    lambda raw: apply_mode("custom", raw.strip()) if raw and raw.strip() else None,
+                )
+                return
+            apply_mode(mode)
+
+        self.push_screen(StorageModal(), on_pick)
 
     def _open_welcome_modal(self) -> None:
         def on_choice(choice: str | None) -> None:
@@ -1166,6 +1355,9 @@ class RocinApp(App[None]):
                     on_name,
                 )
                 return
+            if choice == "open_folder":
+                self._open_or_init_external_folder()
+                return
             self._save_preferences()
             self.query_one("#main-editor", RocinEditor).focus()
             self._set_message("Ready. Press Ctrl-K N for a new note, Ctrl-K P for projects, or Ctrl-J for help.")
@@ -1175,13 +1367,30 @@ class RocinApp(App[None]):
     def cmd_project_dialog(self) -> None:
         self._autosave_tick()
 
-        def on_done(choice: str | None) -> None:
-            if not choice:
+        def on_done(result: Any) -> None:
+            if not result:
                 return
-            proj = None if choice == "global" else choice
-            self._switch_to_project(proj)
+            if isinstance(result, str):
+                proj = None if result == "global" else result
+                self._switch_to_project(proj)
+                return
+            if isinstance(result, dict):
+                action = result.get("action")
+                if action == "switch_managed":
+                    self._switch_to_project(result.get("project"))
+                elif action == "open_folder":
+                    self._open_or_init_external_folder(result.get("path"))
+                elif action == "storage":
+                    self._open_storage_modal()
 
-        self.push_screen(ProjectModal(self.workspace.project), on_done)
+        self.push_screen(
+            ProjectModal(
+                self.workspace.project if not self.workspace.is_external else None,
+                active_external_dir=self.workspace.external_path,
+                root_dir=self.workspace.root_dir,
+            ),
+            on_done,
+        )
 
     def cmd_focus_binder(self) -> None:
         if not self.show_binder:
@@ -1546,15 +1755,29 @@ def main(argv: list[str] | None = None) -> None:
         description="Rocin: WordStar-inspired terminal word processor with Scrivener Binder.",
     )
     parser.add_argument("--version", action="version", version=f"rocin {__version__}")
-    parser.add_argument("project", nargs="?", help="Project name to open (or 'global')")
+    parser.add_argument(
+        "project",
+        nargs="?",
+        help="Project name, folder/Git repo path (e.g. '.' or '~/repos/my-novel'), or 'global'",
+    )
     parser.add_argument(
         "-p",
         "--project",
         dest="project_flag",
-        metavar="NAME",
-        help="Project name to open (same as positional project argument)",
+        metavar="NAME_OR_PATH",
+        help="Project name or folder path to open (same as positional argument)",
     )
-    parser.add_argument("--new-project", metavar="NAME", help="Create and open a new project")
+    parser.add_argument("--new-project", metavar="NAME", help="Create and open a new managed project")
+    parser.add_argument(
+        "--init",
+        action="store_true",
+        help="Initialize the target folder (or current directory) as a standalone Rocin project",
+    )
+    parser.add_argument(
+        "--gitignore",
+        action="store_true",
+        help="When used with --init inside a Git repo, add exports/ and .trash/ to .gitignore",
+    )
     parser.add_argument(
         "--demo",
         action="store_true",
@@ -1564,6 +1787,9 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     project = args.project_flag or args.project
+    base_dir: Path | None = None
+    pending_init_dir: Path | None = None
+
     if args.demo:
         ws, _ = create_demo_project()
         project = ws.project
@@ -1574,10 +1800,40 @@ def main(argv: list[str] | None = None) -> None:
         except (ValueError, FileExistsError) as exc:
             print(str(exc), file=sys.stderr)
             sys.exit(1)
+    elif args.init:
+        target = Path(project or ".").expanduser()
+        try:
+            ws, _ = init_external_project(target, add_gitignore=args.gitignore)
+            base_dir = ws.base_dir
+            project = None
+        except (ValueError, OSError) as exc:
+            print(str(exc), file=sys.stderr)
+            sys.exit(1)
+    elif project and looks_like_path(project):
+        target = Path(project).expanduser()
+        if target.is_symlink():
+            print(f"Refusing to open symlinked directory: {target}", file=sys.stderr)
+            sys.exit(1)
+        if target.exists() and not target.is_dir():
+            print(f"Not a directory: {target}", file=sys.stderr)
+            sys.exit(1)
+        if target.is_dir() and is_rocin_project_dir(target):
+            resolved = target.resolve()
+            link_external_project(resolved)
+            base_dir = resolved
+            project = None
+        else:
+            pending_init_dir = target
+            project = None
 
     old_attrs = _disable_ixon()
     try:
-        app = RocinApp(project=project, theme_override=args.theme)
+        app = RocinApp(
+            project=project,
+            theme_override=args.theme,
+            base_dir=base_dir,
+            pending_init_dir=pending_init_dir,
+        )
         app.run()
     finally:
         _restore_termios(old_attrs)

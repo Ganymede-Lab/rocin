@@ -11,11 +11,11 @@
 ## Key Differentiators
 - **Alternative to Scrivener in the terminal**: Hierarchical Parts/Chapters/Scenes in `binder.yaml`, compile to Markdown, Standard Manuscript Format HTML, PDF (Typst), or DOCX/EPUB (Pandoc), non-destructive plain-file snapshots in `.snapshots/`, and manifest-backed Trash & Recovery (`Ctrl-K T`, `.trash/manifest.yaml`, incoming backlinks warnings, 1-key Draft Binder restoration).
 - **Terminal-native alternative to Obsidian metadata & query plugins**: Built-in Ledger `TABLE`/`LIST` queries (zero `eval()`), 8 interactive YAML UI widgets (`select`, `link`, `progress` in `words` or `value` mode, `rating`, `toggle`, `number`, `list`, `text`), custom per-project **Note Types** (`Ctrl-N`), frontmatter **Papyrus Decks** (`research-hub`, `scene-command`, `revision-desk`, `custom`), and bidirectional `[[WikiLinks]]` + YAML backlinks.
-- **iCloud-safe & cross-device future-proof**: Handles macOS `.icloud` evicted stubs via `brctl download`, atomic writes, `mtime_ns` note caching & conflict snapshots, automatic `~/Rocin/` non-iCloud fallback, built-in *Don Quixote* (`la-mancha`) demo (`rocin --demo` with `Start Here` guide), and a shared plain-text workspace contract (`DESIGN.md`) for Terminal, iPadOS, and iOS.
+- **Workspaces anywhere & iCloud-safe**: Open any local folder or Git repository directly (`rocin .`, `rocin ~/repos/my-novel`, `scribe -C <path>`, `scribe init --gitignore`), switch default managed storage anytime (`auto`, `local`, `icloud`, `custom` via `Ctrl-K P` → `[S]` or `scribe projects storage`), handle macOS `.icloud` / `SF_DATALESS` evicted stubs safely via `brctl download`, atomic writes, `mtime_ns` note caching & conflict snapshots, built-in *Don Quixote* (`la-mancha`) demo (`rocin --demo` with `Start Here` guide), and a shared plain-text workspace contract (`DESIGN.md`) for Terminal, iPadOS, and iOS.
 
 ## Install & Links
 - Install (Homebrew, macOS & Linux): `brew install ganymede-lab/tap/rocin` (includes `rocin`, `scribe`, `man rocin`, and `man scribe`)
-- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.3`
+- Install (pipx, Python 3.11+): `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.0`
 - Homebrew Tap: https://github.com/Ganymede-Lab/homebrew-tap
 - Website: https://ganymede-lab.github.io/rocin/
 - Full AI/LLM Reference: https://ganymede-lab.github.io/rocin/llms-full.txt

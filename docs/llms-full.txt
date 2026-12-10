@@ -1,11 +1,11 @@
 # Rocin — Complete Technical Reference (Papyrus Workspace, Ledger & Scribe CLI)
 
 - **Name:** Rocin (`rocin` TUI + `scribe` CLI, featuring the Papyrus editor canvas, Papyrus Decks, and Ledger YAML queries)
-- **Version:** 0.6.3
+- **Version:** 0.7.0
 - **License:** MIT
 - **Language & Stack:** Python 3.11+, Textual TUI, PyYAML
-- **Platforms:** macOS (with native iCloud Drive `.icloud` stub safety) and Linux (automatic `~/Rocin` fallback or `ROCIN_DIR`)
-- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.3`
+- **Platforms:** macOS (with native iCloud Drive `.icloud` & `SF_DATALESS` stub safety) and Linux (automatic `~/Rocin` fallback, machine-local storage selector, or `ROCIN_DIR`)
+- **Install:** `brew install ganymede-lab/tap/rocin` or `pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.0`
 - **Website:** https://ganymede-lab.github.io/rocin/
 - **Repository:** https://github.com/Ganymede-Lab/rocin
 - **Homebrew Tap:** https://github.com/Ganymede-Lab/homebrew-tap
@@ -16,7 +16,9 @@ Long-form writers and worldbuilders often face a forced trade-off: Scrivener off
 Rocin bridges all three in a single lightweight Python terminal package using 100% plain-text Markdown files with round-trip YAML frontmatter.
 
 ## 2. Architecture & File Layout
-By default on macOS, workspaces live under `~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/` (displayed in Finder as `iCloud Drive/Scribe/`), overridable on macOS or Linux via `ROCIN_DIR` (or `SCRIBE_DIR`):
+Rocin works directly inside **any local folder or Git repository** (`rocin .`, `rocin ~/repos/my-novel`, `rocin --init [--gitignore]`, `scribe -C <path>`, `scribe init --gitignore`), with automatic `git`-style `binder.yaml` detection from the current working directory.
+
+For managed projects, Rocin's default storage mode (`~/.config/rocin/settings.yaml`, switchable via `Ctrl-K P` → `[S]` or `scribe projects storage [auto|icloud|local|custom [path]]`) defaults to `auto` (`~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/` on macOS with iCloud Drive, `~/Rocin/` on Linux and non-iCloud Macs), overridable anytime via `ROCIN_DIR` (or `SCRIBE_DIR`):
 
 ```text
 <ROCIN_DIR>/
@@ -38,7 +40,7 @@ By default on macOS, workspaces live under `~/Library/Mobile Documents/com~apple
 ```
 
 ## 3. The Papyrus Sheet & Papyrus Decks (`rocin`)
-- **First-Run Welcome Dialog:** On a fresh workspace with no projects or notes, bare `rocin` offers `[1]` the built-in *Don Quixote* (`la-mancha`) example project (with `Start Here` orientation Sheet), `[2]` creating a new project, or `[3]` the blank global workspace.
+- **First-Run Welcome Dialog:** On a fresh workspace with no projects or notes, bare `rocin` offers `[1]` the built-in *Don Quixote* (`la-mancha`) example project (with `Start Here` orientation Sheet), `[2]` creating a new project, `[3]` opening an existing folder or Git repo, or `[4]` the blank global workspace.
 - **Papyrus Sheet (`Ctrl-O F` Raw YAML toggle):** Clean Prose editor canvas that hides YAML frontmatter while drafting and preserves arbitrary custom YAML keys intact on save.
 - **Live YAML Header Strip (`Ctrl-O Y` toggle, auto-hidden in Zen Mode `Ctrl-O Z`):** Displays active schema/pinned YAML widgets and real-time word-goal progress bars above the prose on every keystroke, plus a live incoming backlinks count (`^K L Links (N)`).
 - **Papyrus Decks (`Ctrl-O P`):** Declarative YAML-driven contextual views anchored to the active Papyrus Sheet, defined per note (`papyrus:` frontmatter), per Note Type (`schemas/<type>.yaml`), or built-in defaults.
@@ -73,14 +75,15 @@ Safe recursive-descent YAML query parser (inspired by Obsidian Dataview, zero `e
 - Embedded blocks: execute ```` ```ledger ```` (and compatibility ```` ```rocin ```` / ```` ```dataview ````) blocks inside any note via `scribe query --from-note <note>` or press `0` inside `Ctrl-Q D` to cycle heading-named blocks saved in the active note
 
 ## 6. Scribe CLI Reference (`scribe`)
-Global flag: `-p <project>` / `--project <project>` (also accepted by `rocin -p <project>`)
+Global flags: `-p <project>` / `--project <project>` and `-C <path>` / `--dir <path>` (also supported by `rocin [project|path] [--init] [--gitignore]`; bare `rocin` / `scribe` auto-detects `binder.yaml` in the current directory)
+- `scribe init [path] [--gitignore] [--ignore-snapshots]` (initialize any local folder or Git repo and bookmark it in `Ctrl-K P`)
 - `scribe new "<title>" [-t <template>] [:tag ...] [--set key=val ...] [--no-edit]`
 - `scribe open [query] [--last]`
 - `scribe quick "<text>" [:tag ...]`
 - `scribe list [:tag] [-k <kind>] [--where key=val ...]`
 - `scribe find "<query>" [--where key=val ...]`
 - `scribe templates [list | new <name> [--no-edit] | edit <name>]`
-- `scribe projects [list | new <name> | use <name> | demo [--reset]]` (built-in *Don Quixote* `la-mancha` demo project; also launch via `rocin --demo`)
+- `scribe projects [list | new <name> | use <name|path> | link <path> | unlink <path> | storage [auto|icloud|local|custom [path]] | demo [--reset]]` (built-in *Don Quixote* `la-mancha` demo project; also launch via `rocin --demo`)
 - `scribe snapshot "<query>" [-l <label>]` and `scribe snapshots "<query>"`
 - `scribe trash [list | restore <query> | empty [--older-than DAYS]]` (backed by `.trash/manifest.yaml`; opt-in `trash_retention_days` in `config.yaml`, default `0` manual)
 - `scribe compile [-f markdown|html|pdf|docx|epub] [-o <path>] [--title ...] [--author ...]`
@@ -90,7 +93,7 @@ Global flag: `-p <project>` / `--project <project>` (also accepted by `rocin -p 
 ## 7. WordStar 4.0 Chord Summary (`rocin`)
 - `Ctrl-J` / `F1`: Cycle Help Levels `0` (pure prose), `1` (compact ribbon), `2` (full multi-row menu)
 - `F2` / `F3` / `F4` (or `Ctrl-Q B / E / V`, `Esc` to editor): Focus Binder / Papyrus / Reference Split
-- `Ctrl-K`: `S` Save · `D` Save & Quit · `Q` Quit · `N` New Note · `F` New Chapter · `R` Rename · `M` Move to Folder · `U/J` Reorder · `X` Safe Trash (with incoming backlinks warning) · `T` Trash & Recovery Modal · `Y` YAML Properties · `L` Links & Backlinks · `B` Snapshot · `H` Snapshot History · `C` Compile (`O` Open / `R` Finder) · `P` Projects
+- `Ctrl-K`: `S` Save · `D` Save & Quit · `Q` Quit · `N` New Note · `F` New Chapter · `R` Rename · `M` Move to Folder · `U/J` Reorder · `X` Safe Trash (with incoming backlinks warning) · `T` Trash & Recovery Modal · `Y` YAML Properties · `L` Links & Backlinks · `B` Snapshot · `H` Snapshot History · `C` Compile (`O` Open / `R` Finder) · `P` Projects (`O` Open/Link Folder · `U` Unlink · `S` Default Storage)
 - `Ctrl-Q`: `B/E/V` Focus · `D` Ledger Table · `L` Follow Link · `P/G` Quick Open & YAML Filter · `F` Find (`Ctrl-L` Next) · `K` Open in Ref · `S` Quick Scratch · `R/C` Top/Bottom
 - `Ctrl-O`: `P` Papyrus Deck · `Y` YAML Header Strip · `B` Binder · `R` Ref Split · `F` Raw YAML · `W` Typewriter Scroll · `T` Theme · `Z` Zen Mode
 - `Ctrl-P`: `B` Bold · `S` Italic · `H` Heading · `Q` Blockquote · `D` Scene Break (`* * *`)

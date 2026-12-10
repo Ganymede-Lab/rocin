@@ -2,6 +2,20 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.7.0] — 2026-12-09
+
+### Added
+- **Workspaces Anywhere — Open Any Local Folder or Git Repository:**
+  - Launch Rocin directly on any folder or cloned GitHub repository (`rocin .`, `rocin ~/repos/my-novel`, `rocin --init [--gitignore]`) with a safe initialization confirmation modal and an opt-in `.gitignore` prompt (`exports/`, `.trash/`, optional `.snapshots/`).
+  - `git`-style current-directory auto-detection: running bare `rocin` or `scribe` inside any initialized project folder (or its subdirectories) automatically detects `binder.yaml`, stopping safely at `$HOME`, `ROCIN_DIR`, or a non-Rocin `.git/` root.
+  - Added global `scribe -C <path>` / `--dir <path>` flag and `scribe init [path] [--gitignore] [--ignore-snapshots]` command.
+- **Linked External Folders & Git Repos (`Ctrl-K P` & `scribe projects`):**
+  - `ProjectModal` (`Ctrl-K P`) now lists linked external folders/Git repos alongside `global` and managed projects with `[~/path · git]` badges, accepts folder paths directly in the input field, and adds **`[O]` Open/Link Folder**, **`[U]` Unlink** (bookmarks only, never deletes files), and **`[S]` Default Storage**.
+  - Added `scribe projects link <path>`, `scribe projects unlink <path>`, and `scribe projects use <name|path>`.
+  - Added a `[git]` badge in the Binder header when editing inside a Git repository and `[3] Open an existing folder or Git repo` to the first-run `WelcomeModal`.
+- **Machine-Local Default Storage Selector (`~/.config/rocin/settings.yaml`):**
+  - Switch Rocin's default managed storage root between **Auto** (iCloud Drive on macOS if available, else `~/Rocin`), **Local (`~/Rocin`)**, **iCloud Drive**, or a **Custom folder** via `Ctrl-K P` → **`[S]`** (`StorageModal`) or `scribe projects storage [auto|icloud|local|custom [path]]` without needing shell environment variables (`ROCIN_DIR` / `SCRIBE_DIR` still takes highest precedence when set).
+
 ## [0.6.3] — 2026-12-07
 
 ### Fixed

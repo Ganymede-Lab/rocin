@@ -1,10 +1,12 @@
-.TH SCRIBE 1 "2026-12-07" "scribe 0.6.3" "User Commands"
+.TH SCRIBE 1 "2026-12-09" "scribe 0.7.0" "User Commands"
 .SH NAME
 scribe \- lightweight iCloud\-backed Markdown CLI tool for Rocin
 .SH SYNOPSIS
 .B scribe
 .RI [ \-p
 .IR project ]
+.RI [ \-C
+.IR path ]
 .I command
 .RI [ options ]
 .RI [ arguments ]
@@ -14,14 +16,33 @@ is the command\-line companion tool within
 .BR rocin (1)
 for creating, organizing, tagging, querying, snapshotting, and compiling
 plain\-text Markdown notes, scenes, character sheets, timelines, and custom
-note types stored in iCloud Drive.
+note types stored in iCloud Drive, local folders, or Git repositories.
 .SH GLOBAL OPTIONS
 .TP
 .BI \-p " project" ", \-\-project " project
-Target a specific Rocin project under
+Target a specific managed Rocin project under
 .I projects/<project>/
 instead of the top\-level global workspace.
+When neither
+.B \-p
+nor
+.B \-C
+is given,
+.B scribe
+auto\-detects an initialized Rocin project in the current working directory
+before falling back to the global workspace.
+.TP
+.BI \-C " path" ", \-\-dir " path
+Run against a standalone project directory or Git repository at
+.IR path .
 .SH COMMANDS
+.TP
+.BI init " \fR[\fPpath\fR]\fP " \fR[\fP\-\-gitignore\fR]\fP\ \fR[\fP\-\-ignore\-snapshots\fR]\fP
+Initialize \fIpath\fR (default: current directory) as a standalone Rocin
+project with \fIbinder.yaml\fR and bookmark it in \fBCtrl\-K P\fR.
+Pass \fB\-\-gitignore\fR inside a Git repository to ignore \fIexports/\fR and
+\fI.trash/\fR (add \fB\-\-ignore\-snapshots\fR to also ignore
+\fI.snapshots/\fR).
 .TP
 .BI new " title " \fR[\fP\-t\ \fItemplate\fP\fR]\fP\ \fR[\fP\fI:tag\ ...\fP\fR]\fP\ \fR[\fP\-\-set\ \fIkey=val\fP\fR]\fP\ \fR[\fP\-\-no\-edit\fR]\fP
 Create a new Markdown note from any discovered template in \fItemplates/\fR.
@@ -50,10 +71,11 @@ tag, optionally narrowed by \fB\-\-where\fR YAML predicates.
 .BR templates " [\fBlist\fP | \fBnew\fP \fIname\fP [\fB\-\-no\-edit\fP] | \fBedit\fP \fIname\fP]"
 List, scaffold, or edit auto\-discovered \fI*.md\fR templates.
 .TP
-.BR projects " [\fBlist\fP | \fBnew\fP \fIname\fP | \fBuse\fP \fIname\fP | \fBdemo\fP [\fB\-\-reset\fP]]"
-List Rocin projects, create a new project workspace, set the default active
-project for \fBrocin\fR(1), or seed the built\-in \fIDon Quixote\fR
-(\fBla\-mancha\fR) demo project.
+.BR projects " [\fBlist\fP | \fBnew\fP \fIname\fP | \fBuse\fP \fIname|path\fP | \fBlink\fP \fIpath\fP | \fBunlink\fP \fIpath\fP | \fBstorage\fP [\fIauto|icloud|local|custom\fP] | \fBdemo\fP [\fB\-\-reset\fP]]"
+List managed and linked external projects, create a new project workspace,
+set the active project, bookmark or unlink an external folder or Git repo,
+view or switch the default storage location, or seed the built\-in
+\fIDon Quixote\fR (\fBla\-mancha\fR) demo project.
 .TP
 .BI snapshot " query " \fR[\fP\-l\ \fIlabel\fP\fR]\fP
 Create a plain\-file iCloud\-safe snapshot of the matching note in

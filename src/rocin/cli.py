@@ -15,6 +15,7 @@ from rocin import __version__
 from rocin.core import (
     BUILTIN_DIRS,
     DEMO_PROJECT_NAME,
+    STORAGE_MODES,
     Binder,
     LedgerSyntaxError,
     Workspace,
@@ -24,22 +25,34 @@ from rocin.core import (
     create_schema_file,
     create_snapshot,
     default_custom_template,
+    describe_storage_root,
+    detect_cwd_project,
     discover_schemas,
+    ensure_rocin_gitignore,
     exists_or_evicted,
     extract_ledger_blocks_with_titles,
     format_result_json,
     format_result_text,
+    get_root_dir,
     get_workspace,
+    init_external_project,
     is_icloud_evicted,
+    is_rocin_project_dir,
+    link_external_project,
+    list_linked_projects,
     list_projects,
     list_snapshots,
     load_config,
+    load_local_settings,
+    looks_like_path,
     materialize_icloud_file,
     matches_where,
     normalize_template_name,
     run_ledger_query,
     sanitize_tag,
     save_config,
+    set_storage_root,
+    unlink_external_project,
     validate_template_name,
     validate_workspace_schemas,
 )
@@ -93,7 +106,35 @@ def open_in_editor(ws: Workspace, filepath: Path) -> None:
     subprocess.run(cmd, shell=False, check=False)
 
 
+def _resolve_external_dir(raw_dir: str) -> Workspace:
+    candidate = Path(raw_dir).expanduser()
+    if candidate.is_symlink():
+        print(f"Refusing to open symlinked directory: {candidate}", file=sys.stderr)
+        sys.exit(1)
+    if not candidate.exists() or not candidate.is_dir():
+        print(
+            f"Directory not found: {candidate}. Initialize it with 'scribe init {raw_dir}'.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    resolved = candidate.resolve()
+    if not is_rocin_project_dir(resolved):
+        print(
+            f"'{resolved}' is not initialized as a Rocin project yet. "
+            f"Run 'scribe init {raw_dir}' first.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    ws = Workspace(base_dir=resolved)
+    ws.init()
+    return ws
+
+
 def _resolve_workspace(args: argparse.Namespace) -> Workspace:
+    dir_arg = getattr(args, "dir", None)
+    if dir_arg:
+        return _resolve_external_dir(dir_arg)
+
     project = getattr(args, "project", None)
     if project:
         try:
@@ -111,6 +152,13 @@ def _resolve_workspace(args: argparse.Namespace) -> Workspace:
             sys.exit(1)
         ws.init()
         return ws
+
+    cwd_project = detect_cwd_project()
+    if cwd_project is not None:
+        ws = Workspace(base_dir=cwd_project)
+        ws.init()
+        return ws
+
     ws = get_workspace(project=None)
     ws.init()
     return ws
@@ -342,16 +390,61 @@ def cmd_templates_edit(args: argparse.Namespace) -> None:
     open_in_editor(ws, templates[name])
 
 
+def _friendly_dir_label(path: Path) -> str:
+    text = str(path)
+    home = str(Path.home())
+    if text.startswith(home):
+        return "~" + text[len(home) :]
+    return text
+
+
+def cmd_init(args: argparse.Namespace) -> None:
+    target = Path(args.path or ".").expanduser()
+    try:
+        ws, added_ignores = init_external_project(
+            target,
+            add_gitignore=bool(args.gitignore or args.ignore_snapshots),
+            include_snapshots_in_gitignore=bool(args.ignore_snapshots),
+        )
+    except (ValueError, OSError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    cfg = load_config()
+    cfg["active_project"] = None
+    cfg["active_external_dir"] = str(ws.base_dir)
+    save_config(cfg)
+    print(f"Initialized Rocin project '{ws.name}' at {ws.base_dir}")
+    if added_ignores:
+        print(f"Updated .gitignore with: {', '.join(added_ignores)}")
+    elif ws.is_git_repo and not args.gitignore and not args.ignore_snapshots:
+        print(
+            "Git repository detected. Run 'scribe init --gitignore' inside this folder "
+            "to ignore exports/ and .trash/."
+        )
+
+
 def cmd_projects_list(args: argparse.Namespace) -> None:
     projects = list_projects()
+    linked = list_linked_projects()
     cfg = load_config()
-    active = cfg.get("active_project")
-    if not projects:
-        print("No projects yet. Create one with: scribe projects new <name>")
+    active_proj = cfg.get("active_project")
+    active_ext = cfg.get("active_external_dir")
+    active_ext_resolved = (
+        str(Path(str(active_ext)).expanduser().resolve())
+        if isinstance(active_ext, str) and active_ext.strip()
+        else None
+    )
+    print(f"Storage: {describe_storage_root()}")
+    if not projects and not linked:
+        print("No projects yet. Create one with: scribe projects new <name>  (or: scribe init <path>)")
         return
     for name in projects:
-        marker = " *" if name == active else ""
+        marker = " *" if (name == active_proj and not active_ext_resolved) else ""
         print(f"{name}{marker}")
+    for ext_path in linked:
+        git_tag = " · git" if (ext_path / ".git").exists() else ""
+        marker = " *" if str(ext_path) == active_ext_resolved else ""
+        print(f"{ext_path.name}  [{_friendly_dir_label(ext_path)}{git_tag}]{marker}")
 
 
 def cmd_projects_new(args: argparse.Namespace) -> None:
@@ -362,15 +455,27 @@ def cmd_projects_new(args: argparse.Namespace) -> None:
         sys.exit(1)
     cfg = load_config()
     cfg["active_project"] = ws.project
+    cfg["active_external_dir"] = None
     save_config(cfg)
     print(f"Created project '{ws.project}' at {ws.base_dir}")
 
 
 def cmd_projects_use(args: argparse.Namespace) -> None:
-    name = args.name.strip().lower()
+    raw = args.name.strip()
     cfg = load_config()
+    if looks_like_path(raw):
+        ws = _resolve_external_dir(raw)
+        link_external_project(ws.base_dir)
+        cfg = load_config()
+        cfg["active_project"] = None
+        cfg["active_external_dir"] = str(ws.base_dir)
+        save_config(cfg)
+        print(f"Active project set to external folder '{ws.base_dir}'.")
+        return
+    name = raw.lower()
     if name in {"global", "default", "none"}:
         cfg["active_project"] = None
+        cfg["active_external_dir"] = None
         save_config(cfg)
         print("Active project cleared (using global workspace).")
         return
@@ -379,8 +484,47 @@ def cmd_projects_use(args: argparse.Namespace) -> None:
         print(f"Unknown project '{name}'. Available: {available}.", file=sys.stderr)
         sys.exit(1)
     cfg["active_project"] = name
+    cfg["active_external_dir"] = None
     save_config(cfg)
     print(f"Active project set to '{name}'.")
+
+
+def cmd_projects_link(args: argparse.Namespace) -> None:
+    try:
+        resolved = link_external_project(args.path)
+    except (ValueError, FileNotFoundError) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    if not is_rocin_project_dir(resolved):
+        print(
+            f"Linked folder {resolved} (not initialized yet — run 'scribe init {args.path}' to add binder.yaml)."
+        )
+    else:
+        print(f"Linked project '{resolved.name}' at {resolved}")
+
+
+def cmd_projects_unlink(args: argparse.Namespace) -> None:
+    if unlink_external_project(args.path):
+        print(f"Unlinked '{args.path}' from Rocin project list (files on disk untouched).")
+    else:
+        print(f"No linked project matching '{args.path}'.", file=sys.stderr)
+        sys.exit(1)
+
+
+def cmd_projects_storage(args: argparse.Namespace) -> None:
+    if not args.mode:
+        settings = load_local_settings()
+        print(f"Storage root: {get_root_dir()}  ({describe_storage_root()})")
+        print(f"Configured mode: {settings.get('storage_mode', 'auto')}")
+        if os.environ.get("ROCIN_DIR") or os.environ.get("SCRIBE_DIR"):
+            print("Note: ROCIN_DIR/SCRIBE_DIR environment variable is currently overriding the default root.")
+        return
+    try:
+        new_root = set_storage_root(args.mode, custom_path=args.custom_path)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    print(f"Default storage mode set to '{args.mode}' -> {new_root}")
 
 
 def cmd_projects_demo(args: argparse.Namespace) -> None:
@@ -391,6 +535,7 @@ def cmd_projects_demo(args: argparse.Namespace) -> None:
         sys.exit(1)
     cfg = load_config()
     cfg["active_project"] = ws.project
+    cfg["active_external_dir"] = None
     save_config(cfg)
     if created:
         print(f"Created Don Quixote demo project '{ws.project}' at {ws.base_dir}")
@@ -615,8 +760,23 @@ def build_parser() -> argparse.ArgumentParser:
         description="Lightweight iCloud Markdown CLI tool for Rocin.",
     )
     parser.add_argument("--version", action="version", version=f"scribe (Rocin {__version__})")
-    parser.add_argument("-p", "--project", help="Target a specific Rocin project")
+    parser.add_argument("-p", "--project", help="Target a specific Rocin project (or folder path)")
+    parser.add_argument("-C", "--dir", metavar="PATH", help="Run against a standalone project folder or Git repo")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_init = sub.add_parser("init", help="Initialize any directory or Git repo as a Rocin project")
+    p_init.add_argument("path", nargs="?", default=".", help="Directory path to initialize (default: current folder)")
+    p_init.add_argument(
+        "--gitignore",
+        action="store_true",
+        help="Add exports/ and .trash/ to .gitignore inside a Git repository",
+    )
+    p_init.add_argument(
+        "--ignore-snapshots",
+        action="store_true",
+        help="Also add .snapshots/ to .gitignore (implies --gitignore)",
+    )
+    p_init.set_defaults(func=cmd_init)
 
     p_new = sub.add_parser("new", help="Create a new note from any template")
     p_new.add_argument("title", help="Title or character name")
@@ -690,9 +850,30 @@ def build_parser() -> argparse.ArgumentParser:
     p_proj_new.add_argument("name", help="Project name (e.g. winter-crown)")
     p_proj_new.set_defaults(func=cmd_projects_new)
 
-    p_proj_use = proj_sub.add_parser("use", help="Set the active Rocin project")
-    p_proj_use.add_argument("name", help="Project name (or 'global')")
+    p_proj_use = proj_sub.add_parser("use", help="Set the active Rocin project (name or folder path)")
+    p_proj_use.add_argument("name", help="Project name, folder path, or 'global'")
     p_proj_use.set_defaults(func=cmd_projects_use)
+
+    p_proj_link = proj_sub.add_parser("link", help="Bookmark an external folder or Git repo in Ctrl-K P")
+    p_proj_link.add_argument("path", help="Directory path to bookmark")
+    p_proj_link.set_defaults(func=cmd_projects_link)
+
+    p_proj_unlink = proj_sub.add_parser("unlink", help="Remove an external folder bookmark (keeps files on disk)")
+    p_proj_unlink.add_argument("path", help="Directory path to unlink")
+    p_proj_unlink.set_defaults(func=cmd_projects_unlink)
+
+    p_proj_storage = proj_sub.add_parser(
+        "storage",
+        help="View or switch default storage location (auto, icloud, local, custom)",
+    )
+    p_proj_storage.add_argument(
+        "mode",
+        nargs="?",
+        choices=list(STORAGE_MODES),
+        help="Storage mode: auto, icloud, local (~/Rocin), or custom",
+    )
+    p_proj_storage.add_argument("custom_path", nargs="?", help="Directory path when mode is 'custom'")
+    p_proj_storage.set_defaults(func=cmd_projects_storage)
 
     p_proj_demo = proj_sub.add_parser(
         "demo",
@@ -790,10 +971,15 @@ def _reorder_new_subcommand_args(argv: list[str]) -> list[str]:
     idx = 0
     while idx < len(argv):
         tok = argv[idx]
-        if tok in ("-p", "--project"):
+        if tok in ("-p", "--project", "-C", "--dir"):
             idx += 2
             continue
-        if tok.startswith("--project=") or tok in ("-h", "--help", "--version"):
+        if (
+            tok.startswith("--project=")
+            or tok.startswith("--dir=")
+            or (tok.startswith("-C") and len(tok) > 2)
+            or tok in ("-h", "--help", "--version")
+        ):
             idx += 1
             continue
         break

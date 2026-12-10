@@ -44,7 +44,7 @@
         "applicationCategory": "UtilitiesApplication",
         "applicationSubCategory": "Word Processor",
         "operatingSystem": "macOS, Linux",
-        "softwareVersion": "0.6.3",
+        "softwareVersion": "0.7.0",
         "programmingLanguage": "Python",
         "softwareRequirements": "Python 3.11+",
         "isAccessibleForFree": true,
@@ -64,7 +64,8 @@
           "Non-destructive Trash & Recovery with .trash/manifest.yaml, incoming backlinks warnings, and 1-key Draft Binder restoration",
           "First-run Welcome dialog and built-in Don Quixote (la-mancha) starter project",
           "Standalone Scribe CLI for note capture, Ledger YAML queries, schema validation, trash recovery, snapshots, and manuscript compile",
-          "macOS iCloud Drive .icloud evicted-stub protection and mtime_ns conflict snapshots"
+          "Workspaces Anywhere: open any local folder or Git repository directly (rocin ., scribe init --gitignore) alongside optional iCloud Drive or ~/Rocin default storage",
+          "macOS iCloud Drive .icloud and SF_DATALESS evicted-stub protection and mtime_ns conflict snapshots"
         ],
         "author": {
           "@type": "Person",
@@ -565,7 +566,7 @@ scribe -p la-mancha compile -f html \
               <span class="step-num">2</span>
               <h3>Or install with pipx (Python 3.11+)</h3>
             </div>
-            <p>No Homebrew? Install <code>pipx</code> for your OS, then install tagged release <code>v0.6.3</code>:</p>
+            <p>No Homebrew? Install <code>pipx</code> for your OS, then install tagged release <code>v0.7.0</code>:</p>
             <div class="terminal-card stack-gap">
               <div class="terminal-bar">
                 <span>Linux (Debian / Ubuntu)</span>
@@ -575,14 +576,14 @@ scribe -p la-mancha compile -f html \
             </div>
             <div class="terminal-card stack-gap">
               <div class="terminal-bar">
-                <span>Install v0.6.3 via pipx</span>
-                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.3">Copy</button>
+                <span>Install v0.7.0 via pipx</span>
+                <button type="button" class="copy-btn" data-copy="pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.0">Copy</button>
               </div>
-<pre tabindex="0" role="region" aria-label="Install Rocin v0.6.3 via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.3</code></pre>
+<pre tabindex="0" role="region" aria-label="Install Rocin v0.7.0 via pipx"><code>pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.0</code></pre>
             </div>
             <p class="fine-note">
               On Fedora use <code>sudo dnf install pipx</code>; on Arch use <code>sudo pacman -S python-pipx</code>.
-              Open a new terminal window after <code>pipx ensurepath</code>. Omit <code>@v0.6.3</code> for the latest development version from <code>main</code>.
+              Open a new terminal window after <code>pipx ensurepath</code>. Omit <code>@v0.7.0</code> for the latest development version from <code>main</code>.
             </p>
           </li>
 
@@ -621,13 +622,18 @@ scribe -p la-mancha compile -f html \
         </ol>
 
         <div class="storage-callout">
-          <h3>Where your files live (iCloud Drive vs. local folder)</h3>
+          <h3>Work in any Git repo, local folder, or iCloud Drive</h3>
           <p>
-            On macOS with iCloud Drive enabled, Rocin saves projects inside <strong>iCloud Drive &rarr; Scribe</strong>
-            (<code>~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/</code>) so your drafts sync
-            automatically across Macs while staying readable in Finder, iA Writer, or Vim.
-            On Linux or Macs without iCloud Drive, Rocin automatically uses <code>~/Rocin/</code>—or set
-            <code>export ROCIN_DIR="$HOME/Rocin"</code> to choose any folder.
+            Point Rocin directly at any local folder or cloned GitHub repository with <code>rocin .</code>,
+            <code>rocin ~/repos/my-novel</code>, or <code>scribe init --gitignore</code>—and bookmark external
+            repos right alongside managed projects inside <code>Ctrl-K P</code> (<code>[O]</code> Open/Link Folder,
+            <code>[S]</code> Default Storage).
+          </p>
+          <p>
+            By default (<code>auto</code>), macOS with iCloud Drive saves managed projects in
+            <strong>iCloud Drive &rarr; Scribe</strong> (<code>~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/</code>)
+            while Linux and non-iCloud Macs use <code>~/Rocin/</code>. Switch anytime via <code>Ctrl-K P</code>
+            &rarr; <code>S</code>, <code>scribe projects storage local</code>, or <code>export ROCIN_DIR="$HOME/Rocin"</code>.
           </p>
           <p>
             Need help or hit a snag? Check <code>man rocin</code>, <code>man scribe</code>, or

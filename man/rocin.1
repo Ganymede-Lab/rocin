@@ -1,11 +1,13 @@
-.TH ROCIN 1 "2026-12-07" "rocin 0.6.3" "User Commands"
+.TH ROCIN 1 "2026-12-09" "rocin 0.7.0" "User Commands"
 .SH NAME
 rocin \- WordStar\-inspired terminal word processor with Scrivener Binder
 .SH SYNOPSIS
 .B rocin
 .RI [ \-p
-.IR project ]
-.RI [ project ]
+.IR project|path ]
+.RI [ project|path ]
+.RI [ \-\-init ]
+.RI [ \-\-gitignore ]
 .RI [ \-\-demo ]
 .RI [ \-\-new\-project
 .IR name ]
@@ -25,15 +27,37 @@ Drive, shared seamlessly with the
 CLI tool.
 .SH OPTIONS
 .TP
-.BI \-p " project" ", \-\-project " project ", " project
-Open a specific project under
+.BI \-p " project|path" ", \-\-project " project|path ", " project|path
+Open a managed project under
 .I projects/<project>/
 (or
 .B global
-for the top\-level workspace).
+for the top\-level workspace), or pass any local folder or Git repository path
+(such as
+.B .
+or
+.IR ~/repos/my\-novel ).
 When omitted,
 .B rocin
+auto\-detects an initialized project in the current working directory or
 reopens the last active project.
+.TP
+.B \-\-init
+Initialize the target directory (or current directory) as a standalone Rocin
+project with
+.I binder.yaml
+and bookmark it in
+.BR Ctrl\-K\ P .
+.TP
+.B \-\-gitignore
+When used with
+.B \-\-init
+inside a Git repository, append
+.I exports/
+and
+.I .trash/
+to
+.IR .gitignore .
 .TP
 .B \-\-demo
 Create (if not already present) and open the built\-in

@@ -38,6 +38,8 @@ ICLOUD_DOCS_DIR = (
 )
 DEFAULT_ROOT_DIR = ICLOUD_DOCS_DIR / "Scribe"
 LOCAL_FALLBACK_ROOT_DIR = Path.home() / "Rocin"
+LOCAL_SETTINGS_PATH = Path.home() / ".config" / "rocin" / "settings.yaml"
+STORAGE_MODES = ("auto", "icloud", "local", "custom")
 
 BUILTIN_DIRS = {
     "entry": "entries",
@@ -70,6 +72,8 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "active_project": None,
+    "active_external_dir": None,
+    "linked_projects": [],
     "theme": "paper",
     "help_level": 1,
     "column_width": 78,
@@ -136,13 +140,183 @@ tags: :scene
 """
 
 
+def get_settings_path() -> Path:
+    env_settings = os.environ.get("ROCIN_SETTINGS_FILE")
+    if env_settings:
+        return Path(env_settings).expanduser()
+    return LOCAL_SETTINGS_PATH
+
+
+def load_local_settings() -> dict[str, Any]:
+    """Load machine-local storage preferences from ~/.config/rocin/settings.yaml."""
+    settings: dict[str, Any] = {"storage_mode": "auto", "custom_root": None}
+    path = get_settings_path()
+    if path.is_symlink() or not path.exists() or yaml is None:
+        return settings
+    try:
+        loaded = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, yaml.YAMLError, ValueError, TypeError):
+        return settings
+    if isinstance(loaded, dict):
+        mode = str(loaded.get("storage_mode") or "auto").strip().lower()
+        if mode in STORAGE_MODES:
+            settings["storage_mode"] = mode
+        custom = loaded.get("custom_root")
+        if isinstance(custom, str) and custom.strip():
+            settings["custom_root"] = custom.strip()
+    return settings
+
+
+def save_local_settings(settings: dict[str, Any]) -> Path:
+    """Persist machine-local storage preferences safely to ~/.config/rocin/settings.yaml."""
+    path = get_settings_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "storage_mode": str(settings.get("storage_mode") or "auto").strip().lower(),
+        "custom_root": settings.get("custom_root") or None,
+    }
+    if yaml is not None:
+        dumped = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
+    else:
+        dumped = f"storage_mode: {payload['storage_mode']}\n"
+    atomic_write_text(path, dumped)
+    return path
+
+
+def set_storage_root(mode: str, custom_path: str | Path | None = None) -> Path:
+    """Configure default workspace storage mode ('auto', 'icloud', 'local', or 'custom')."""
+    clean_mode = mode.strip().lower()
+    if clean_mode not in STORAGE_MODES:
+        raise ValueError(f"Invalid storage mode '{mode}'. Choose from: {', '.join(STORAGE_MODES)}.")
+    custom_str: str | None = None
+    if clean_mode == "custom":
+        if not custom_path or not str(custom_path).strip():
+            raise ValueError("Custom storage mode requires a directory path.")
+        candidate = Path(str(custom_path)).expanduser()
+        if candidate.is_symlink():
+            raise ValueError(f"Refusing symlink as custom storage root: {candidate}")
+        custom_str = str(candidate.resolve())
+    save_local_settings({"storage_mode": clean_mode, "custom_root": custom_str})
+    return get_root_dir()
+
+
 def get_root_dir() -> Path:
     env_dir = os.environ.get("ROCIN_DIR") or os.environ.get("SCRIBE_DIR")
     if env_dir:
         return Path(env_dir).expanduser()
+    settings = load_local_settings()
+    mode = settings.get("storage_mode", "auto")
+    if mode == "local":
+        return LOCAL_FALLBACK_ROOT_DIR
+    if mode == "icloud":
+        return DEFAULT_ROOT_DIR
+    if mode == "custom" and settings.get("custom_root"):
+        return Path(str(settings["custom_root"])).expanduser()
     if DEFAULT_ROOT_DIR.exists() or ICLOUD_DOCS_DIR.is_dir():
         return DEFAULT_ROOT_DIR
     return LOCAL_FALLBACK_ROOT_DIR
+
+
+def describe_storage_root(root_dir: Path | None = None) -> str:
+    """Return a friendly human-readable label for the active default storage root."""
+    root = (root_dir or get_root_dir()).expanduser()
+    text = str(root)
+    env_override = bool(os.environ.get("ROCIN_DIR") or os.environ.get("SCRIBE_DIR"))
+    marker = "/Library/Mobile Documents/com~apple~CloudDocs/"
+    if marker in text:
+        label = "iCloud Drive/" + text.split(marker, 1)[1]
+    else:
+        home = str(Path.home())
+        label = "~" + text[len(home) :] if text.startswith(home) else text
+    if env_override:
+        return f"{label} (ROCIN_DIR)"
+    mode = load_local_settings().get("storage_mode", "auto")
+    if mode == "local":
+        return f"{label} (local)"
+    if mode == "custom":
+        return f"{label} (custom)"
+    return label
+
+
+def looks_like_path(raw: str) -> bool:
+    """Return True if a CLI/UI project argument looks like a filesystem path."""
+    text = raw.strip()
+    if not text:
+        return False
+    if text in (".", ".."):
+        return True
+    if text.startswith(("./", "../", "/", "~")):
+        return True
+    if "/" in text or "\\" in text:
+        return True
+    candidate = Path(text).expanduser()
+    return candidate.exists() and candidate.is_dir()
+
+
+def is_rocin_project_dir(directory: Path) -> bool:
+    """Return True if directory has already been initialized as a Rocin project."""
+    try:
+        resolved = directory.expanduser().resolve()
+    except OSError:
+        return False
+    binder = resolved / "binder.yaml"
+    return binder.is_file() and not binder.is_symlink()
+
+
+def detect_cwd_project(cwd: Path | None = None, root_dir: Path | None = None) -> Path | None:
+    """Detect an initialized Rocin project (binder.yaml) in cwd or parent directories."""
+    try:
+        current = (cwd or Path.cwd()).expanduser().resolve()
+    except OSError:
+        return None
+    home = Path.home().resolve()
+    root = (root_dir or get_root_dir()).expanduser().resolve()
+
+    while True:
+        if current == home or current == root:
+            return None
+        if is_rocin_project_dir(current):
+            return current
+        if (current / ".git").exists():
+            # Do not walk past the root of a non-Rocin Git repository
+            return None
+        parent = current.parent
+        if parent == current:
+            return None
+        current = parent
+
+
+def ensure_rocin_gitignore(project_dir: Path, include_snapshots: bool = False) -> list[str]:
+    """Safely append Rocin local/generated paths to .gitignore without duplicating entries."""
+    resolved_dir = project_dir.expanduser().resolve()
+    gitignore_path = resolved_dir / ".gitignore"
+    if gitignore_path.is_symlink():
+        raise ValueError(f"Refusing to modify symlinked .gitignore: {gitignore_path}")
+
+    existing_text = ""
+    if gitignore_path.exists():
+        existing_text = gitignore_path.read_text(encoding="utf-8", errors="replace")
+    existing_lines = {line.strip() for line in existing_text.splitlines()}
+
+    desired = ["exports/", ".trash/"]
+    if include_snapshots:
+        desired.append(".snapshots/")
+
+    to_add = [entry for entry in desired if entry not in existing_lines and entry.rstrip("/") not in existing_lines]
+    if not to_add:
+        return []
+
+    block_lines = ["# Rocin generated / local files", *to_add]
+    block = "\n".join(block_lines) + "\n"
+    if existing_text:
+        sep = "\n" if existing_text.endswith("\n") else "\n\n"
+        if existing_text.endswith("\n\n"):
+            sep = ""
+        new_text = existing_text + sep + block
+    else:
+        new_text = block
+    atomic_write_text(gitignore_path, new_text)
+    return to_add
 
 
 def slugify(text: str) -> str:
@@ -298,18 +472,34 @@ class TrashedNote:
 
 
 class Workspace:
-    """Represents either the global Scribe/ workspace or a specific project."""
+    """Represents the global Scribe/ workspace, a managed project, or any external directory/Git repo."""
 
-    def __init__(self, root_dir: Path | None = None, project: str | None = None) -> None:
+    def __init__(
+        self,
+        root_dir: Path | None = None,
+        project: str | None = None,
+        base_dir: Path | None = None,
+    ) -> None:
         self.root_dir = (root_dir or get_root_dir()).expanduser()
         self._note_cache: dict[Path, tuple[int, int, str, Note]] = {}
         self._cache_hits: int = 0
         self._cache_misses: int = 0
-        if project is not None:
+        self.is_external: bool = False
+        self.external_path: Path | None = None
+        if base_dir is not None:
+            raw_base = Path(base_dir).expanduser()
+            if raw_base.is_symlink():
+                raise ValueError(f"Refusing to open symlinked directory: {raw_base}")
+            resolved_base = raw_base.resolve()
+            self.is_external = True
+            self.external_path = resolved_base
+            self.base_dir = resolved_base
+            self.project: str | None = resolved_base.name or "workspace"
+        elif project is not None:
             valid, err = validate_project_name(project)
             if err or valid is None:
                 raise ValueError(err or f"Invalid project name '{project}'.")
-            self.project: str | None = valid
+            self.project = valid
             self.base_dir = self.root_dir / "projects" / valid
         else:
             self.project = None
@@ -321,7 +511,11 @@ class Workspace:
 
     @property
     def is_project(self) -> bool:
-        return self.project is not None
+        return self.is_external or self.project is not None
+
+    @property
+    def is_git_repo(self) -> bool:
+        return (self.base_dir / ".git").exists()
 
     @property
     def global_templates_dir(self) -> Path:
@@ -1114,8 +1308,109 @@ def create_project(name: str, root_dir: Path | None = None) -> Workspace:
     return ws
 
 
-def get_workspace(project: str | None = None, root_dir: Path | None = None) -> Workspace:
+def list_linked_projects(root_dir: Path | None = None) -> list[Path]:
+    """Return existing bookmarked external project directories from config.yaml."""
     root = (root_dir or get_root_dir()).expanduser()
+    cfg = load_config(root)
+    raw_list = cfg.get("linked_projects")
+    if not isinstance(raw_list, list):
+        return []
+    seen: set[Path] = set()
+    result: list[Path] = []
+    for entry in raw_list:
+        if not isinstance(entry, str) or not entry.strip():
+            continue
+        p = Path(entry).expanduser()
+        if p.is_symlink() or not p.is_dir():
+            continue
+        resolved = p.resolve()
+        if resolved not in seen:
+            seen.add(resolved)
+            result.append(resolved)
+    return result
+
+
+def link_external_project(directory: Path | str, root_dir: Path | None = None) -> Path:
+    """Bookmark an external project directory in config.yaml so it appears in Ctrl-K P."""
+    root = (root_dir or get_root_dir()).expanduser()
+    raw = Path(directory).expanduser()
+    if raw.is_symlink():
+        raise ValueError(f"Refusing to link symlinked directory: {raw}")
+    resolved = raw.resolve()
+    if not resolved.is_dir():
+        raise FileNotFoundError(f"Directory does not exist: {resolved}")
+    cfg = load_config(root)
+    existing = list(cfg.get("linked_projects") or [])
+    str_path = str(resolved)
+    cleaned: list[str] = []
+    for item in existing:
+        if isinstance(item, str) and item.strip() and item not in cleaned:
+            cleaned.append(item)
+    if str_path not in cleaned:
+        cleaned.append(str_path)
+    cfg["linked_projects"] = cleaned
+    save_config(cfg, root_dir=root)
+    return resolved
+
+
+def unlink_external_project(directory: Path | str, root_dir: Path | None = None) -> bool:
+    """Remove an external directory bookmark from config.yaml without deleting any user files."""
+    root = (root_dir or get_root_dir()).expanduser()
+    target = str(Path(directory).expanduser().resolve())
+    cfg = load_config(root)
+    existing = cfg.get("linked_projects")
+    if not isinstance(existing, list):
+        return False
+    kept = [
+        item
+        for item in existing
+        if isinstance(item, str) and str(Path(item).expanduser().resolve()) != target
+    ]
+    if len(kept) == len(existing):
+        return False
+    cfg["linked_projects"] = kept
+    if cfg.get("active_external_dir") and str(Path(str(cfg["active_external_dir"])).expanduser().resolve()) == target:
+        cfg["active_external_dir"] = None
+    save_config(cfg, root_dir=root)
+    return True
+
+
+def init_external_project(
+    directory: Path | str,
+    root_dir: Path | None = None,
+    add_gitignore: bool = False,
+    include_snapshots_in_gitignore: bool = False,
+) -> tuple[Workspace, list[str]]:
+    """Initialize any local directory or Git repo as a standalone Rocin project and link it."""
+    from rocin.core.binder import Binder
+
+    root = (root_dir or get_root_dir()).expanduser()
+    raw = Path(directory).expanduser()
+    if raw.is_symlink():
+        raise ValueError(f"Refusing to initialize symlinked directory: {raw}")
+    raw.mkdir(parents=True, exist_ok=True)
+    ws = Workspace(root_dir=root, base_dir=raw)
+    ws.init()
+    binder = Binder(ws)
+    binder.save()
+    link_external_project(ws.base_dir, root_dir=root)
+    added_ignores: list[str] = []
+    if add_gitignore:
+        added_ignores = ensure_rocin_gitignore(
+            ws.base_dir,
+            include_snapshots=include_snapshots_in_gitignore,
+        )
+    return ws, added_ignores
+
+
+def get_workspace(
+    project: str | None = None,
+    root_dir: Path | None = None,
+    base_dir: Path | None = None,
+) -> Workspace:
+    root = (root_dir or get_root_dir()).expanduser()
+    if base_dir is not None:
+        return Workspace(root_dir=root, base_dir=base_dir)
     if project:
         clean = project.strip().lower()
         if clean in {"global", "default"}:

@@ -78,7 +78,7 @@ brew install ganymede-lab/tap/rocin
 ### pipx (Python 3.11+)
 
 ```bash
-pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.6.3
+pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.0
 ```
 
 Or install locally from a clone:
@@ -89,12 +89,21 @@ cd rocin
 pipx install -e .
 ```
 
-### Workspace Location & Directory Layout
-On macOS with iCloud Drive enabled, Rocin stores projects in iCloud Drive (`~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/`, shown in Finder as **iCloud Drive / Scribe**). On Linux or macOS machines without iCloud Drive, Rocin automatically falls back to `~/Rocin/`. Override anytime via:
+### Workspace Location, Git Repos & Directory Layout
+Work wherever your writing already lives—**any local folder or GitHub repository**, **iCloud Drive**, or **`~/Rocin/`**:
 
 ```bash
-export ROCIN_DIR="$HOME/Rocin"
+# Open or initialize any local folder or Git repo directly
+cd ~/repos/my-novel
+rocin .                        # prompts to initialize (and add exports/ & .trash/ to .gitignore)
+scribe init --gitignore        # or initialize non-interactively from the CLI
+scribe list                    # auto-detects binder.yaml in the current repo (or use: scribe -C <path>)
+
+# Switch default storage location anytime (no shell env vars required)
+scribe projects storage local  # auto | icloud | local (~/Rocin) | custom <path>
 ```
+
+Inside Rocin, press **`Ctrl-K P`** to switch between iCloud projects and linked Git/local folders (`[O]` Open/Link Folder · `[U]` Unlink · `[S]` Default Storage). By default (`auto`), macOS with iCloud Drive uses **iCloud Drive / Scribe** (`~/Library/Mobile Documents/com~apple~CloudDocs/Scribe/`) and Linux / non-iCloud Macs use `~/Rocin/`. You can still override via `export ROCIN_DIR="$HOME/Rocin"`.
 
 Every project is ordinary plain-text Markdown + YAML (Git-friendly and readable in Vim, iA Writer, Obsidian, or Zettlr):
 
@@ -158,7 +167,7 @@ Rocin automatically disables terminal `IXON` flow control on startup (restoring 
 - **Status (`0.x` Beta):** Rocin is actively developed in `0.x` releases—see [`ROADMAP.md`](ROADMAP.md) for upcoming milestones and [`CHANGELOG.md`](CHANGELOG.md) for release history. Your writing is always plain Markdown + YAML, so you can open or migrate your files at any time.
 - **Security & Threat Model:** See [`SECURITY.md`](SECURITY.md) for workspace path confinement, symlink refusal, declarative zero-`eval()` guarantees, and `.icloud` stub safety.
 - **Known Limitations:** Terminal-first UI (not a WYSIWYG page-layout editor); PDF export requires optional `typst` and DOCX/EPUB require optional `pandoc`; simultaneous offline edits to the exact same file on two devices can produce an iCloud conflict copy.
-- **Test Suite (56 automated tests across CI):** Covers core Binder/frontmatter, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, first-run onboarding, security confinement, `.icloud` / `SF_DATALESS` offline stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
+- **Test Suite (62 automated tests across CI):** Covers core Binder/frontmatter, external workspaces & Git repos, default storage settings, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, first-run onboarding, security confinement, `.icloud` / `SF_DATALESS` offline stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
 
 ```bash
 python3 -m unittest discover -s tests -v
