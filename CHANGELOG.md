@@ -2,6 +2,22 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.7.1] — 2026-12-14
+
+### Security
+- **Untrusted / Cloned Git Repository Confinement Hardening:**
+  - Hardened `restore_trashed_note()` (`.trash/manifest.yaml`) to reject hidden directories (e.g. `.git/hooks/`, `.env`), non-`.md` targets, `"."` parent-directory escapes, and symlinked ancestor directories before `mkdir()`, and to strip executable (`+x`) permission bits on restore.
+  - Added recursive symlink-component verification (`ensure_no_symlink_components()`) across `.snapshots/`, `exports/`, `templates/`, `schemas/`, `.trash/`, and `ensure_inside_workspace()` (flipping default to `allow_global_templates=False`).
+  - Prevented zero-interaction file creation through dangling symlinks in `Workspace.init()` (`scratchpad.md`, default templates) and skipped mutating `ws.init()` on read-only `scribe` CLI commands (`list`, `find`, `query`, `schemas list/validate`, `templates list`, `snapshots`, `trash list`).
+  - Hardened `binder.yaml` resolution to reject hidden files (`.git/config`, `.env`), non-`.md` files, directories, and symlinked `binder.yaml`.
+- **Safe Parsing, Rendering, Compiler & CLI Hardening:**
+  - Added alias-rejecting, node/size-bounded `safe_load_yaml()` (mitigating YAML "billion laughs" bombs & `RecursionError`), guarded non-finite floats (`.inf`/`NaN`) against `OverflowError`, capped Binder node count (`MAX_BINDER_NODES = 5000`) and Ledger `WHERE` nesting (`MAX_WHERE_DEPTH = 32`), fixed mixed-type Ledger sorting, and eliminated quadratic/cubic ReDoS in `WIKILINK_RE` and `_SUBHEADING_RE`.
+  - Wrapped TUI `DataTable` headers and cells in `rich.text.Text` with index-qualified column keys in `LedgerModal` and `PapyrusDeckModal` (preventing Rich markup injection and `DuplicateKey` crashes) and stripped ANSI/OSC terminal escapes from `scribe` CLI output.
+  - Hardened `compile_manuscript()` (all-format symlink refusal, `NamedTemporaryFile`, 60s subprocess timeouts, Pandoc `-f markdown-raw_html-raw_tex-yaml_metadata_block`), gated `brctl download` to iCloud Drive, skipped automatic `trash_retention_days` purging in external Git repos, hardened `detect_cwd_project()` against `/tmp` / foreign-owned dirs, and updated `SECURITY.md`.
+
+### Fixed
+- Fixed `TypeError` when executing Papyrus Deck `run_query` actions (`note_blocks` argument), broken `interpolate_this` import in `rocin.core.dataview`, missing `_apply_active_theme()` on `TrashModal` (now inherited via `_ThemedModal`), `restore_snapshot()` note cache invalidation, `cmd_toggle_reference` iCloud guard, and `la-mancha` demo `steeds`/`places` list-style schemas and Scene 1 Papyrus Deck syntax.
+
 ## [0.7.0] — 2026-12-09
 
 ### Added

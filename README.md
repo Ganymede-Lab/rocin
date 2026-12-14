@@ -78,7 +78,7 @@ brew install ganymede-lab/tap/rocin
 ### pipx (Python 3.11+)
 
 ```bash
-pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.0
+pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.1
 ```
 
 Or install locally from a clone:
@@ -167,7 +167,7 @@ Rocin automatically disables terminal `IXON` flow control on startup (restoring 
 - **Status (`0.x` Beta):** Rocin is actively developed in `0.x` releases—see [`ROADMAP.md`](ROADMAP.md) for upcoming milestones and [`CHANGELOG.md`](CHANGELOG.md) for release history. Your writing is always plain Markdown + YAML, so you can open or migrate your files at any time.
 - **Security & Threat Model:** See [`SECURITY.md`](SECURITY.md) for workspace path confinement, symlink refusal, declarative zero-`eval()` guarantees, and `.icloud` stub safety.
 - **Known Limitations:** Terminal-first UI (not a WYSIWYG page-layout editor); PDF export requires optional `typst` and DOCX/EPUB require optional `pandoc`; simultaneous offline edits to the exact same file on two devices can produce an iCloud conflict copy.
-- **Test Suite (62 automated tests across CI):** Covers core Binder/frontmatter, external workspaces & Git repos, default storage settings, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, first-run onboarding, security confinement, `.icloud` / `SF_DATALESS` offline stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
+- **Test Suite (67 automated tests across CI):** Covers core Binder/frontmatter, external workspaces & Git repos, default storage settings, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, first-run onboarding, security confinement, `.icloud` / `SF_DATALESS` offline stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
 
 ```bash
 python3 -m unittest discover -s tests -v

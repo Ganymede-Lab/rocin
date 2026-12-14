@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from rocin.core.frontmatter import sanitize_tag
+from rocin.core.frontmatter import sanitize_tag, sanitize_terminal_text
 from rocin.core.workspace import Note, Workspace
 
 LEDGER_BLOCK_RE = re.compile(
@@ -103,8 +104,9 @@ class LedgerBlock:
     query: str
 
 
-_SUBHEADING_RE = re.compile(r"^\s*#{2,6}\s+(.+?)\s*#*\s*$")
+_SUBHEADING_RE = re.compile(r"^\s*#{2,6}\s+(.*)$")
 _FROM_TARGET_RE = re.compile(r"\bFROM\s+([^\s]+)", re.IGNORECASE)
+MAX_WHERE_DEPTH = 32
 
 
 def _infer_query_label(query: str, index: int) -> str:
@@ -133,8 +135,10 @@ def extract_ledger_blocks_with_titles(markdown_text: str) -> list[LedgerBlock]:
         for line in reversed(preceding.splitlines()):
             hm = _SUBHEADING_RE.match(line)
             if hm:
-                heading_title = hm.group(1).strip()
-                break
+                cleaned_heading = hm.group(1).rstrip().rstrip("#").strip()
+                if cleaned_heading:
+                    heading_title = cleaned_heading
+                    break
         title = heading_title or _infer_query_label(query, idx)
         blocks.append(LedgerBlock(title=title, query=query))
     return blocks
@@ -191,7 +195,12 @@ def format_cell_value(field: str, value: Any) -> str:
         return ""
     low = field.strip().lower()
     if low in ("mtime", "modified") and isinstance(value, (int, float)):
-        return datetime.fromtimestamp(value).strftime("%Y-%m-%d %H:%M")
+        if not isinstance(value, bool) and math.isfinite(value):
+            try:
+                return datetime.fromtimestamp(value).strftime("%Y-%m-%d %H:%M")
+            except (OverflowError, OSError, ValueError):
+                return str(value)
+        return str(value)
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, list):
@@ -209,7 +218,7 @@ def _substitute_this_vars(query_text: str, context_note: Note | None) -> str:
         if val is None:
             return ""
         text = format_cell_value(field_name, val)
-        return text.replace("\\", "\\\\").replace('"', '\\"')
+        return text.replace("\\", "\\\\").replace('"', '\\"').replace("'", "\\'")
 
     return THIS_VAR_RE.sub(repl, query_text)
 
@@ -468,6 +477,15 @@ class _WhereParser:
         self.tokens = tokens
         self.pos = 0
         self.note = note
+        self._depth = 0
+
+    def _enter(self) -> None:
+        self._depth += 1
+        if self._depth > MAX_WHERE_DEPTH:
+            raise LedgerSyntaxError(f"WHERE clause nesting exceeds maximum depth ({MAX_WHERE_DEPTH}).")
+
+    def _leave(self) -> None:
+        self._depth -= 1
 
     def peek(self) -> tuple[str, str] | None:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else None
@@ -505,8 +523,12 @@ class _WhereParser:
 
     def parse_not(self) -> bool:
         if self.peek() and self.peek()[0] == "NOT":
-            self.consume("NOT")
-            return not self.parse_not()
+            self._enter()
+            try:
+                self.consume("NOT")
+                return not self.parse_not()
+            finally:
+                self._leave()
         return self.parse_primary()
 
     def _parse_value(self) -> Any:
@@ -532,10 +554,14 @@ class _WhereParser:
         if tok is None:
             raise LedgerSyntaxError("Unexpected end of WHERE expression.")
         if tok[0] == "LPAREN":
-            self.consume("LPAREN")
-            val = self.parse_or()
-            self.consume("RPAREN")
-            return val
+            self._enter()
+            try:
+                self.consume("LPAREN")
+                val = self.parse_or()
+                self.consume("RPAREN")
+                return val
+            finally:
+                self._leave()
 
         field_tok = self.consume("IDENT")
         field_name = field_tok[1]
@@ -572,17 +598,19 @@ def _matches_source(note: Note, source: str | None) -> bool:
     return top_dir == s
 
 
-def _sort_key(note: Note, field: str) -> tuple[int, Any]:
+def _sort_key(note: Note, field: str) -> tuple[int, int, Any]:
     val = get_note_field(note, field)
     if val is None or val == "":
-        return (1, "")
+        return (1, 2, "")
     if isinstance(val, bool):
-        return (0, int(val))
+        return (0, 0, float(int(val)))
     if isinstance(val, (int, float)):
-        return (0, float(val))
+        if math.isfinite(val):
+            return (0, 0, float(val))
+        return (0, 1, str(val).lower())
     if isinstance(val, list):
-        return (0, " ".join(str(x) for x in val).lower())
-    return (0, str(val).lower())
+        return (0, 1, " ".join(str(x) for x in val).lower())
+    return (0, 1, str(val).lower())
 
 
 def run_ledger_query(
@@ -643,14 +671,16 @@ def format_result_text(result: LedgerResult) -> str:
     if result.mode == "LIST":
         lines = []
         for row in result.rows:
-            val = row.values[0] if row.values else row.note.title
-            lines.append(f"- {val}  ({row.note.rel_path})")
+            val = sanitize_terminal_text(row.values[0] if row.values else row.note.title)
+            rel = sanitize_terminal_text(row.note.rel_path)
+            lines.append(f"- {val}  ({rel})")
         return "\n".join(lines)
 
-    headers = [col.label for col in result.columns]
+    headers = [sanitize_terminal_text(col.label) for col in result.columns]
+    clean_rows = [[sanitize_terminal_text(val) for val in row.values] for row in result.rows]
     widths = [len(h) for h in headers]
-    for row in result.rows:
-        for idx, val in enumerate(row.values):
+    for row_vals in clean_rows:
+        for idx, val in enumerate(row_vals):
             widths[idx] = max(widths[idx], min(len(val), 48))
 
     def clip(text: str, width: int) -> str:
@@ -661,8 +691,8 @@ def format_result_text(result: LedgerResult) -> str:
     header_line = "  ".join(clip(h, widths[i]) for i, h in enumerate(headers))
     rule_line = "  ".join("─" * widths[i] for i in range(len(headers)))
     body_lines = [
-        "  ".join(clip(val, widths[i]) for i, val in enumerate(row.values))
-        for row in result.rows
+        "  ".join(clip(val, widths[i]) for i, val in enumerate(row_vals))
+        for row_vals in clean_rows
     ]
     return "\n".join([header_line, rule_line, *body_lines])
 

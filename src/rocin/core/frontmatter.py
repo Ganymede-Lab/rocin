@@ -13,6 +13,64 @@ except ImportError:  # pragma: no cover - fallback when PyYAML is unavailable
 FRONTMATTER_RE = re.compile(r"\A(---\r?\n)((?:.*?\r?\n)?)(---(?:\r?\n|\Z))", re.DOTALL)
 INLINE_TAG_RE = re.compile(r"(?<!\w):[a-zA-Z][a-zA-Z0-9_-]*")
 
+MAX_YAML_BYTES = 512_000
+MAX_YAML_NODES = 10_000
+
+_ANSI_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+_ANSI_CSI_RE = re.compile(r"(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]")
+_ANSI_ESC_RE = re.compile(r"\x1b[@-Z\\-_]")
+_CTRL_CHARS_RE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
+
+
+def sanitize_terminal_text(text: str) -> str:
+    """Strip ANSI/OSC escape sequences and C0/C1 control characters from untrusted text."""
+    cleaned = _ANSI_OSC_RE.sub("", text)
+    cleaned = _ANSI_CSI_RE.sub("", cleaned)
+    cleaned = _ANSI_ESC_RE.sub("", cleaned)
+    return _CTRL_CHARS_RE.sub("", cleaned)
+
+
+if yaml is not None:
+
+    class _NoAliasSafeLoader(yaml.SafeLoader):  # type: ignore[misc]
+        """YAML SafeLoader that rejects aliases (anti-billion-laughs) and caps total nodes."""
+
+        max_nodes: int = MAX_YAML_NODES
+
+        def __init__(self, stream: Any) -> None:
+            super().__init__(stream)
+            self._node_count = 0
+
+        def compose_node(self, parent: Any, index: Any) -> Any:
+            if self.check_event(yaml.AliasEvent):
+                raise yaml.YAMLError("YAML aliases are disallowed for security.")
+            self._node_count += 1
+            if self._node_count > self.max_nodes:
+                raise yaml.YAMLError(f"YAML document exceeds node limit ({self.max_nodes}).")
+            return super().compose_node(parent, index)
+
+
+def safe_load_yaml(
+    raw: str,
+    *,
+    max_bytes: int = MAX_YAML_BYTES,
+    max_nodes: int = MAX_YAML_NODES,
+) -> Any:
+    """Safely parse YAML with byte-size limit, alias rejection, node cap, and recursion guard."""
+    if yaml is None:
+        return None
+    if len(raw.encode("utf-8", errors="ignore")) > max_bytes:
+        raise ValueError(f"YAML input exceeds size limit ({max_bytes} bytes).")
+
+    class _BoundedLoader(_NoAliasSafeLoader):
+        pass
+
+    _BoundedLoader.max_nodes = max_nodes
+    try:
+        return yaml.load(raw, Loader=_BoundedLoader)
+    except RecursionError as exc:
+        raise ValueError("YAML nesting depth exceeded.") from exc
+
 
 def sanitize_tag(raw_tag: str) -> str:
     cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "", raw_tag.lstrip(":"))
@@ -61,11 +119,11 @@ def parse_document(content: str) -> tuple[dict[str, Any], str, bool]:
 
     if yaml is not None:
         try:
-            loaded = yaml.safe_load(raw_yaml)
+            loaded = safe_load_yaml(raw_yaml)
             if isinstance(loaded, dict):
                 return dict(loaded), body, True
             return {}, body, True
-        except (yaml.YAMLError, ValueError, TypeError):
+        except (yaml.YAMLError, ValueError, TypeError, RecursionError):
             return _fallback_parse_yaml(raw_yaml), body, True
     return _fallback_parse_yaml(raw_yaml), body, True
 

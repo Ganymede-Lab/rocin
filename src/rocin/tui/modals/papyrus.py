@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical
@@ -365,10 +366,10 @@ class PapyrusDeckModal(_ThemedModal):
             self.query_one("#deck-status", Static).update(f"Table query error: {exc}")
             return
         self._table_result = res
-        for col in res.columns:
-            table.add_column(col.label, key=col.field)
+        for col_idx, col in enumerate(res.columns):
+            table.add_column(Text(col.label), key=f"{col_idx}:{col.field}")
         for idx, row in enumerate(res.rows):
-            table.add_row(*row.values, key=str(idx))
+            table.add_row(*(Text(v) for v in row.values), key=str(idx))
 
     def _persist_meta_if_changed(self) -> bool:
         if not self._changed:

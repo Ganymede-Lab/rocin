@@ -11,6 +11,7 @@ from rocin.core.ledger import (  # noqa: F401
     DataviewResult,
     DataviewRow,
     DataviewSyntaxError,
+    LedgerBlock,
     LedgerColumn,
     LedgerResult,
     LedgerRow,
@@ -18,12 +19,13 @@ from rocin.core.ledger import (  # noqa: F401
     ParsedQuery,
     extract_dataview_blocks,
     extract_ledger_blocks,
+    extract_ledger_blocks_with_titles,
     format_cell_value,
     format_result_json,
     format_result_text,
     get_note_field,
-    interpolate_this,
     parse_query,
     run_dataview_query,
     run_ledger_query,
 )
+from rocin.core.papyrus import interpolate_this  # noqa: F401

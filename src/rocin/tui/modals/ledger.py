@@ -6,6 +6,7 @@ import shlex
 from pathlib import Path
 from typing import Any
 
+from rich.text import Text
 from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical
@@ -115,10 +116,10 @@ class LedgerModal(_ThemedModal):
             return
 
         self._result = result
-        for col in result.columns:
-            table.add_column(col.label, key=col.field)
+        for col_idx, col in enumerate(result.columns):
+            table.add_column(Text(col.label), key=f"{col_idx}:{col.field}")
         for idx, row in enumerate(result.rows):
-            table.add_row(*row.values, key=str(idx))
+            table.add_row(*(Text(v) for v in row.values), key=str(idx))
 
         count = len(result.rows)
         noun = "note" if count == 1 else "notes"

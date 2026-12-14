@@ -7,7 +7,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from rocin.core.workspace import Workspace, atomic_write_text, slugify
+from rocin.core.workspace import (
+    Workspace,
+    atomic_write_text,
+    ensure_no_symlink_components,
+    slugify,
+)
 
 
 @dataclass
@@ -26,9 +31,12 @@ class Snapshot:
 
 
 def _scene_snapshot_dir(workspace: Workspace, note_path: Path) -> tuple[str, Path]:
+    ensure_no_symlink_components(workspace.snapshots_dir, workspace.base_dir, allow_root=False)
     rel = note_path.resolve().relative_to(workspace.base_dir.resolve()).as_posix()
     key = slugify(rel.removesuffix(".md").replace("/", "__"))
-    return key, workspace.snapshots_dir / key
+    snap_dir = workspace.snapshots_dir / key
+    ensure_no_symlink_components(snap_dir, workspace.snapshots_dir, allow_root=False)
+    return key, snap_dir
 
 
 def create_snapshot(workspace: Workspace, note_path: Path, label: str = "") -> Snapshot:
@@ -93,18 +101,21 @@ def list_snapshots(workspace: Workspace, note_path: Path) -> list[Snapshot]:
 
 
 def _ensure_snapshot_inside(workspace: Workspace, snapshot: Snapshot) -> Path:
-    if snapshot.path.is_symlink():
-        raise ValueError(f"Refusing to read symlink snapshot: {snapshot.path}")
-    resolved = snapshot.path.resolve()
-    snaps_root = workspace.snapshots_dir.resolve()
-    if snaps_root not in resolved.parents:
-        raise ValueError(f"Refusing to read snapshot outside .snapshots/: {resolved}")
-    return resolved
+    ensure_no_symlink_components(workspace.snapshots_dir, workspace.base_dir, allow_root=False)
+    return ensure_no_symlink_components(snapshot.path, workspace.snapshots_dir, allow_root=False)
 
 
-def diff_snapshot(snapshot: Snapshot, current_path: Path) -> str:
-    if snapshot.path.is_symlink() or current_path.is_symlink():
-        raise ValueError("Refusing to diff symlinked file.")
+def diff_snapshot(snapshot: Snapshot, current_path: Path, workspace: Workspace | None = None) -> str:
+    if (
+        snapshot.path.is_symlink()
+        or snapshot.path.parent.is_symlink()
+        or snapshot.path.parent.parent.is_symlink()
+        or current_path.is_symlink()
+    ):
+        raise ValueError("Refusing to diff symlinked file or directory.")
+    if workspace is not None:
+        _ensure_snapshot_inside(workspace, snapshot)
+        workspace.ensure_inside_workspace(current_path, allow_global_templates=False)
     snap_lines = snapshot.path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
     curr_lines = current_path.read_text(encoding="utf-8", errors="replace").splitlines(keepends=True)
     diff = difflib.unified_diff(
@@ -124,4 +135,5 @@ def restore_snapshot(workspace: Workspace, snapshot: Snapshot, target_path: Path
     backup = create_snapshot(workspace, resolved, label="pre-restore")
     snap_content = snap_resolved.read_text(encoding="utf-8", errors="replace")
     atomic_write_text(resolved, snap_content)
+    workspace.invalidate_cache(resolved)
     return backup

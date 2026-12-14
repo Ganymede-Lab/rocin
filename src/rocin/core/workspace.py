@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import tempfile
 from dataclasses import dataclass
 from datetime import datetime
@@ -17,6 +18,7 @@ from rocin.core.frontmatter import (
     inject_tags_into_rendered,
     parse_document,
     render_template,
+    safe_load_yaml,
     sanitize_tag,
 )
 from rocin.core.icloud import (
@@ -40,6 +42,42 @@ DEFAULT_ROOT_DIR = ICLOUD_DOCS_DIR / "Scribe"
 LOCAL_FALLBACK_ROOT_DIR = Path.home() / "Rocin"
 LOCAL_SETTINGS_PATH = Path.home() / ".config" / "rocin" / "settings.yaml"
 STORAGE_MODES = ("auto", "icloud", "local", "custom")
+MAX_NOTE_BYTES = 5 * 1024 * 1024
+RESERVED_NON_NOTE_DIRS = frozenset({"templates", "schemas", "exports", "projects"})
+
+
+def ensure_no_symlink_components(
+    path: Path, root: Path, *, allow_root: bool = False
+) -> Path:
+    """Verify path has no symlink components under root and strictly stays inside root."""
+    if root.is_symlink():
+        raise ValueError(f"Refusing symlinked workspace root: {root}")
+    if path.is_symlink():
+        raise ValueError(f"Refusing to access symlink: {path}")
+
+    root_resolved = root.resolve()
+    rel: Path | None = None
+    for base in (root, root_resolved):
+        try:
+            rel = path.relative_to(base)
+            walk_base = base
+            break
+        except ValueError:
+            continue
+
+    if rel is not None:
+        current = walk_base
+        for part in rel.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError(f"Refusing path through symlinked directory: {current}")
+
+    resolved = path.resolve()
+    if allow_root and resolved == root_resolved:
+        return resolved
+    if root_resolved not in resolved.parents:
+        raise ValueError(f"Refusing to access path outside root ({root_resolved}): {resolved}")
+    return resolved
 
 BUILTIN_DIRS = {
     "entry": "entries",
@@ -154,8 +192,8 @@ def load_local_settings() -> dict[str, Any]:
     if path.is_symlink() or not path.exists() or yaml is None:
         return settings
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, yaml.YAMLError, ValueError, TypeError):
+        loaded = safe_load_yaml(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
         return settings
     if isinstance(loaded, dict):
         mode = str(loaded.get("storage_mode") or "auto").strip().lower()
@@ -274,6 +312,15 @@ def detect_cwd_project(cwd: Path | None = None, root_dir: Path | None = None) ->
 
     while True:
         if current == home or current == root:
+            return None
+        try:
+            st = current.stat()
+        except OSError:
+            return None
+        # Never walk into world-writable sticky dirs (e.g. /tmp) or dirs owned by another user
+        if bool(st.st_mode & stat.S_ISVTX) or bool(st.st_mode & stat.S_IWOTH):
+            return None
+        if hasattr(os, "getuid") and st.st_uid != os.getuid():
             return None
         if is_rocin_project_dir(current):
             return current
@@ -398,6 +445,8 @@ def load_config(root_dir: Path | None = None) -> dict[str, Any]:
     root = root_dir or get_root_dir()
     cfg_path = root / "config.yaml"
     config = dict(DEFAULT_CONFIG)
+    if cfg_path.is_symlink():
+        return config
     if is_icloud_evicted(cfg_path) and not materialize_icloud_file(cfg_path, timeout=2.0):
         return config
     if not cfg_path.exists():
@@ -408,10 +457,10 @@ def load_config(root_dir: Path | None = None) -> dict[str, Any]:
         return config
     if yaml is not None:
         try:
-            loaded = yaml.safe_load(raw)
+            loaded = safe_load_yaml(raw)
             if isinstance(loaded, dict):
                 config.update(loaded)
-        except (yaml.YAMLError, ValueError, TypeError):
+        except (yaml.YAMLError, ValueError, TypeError, RecursionError):
             pass
     return config
 
@@ -561,61 +610,67 @@ class Workspace:
         return self.base_dir / ("draft" if self.is_project else "entries")
 
     def init(self) -> None:
-        """Ensure root templates and workspace directories exist without clobbering .icloud stubs."""
+        """Ensure root templates and workspace directories exist without clobbering .icloud stubs or symlinks."""
         self.root_dir.mkdir(parents=True, exist_ok=True)
-        self.global_templates_dir.mkdir(parents=True, exist_ok=True)
-        for name, content in DEFAULT_TEMPLATES.items():
-            tpl_path = self.global_templates_dir / name
-            if not exists_or_evicted(tpl_path):
-                tpl_path.write_text(content, encoding="utf-8")
+        if not self.global_templates_dir.is_symlink():
+            self.global_templates_dir.mkdir(parents=True, exist_ok=True)
+            for name, content in DEFAULT_TEMPLATES.items():
+                tpl_path = self.global_templates_dir / name
+                if not tpl_path.is_symlink() and not exists_or_evicted(tpl_path):
+                    atomic_write_text(tpl_path, content)
 
         self.base_dir.mkdir(parents=True, exist_ok=True)
         if self.is_project:
             for dirname in ("draft", "characters", "timelines"):
-                (self.base_dir / dirname).mkdir(parents=True, exist_ok=True)
-            scene_tpl = self.global_templates_dir / "scene.md"
-            if not exists_or_evicted(scene_tpl):
-                scene_tpl.write_text(DEFAULT_SCENE_TEMPLATE, encoding="utf-8")
+                sub = self.base_dir / dirname
+                if not sub.is_symlink():
+                    sub.mkdir(parents=True, exist_ok=True)
+            if not self.global_templates_dir.is_symlink():
+                scene_tpl = self.global_templates_dir / "scene.md"
+                if not scene_tpl.is_symlink() and not exists_or_evicted(scene_tpl):
+                    atomic_write_text(scene_tpl, DEFAULT_SCENE_TEMPLATE)
         else:
             for dirname in BUILTIN_DIRS.values():
-                (self.base_dir / dirname).mkdir(parents=True, exist_ok=True)
+                sub = self.base_dir / dirname
+                if not sub.is_symlink():
+                    sub.mkdir(parents=True, exist_ok=True)
 
-        if not exists_or_evicted(self.scratchpad):
-            self.scratchpad.write_text("# Scratchpad\n\n", encoding="utf-8")
+        if not self.scratchpad.is_symlink() and not exists_or_evicted(self.scratchpad):
+            atomic_write_text(self.scratchpad, "# Scratchpad\n\n")
 
-    def ensure_inside_workspace(self, path: Path, allow_global_templates: bool = True) -> Path:
-        if path.is_symlink():
-            raise ValueError(f"Refusing to access symlink: {path}")
-        resolved = path.resolve()
-        base_resolved = self.base_dir.resolve()
-        if resolved == base_resolved or base_resolved in resolved.parents:
-            return resolved
-        if allow_global_templates:
-            for global_dir in (self.global_templates_dir, self.root_dir / "schemas"):
-                g_resolved = global_dir.resolve()
-                if resolved == g_resolved or g_resolved in resolved.parents:
-                    return resolved
-        raise ValueError(f"Refusing to access path outside workspace: {resolved}")
+    def ensure_inside_workspace(self, path: Path, allow_global_templates: bool = False) -> Path:
+        try:
+            return ensure_no_symlink_components(path, self.base_dir, allow_root=False)
+        except ValueError:
+            if not allow_global_templates:
+                raise
+        for global_dir in (self.global_templates_dir, self.root_dir / "schemas"):
+            try:
+                return ensure_no_symlink_components(path, global_dir, allow_root=False)
+            except ValueError:
+                continue
+        raise ValueError(f"Refusing to access path outside workspace: {path}")
 
     def get_kind_dir(self, kind: str) -> Path:
         mapping = PROJECT_BUILTIN_DIRS if self.is_project else BUILTIN_DIRS
         dirname = mapping.get(kind, kind)
         target = self.base_dir / dirname
-        base_resolved = self.base_dir.resolve()
-        target_resolved = target.resolve()
-        if base_resolved not in target_resolved.parents:
-            raise ValueError(f"Refusing to use directory outside workspace: {target}")
+        ensure_no_symlink_components(target, self.base_dir, allow_root=False)
         return target
 
     def discover_templates(self) -> dict[str, Path]:
         """Discover templates from global templates/ plus project overrides (including .icloud stubs)."""
         templates: dict[str, Path] = {}
-        search_dirs = [self.global_templates_dir]
+        search_dirs: list[tuple[Path, Path]] = [(self.global_templates_dir, self.root_dir)]
         if self.is_project and self.templates_dir.exists():
-            search_dirs.append(self.templates_dir)
+            search_dirs.append((self.templates_dir, self.base_dir))
 
-        for directory in search_dirs:
-            if not directory.exists():
+        for directory, root in search_dirs:
+            if not directory.exists() or directory.is_symlink():
+                continue
+            try:
+                ensure_no_symlink_components(directory, root, allow_root=True)
+            except ValueError:
                 continue
             for path in sorted(directory.glob("*.md"), key=lambda p: p.name.lower()):
                 if path.is_symlink() or not path.is_file():
@@ -699,6 +754,21 @@ class Workspace:
                 )
 
         self._cache_misses += 1
+        if st.st_size > MAX_NOTE_BYTES:
+            self._note_cache.pop(resolved, None)
+            return Note(
+                kind=resolved_kind,
+                path=path,
+                rel_path=rel,
+                title=path.stem,
+                tags=[],
+                meta={},
+                body="",
+                content="",
+                mtime=st.st_mtime,
+                word_count=0,
+                evicted=True,
+            )
         try:
             content = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -848,8 +918,12 @@ class Workspace:
         use_project = self.is_project and clean_scope != "global"
         tpl_dir = self.templates_dir if use_project else self.global_templates_dir
         schema_dir = (self.base_dir / "schemas") if use_project else (self.root_dir / "schemas")
+        target_root = self.base_dir if use_project else self.root_dir
+        ensure_no_symlink_components(tpl_dir, target_root, allow_root=True)
+        ensure_no_symlink_components(schema_dir, target_root, allow_root=True)
 
         tpl_path = tpl_dir / f"{name}.md"
+        ensure_no_symlink_components(tpl_path, target_root, allow_root=False)
         if exists_or_evicted(tpl_path):
             raise FileExistsError(f"Papyrus type '{name}' already exists at {tpl_path.name}.")
 
@@ -1002,6 +1076,10 @@ class Workspace:
         return self.load_note(resolved)
 
     def _load_trash_manifest(self) -> dict[str, dict[str, Any]]:
+        try:
+            ensure_no_symlink_components(self.trash_dir, self.base_dir, allow_root=False)
+        except ValueError:
+            return {}
         manifest_path = self.trash_manifest_path
         if manifest_path.is_symlink() or yaml is None:
             return {}
@@ -1010,8 +1088,8 @@ class Workspace:
         if not manifest_path.exists():
             return {}
         try:
-            loaded = yaml.safe_load(manifest_path.read_text(encoding="utf-8", errors="replace"))
-        except (OSError, yaml.YAMLError, ValueError, TypeError):
+            loaded = safe_load_yaml(manifest_path.read_text(encoding="utf-8", errors="replace"))
+        except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
             return {}
         if not isinstance(loaded, dict):
             return {}
@@ -1021,6 +1099,7 @@ class Workspace:
         return {str(k): v for k, v in items.items() if isinstance(v, dict)}
 
     def _save_trash_manifest(self, items: dict[str, dict[str, Any]]) -> None:
+        ensure_no_symlink_components(self.trash_dir, self.base_dir, allow_root=False)
         manifest_path = self.trash_manifest_path
         if not items:
             if manifest_path.exists() and not manifest_path.is_symlink():
@@ -1037,22 +1116,17 @@ class Workspace:
         clean = trashed_name.strip()
         if not clean or "/" in clean or "\\" in clean or clean in {".", ".."} or "\x00" in clean:
             raise ValueError(f"Invalid trashed filename: '{trashed_name}'")
+        ensure_no_symlink_components(self.trash_dir, self.base_dir, allow_root=False)
         candidate = self.trash_dir / clean
-        if candidate.is_symlink():
-            raise ValueError(f"Refusing to operate on symlink in .trash/: {clean}")
-        trash_resolved = self.trash_dir.resolve()
-        resolved = candidate.resolve()
-        try:
-            resolved.relative_to(trash_resolved)
-        except ValueError as exc:
-            raise ValueError(f"Path escapes .trash/: {trashed_name}") from exc
+        ensure_no_symlink_components(candidate, self.trash_dir, allow_root=False)
         return candidate
 
     def trash_note(self, path: Path, in_draft_binder: bool = False) -> Path:
         """Safely archive a note into .trash/ with manifest metadata for 1-key recovery."""
-        resolved = self.ensure_inside_workspace(path)
+        resolved = self.ensure_inside_workspace(path, allow_global_templates=False)
         if resolved == self.scratchpad.resolve():
             raise ValueError("Scratchpad cannot be trashed.")
+        ensure_no_symlink_components(self.trash_dir, self.base_dir, allow_root=False)
         self.trash_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         trashed_at = datetime.now().isoformat(timespec="seconds")
@@ -1168,6 +1242,25 @@ class Workspace:
         entries.sort(key=lambda e: e.trashed_at, reverse=True)
         return entries
 
+    @staticmethod
+    def _is_safe_restore_rel_path(orig_rel: str) -> bool:
+        if not orig_rel or "\x00" in orig_rel:
+            return False
+        candidate = Path(orig_rel)
+        if candidate.is_absolute() or ".." in candidate.parts or len(candidate.parts) < 2:
+            return False
+        if candidate.parts[0].lower() in RESERVED_NON_NOTE_DIRS:
+            return False
+        if any(part.startswith(".") for part in candidate.parts[:-1]):
+            return False
+        leaf = candidate.name
+        lower_leaf = leaf.lower()
+        if lower_leaf.endswith(".md") and not leaf.startswith("."):
+            return True
+        if leaf.startswith(".") and lower_leaf.endswith(".md.icloud") and len(leaf) > len("..md.icloud"):
+            return True
+        return False
+
     def restore_trashed_note(self, trashed_name: str, binder: Any = None) -> Path:
         """Restore a trashed note back to its original folder (and Binder if Draft)."""
         src = self._resolve_trash_file(trashed_name)
@@ -1181,17 +1274,28 @@ class Workspace:
             inferred = re.sub(r"^\d{8}-\d{6}(?:-\d+)?-", "", src.name)
             orig_rel = f"draft/{inferred}"
 
-        rel_candidate = Path(orig_rel)
-        if rel_candidate.is_absolute() or ".." in rel_candidate.parts or "\x00" in orig_rel:
-            rel_candidate = Path("draft") / Path(orig_rel).name
+        if self._is_safe_restore_rel_path(orig_rel):
+            rel_candidate = Path(orig_rel)
+        else:
+            raw_stem = Path(orig_rel).stem or src.stem
+            safe_stem = slugify(raw_stem) if raw_stem else "restored-note"
+            rel_candidate = Path("draft") / f"{safe_stem}.md"
 
         target = self.base_dir / rel_candidate
+        # Validate no symlink traversal and strict workspace confinement BEFORE creating directories
+        ensure_no_symlink_components(target, self.base_dir, allow_root=False)
         target.parent.mkdir(parents=True, exist_ok=True)
-        self.ensure_inside_workspace(target, allow_global_templates=False)
         if exists_or_evicted(target):
             target = self.unique_target_path(target.parent, target.stem)
+            ensure_no_symlink_components(target, self.base_dir, allow_root=False)
 
         os.replace(src, target)
+        try:
+            mode = stat.S_IMODE(target.stat().st_mode)
+            if mode & 0o111:
+                os.chmod(target, mode & ~0o111)
+        except OSError:
+            pass
         manifest.pop(src.name, None)
         self._save_trash_manifest(manifest)
         self.invalidate_cache(target)
@@ -1275,7 +1379,9 @@ class Workspace:
                 rf.seek(-1, os.SEEK_END)
                 needs_leading_newline = rf.read(1) != b"\n"
         prefix = "\n" if needs_leading_newline else ""
-        with self.scratchpad.open("a", encoding="utf-8") as handle:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(self.scratchpad, flags, 0o644)
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(prefix + line)
             handle.flush()
             os.fsync(handle.fileno())

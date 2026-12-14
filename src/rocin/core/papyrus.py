@@ -11,6 +11,7 @@ from rocin.core.ledger import format_cell_value, get_note_field
 from rocin.core.schemas import (
     ALLOWED_WIDGET_TYPES,
     FieldSpec,
+    _safe_int,
     resolve_schema_for_note,
 )
 from rocin.core.snapshots import create_snapshot
@@ -316,21 +317,12 @@ def _parse_widget_item(item: Any) -> FieldSpec | None:
     mode = "value" if (wtype == "progress" and raw_mode == "value") else "words"
     unit = str(item.get("unit") or "").strip()
     if wtype == "progress" and mode == "value":
-        try:
-            max_val = max(1, int(item.get("max", 100)))
-        except (TypeError, ValueError):
-            max_val = 100
+        max_val = max(1, _safe_int(item.get("max", 100), 100))
         default_step = 10 if max_val >= 20 else 1
     else:
-        try:
-            max_val = max(1, min(10, int(item.get("max", 5))))
-        except (TypeError, ValueError):
-            max_val = 5
+        max_val = max(1, min(10, _safe_int(item.get("max", 5), 5)))
         default_step = 250 if wtype == "progress" else 1
-    try:
-        step = max(1, int(item.get("step", default_step)))
-    except (TypeError, ValueError):
-        step = default_step
+    step = max(1, _safe_int(item.get("step", default_step), default_step))
     return FieldSpec(
         name=fname,
         widget=wtype,
@@ -660,7 +652,7 @@ def execute_papyrus_action(
         if spec is None:
             outcome.message = f"Field '{fname}' not found in deck widgets."
             return outcome
-        delta = -1 if int(params.get("delta", 1)) < 0 else 1
+        delta = -1 if _safe_int(params.get("delta", 1), 1) < 0 else 1
         new_val = cycle_widget_value(spec, meta.get(fname), delta, workspace)
         meta[fname] = new_val
         outcome.meta_changed = True

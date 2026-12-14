@@ -2,18 +2,35 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from rocin.core.frontmatter import safe_load_yaml
 from rocin.core.icloud import exists_or_evicted, is_icloud_evicted, materialize_icloud_file
 from rocin.core.workspace import (
     Note,
     Workspace,
     atomic_write_text,
+    ensure_no_symlink_components,
     normalize_template_name,
     validate_template_name,
 )
+
+
+def _safe_int(value: Any, default: int) -> int:
+    if value is None or isinstance(value, bool):
+        return default
+    if isinstance(value, float) and not math.isfinite(value):
+        return default
+    try:
+        num = float(value)
+        if not math.isfinite(num):
+            return default
+        return int(num)
+    except (TypeError, ValueError, OverflowError):
+        return default
 
 try:
     import yaml  # type: ignore
@@ -179,54 +196,55 @@ def _parse_schema_dict(
     title = str(raw_data.get("title") or f"{kind.replace('-', ' ').title()} Properties")
     raw_fields = raw_data.get("fields")
     fields: list[FieldSpec] = []
+    field_entries: list[tuple[str, Any]] = []
     if isinstance(raw_fields, dict):
-        for fname, spec in raw_fields.items():
-            clean_name = str(fname).strip()
-            if not clean_name:
-                continue
-            if not isinstance(spec, dict):
-                fields.append(FieldSpec(name=clean_name))
-                continue
-            widget = str(spec.get("widget") or "text").strip().lower()
-            if widget not in ALLOWED_WIDGET_TYPES:
-                widget = "text"
-            raw_opts = spec.get("options")
-            options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
-            source = str(spec["source"]).strip().lower() if spec.get("source") else None
-            raw_mode = str(spec.get("mode") or "words").strip().lower()
-            mode = "value" if (widget == "progress" and raw_mode == "value") else "words"
-            unit = str(spec.get("unit") or "").strip()
-            if widget == "progress" and mode == "value":
-                try:
-                    max_val = max(1, int(spec.get("max", 100)))
-                except (TypeError, ValueError):
-                    max_val = 100
-                default_step = 10 if max_val >= 20 else 1
-            else:
-                try:
-                    max_val = max(1, min(10, int(spec.get("max", 5))))
-                except (TypeError, ValueError):
-                    max_val = 5
-                default_step = 250 if widget == "progress" else 1
-            try:
-                step = max(1, int(spec.get("step", default_step)))
-            except (TypeError, ValueError):
-                step = default_step
-            fields.append(
-                FieldSpec(
-                    name=clean_name,
-                    widget=widget,
-                    label=str(spec.get("label") or ""),
-                    options=options,
-                    source=source,
-                    default=spec.get("default"),
-                    max_value=max_val,
-                    step=step,
-                    required=bool(spec.get("required", False)),
-                    mode=mode,
-                    unit=unit,
-                )
+        field_entries = [(str(k).strip(), v) for k, v in raw_fields.items()]
+    elif isinstance(raw_fields, list):
+        for item in raw_fields:
+            if isinstance(item, dict):
+                fname = str(item.get("key") or item.get("name") or item.get("field") or "").strip()
+                if fname:
+                    field_entries.append((fname, item))
+            elif isinstance(item, str) and item.strip():
+                field_entries.append((item.strip(), {}))
+
+    for clean_name, spec in field_entries:
+        if not clean_name:
+            continue
+        if not isinstance(spec, dict):
+            fields.append(FieldSpec(name=clean_name))
+            continue
+        widget = str(spec.get("widget") or spec.get("type") or "text").strip().lower()
+        if widget not in ALLOWED_WIDGET_TYPES:
+            widget = "text"
+        raw_opts = spec.get("options")
+        options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
+        source = str(spec["source"]).strip().lower() if spec.get("source") else None
+        raw_mode = str(spec.get("mode") or "words").strip().lower()
+        mode = "value" if (widget == "progress" and raw_mode == "value") else "words"
+        unit = str(spec.get("unit") or "").strip()
+        if widget == "progress" and mode == "value":
+            max_val = max(1, _safe_int(spec.get("max", 100), 100))
+            default_step = 10 if max_val >= 20 else 1
+        else:
+            max_val = max(1, min(10, _safe_int(spec.get("max", 5), 5)))
+            default_step = 250 if widget == "progress" else 1
+        step = max(1, _safe_int(spec.get("step", default_step), default_step))
+        fields.append(
+            FieldSpec(
+                name=clean_name,
+                widget=widget,
+                label=str(spec.get("label") or ""),
+                options=options,
+                source=source,
+                default=spec.get("default"),
+                max_value=max_val,
+                step=step,
+                required=bool(spec.get("required", False)),
+                mode=mode,
+                unit=unit,
             )
+        )
     papyrus = raw_data.get("papyrus") if isinstance(raw_data.get("papyrus"), dict) else None
     return NoteSchema(
         kind=kind,
@@ -246,9 +264,9 @@ def _load_yaml_file(path: Path) -> dict[str, Any] | None:
     if not path.exists() or yaml is None:
         return None
     try:
-        loaded = yaml.safe_load(path.read_text(encoding="utf-8", errors="replace"))
+        loaded = safe_load_yaml(path.read_text(encoding="utf-8", errors="replace"))
         return loaded if isinstance(loaded, dict) else None
-    except (OSError, yaml.YAMLError, ValueError, TypeError):
+    except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
         return None
 
 
@@ -267,12 +285,16 @@ def discover_schemas(workspace: Workspace) -> dict[str, NoteSchema]:
         for kind, data in BUILTIN_SCHEMAS.items()
     }
 
-    layers: list[tuple[str, Path]] = [("global", global_schemas_dir(workspace))]
+    layers: list[tuple[str, Path, Path]] = [("global", global_schemas_dir(workspace), workspace.root_dir)]
     if workspace.is_project:
-        layers.append(("project", project_schemas_dir(workspace)))
+        layers.append(("project", project_schemas_dir(workspace), workspace.base_dir))
 
-    for origin, directory in layers:
-        if not directory.exists():
+    for origin, directory, root in layers:
+        if not directory.exists() or directory.is_symlink():
+            continue
+        try:
+            ensure_no_symlink_components(directory, root, allow_root=True)
+        except ValueError:
             continue
         for ext in ("*.yaml", "*.yml"):
             for path in sorted(directory.glob(ext), key=lambda p: p.name.lower()):
@@ -342,8 +364,11 @@ def create_schema_file(workspace: Workspace, raw_kind: str, overwrite: bool = Fa
     if err or kind is None:
         raise ValueError(err or f"Invalid schema kind '{raw_kind}'.")
     target_dir = project_schemas_dir(workspace) if workspace.is_project else global_schemas_dir(workspace)
+    target_root = workspace.base_dir if workspace.is_project else workspace.root_dir
+    ensure_no_symlink_components(target_dir, target_root, allow_root=True)
     target_dir.mkdir(parents=True, exist_ok=True)
     path = target_dir / f"{kind}.yaml"
+    ensure_no_symlink_components(path, target_root, allow_root=False)
     if not overwrite and exists_or_evicted(path):
         raise FileExistsError(f"Schema '{kind}' already exists at {path}.")
     atomic_write_text(path, default_schema_yaml(kind))
@@ -362,11 +387,7 @@ def format_widget_value(
         return "[x] yes" if flag else "[ ] no"
 
     if w == "rating":
-        try:
-            num = int(value) if value is not None else 0
-        except (TypeError, ValueError):
-            num = 0
-        num = max(0, min(spec.max_value, num))
+        num = max(0, min(spec.max_value, _safe_int(value, 0)))
         stars = "★" * num + "☆" * (spec.max_value - num)
         return f"{stars} ({num}/{spec.max_value})"
 
@@ -374,11 +395,7 @@ def format_widget_value(
         if spec.mode == "value":
             if value in (None, ""):
                 return f"[░░░░░░░░░░]   0% (0/{spec.max_value:,}{' ' + spec.unit if spec.unit and spec.unit != '%' else ('%' if spec.unit == '%' else '')})"
-            try:
-                cur = int(value)
-            except (TypeError, ValueError):
-                cur = 0
-            cur = max(0, min(spec.max_value, cur))
+            cur = max(0, min(spec.max_value, _safe_int(value, 0)))
             pct = min(100, int((cur / spec.max_value) * 100)) if spec.max_value > 0 else 0
             filled = round(pct / 10)
             bar = "█" * filled + "░" * (10 - filled)
@@ -387,10 +404,7 @@ def format_widget_value(
             suffix = f" {spec.unit}" if spec.unit else ""
             return f"[{bar}] {pct:3d}% ({cur:,}/{spec.max_value:,}{suffix})"
 
-        try:
-            goal = int(value) if value is not None else 0
-        except (TypeError, ValueError):
-            goal = 0
+        goal = _safe_int(value, 0)
         if goal <= 0:
             return f"(no goal set · {word_count:,}w)"
         pct = min(100, int((word_count / goal) * 100))
@@ -429,17 +443,12 @@ def cycle_widget_value(
         return not bool(current)
 
     if w == "rating":
-        try:
-            num = int(current) if current is not None else 0
-        except (TypeError, ValueError):
-            num = 0
+        num = _safe_int(current, 0)
         return max(0, min(spec.max_value, num + (1 if delta >= 0 else -1)))
 
     if w in ("number", "progress"):
-        try:
-            base = int(current) if current not in (None, "") else (int(spec.default) if spec.default is not None else 0)
-        except (TypeError, ValueError):
-            base = 0
+        default_num = _safe_int(spec.default, 0)
+        base = _safe_int(current, default_num) if current not in (None, "") else default_num
         next_val = base + (spec.step if delta >= 0 else -spec.step)
         if w == "progress":
             if spec.mode == "value":
@@ -597,15 +606,9 @@ def format_papyrus_hud_fields(
                 mode = "value" if (wtype == "progress" and raw_mode == "value") else "words"
                 unit = str(item.get("unit") or "").strip()
                 if wtype == "progress" and mode == "value":
-                    try:
-                        max_val = max(1, int(item.get("max", 100)))
-                    except (TypeError, ValueError):
-                        max_val = 100
+                    max_val = max(1, _safe_int(item.get("max", 100), 100))
                 else:
-                    try:
-                        max_val = max(1, min(10, int(item.get("max", 5))))
-                    except (TypeError, ValueError):
-                        max_val = 5
+                    max_val = max(1, min(10, _safe_int(item.get("max", 5), 5)))
                 field_map[fname] = FieldSpec(
                     name=fname,
                     widget=wtype,

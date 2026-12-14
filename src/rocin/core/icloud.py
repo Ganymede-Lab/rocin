@@ -12,6 +12,16 @@ from pathlib import Path
 # macOS FileProvider marks offloaded iCloud Drive files with SF_DATALESS (0x40000000).
 # Reading a dataless file while offline blocks the kernel and raises TimeoutError (Errno 60).
 SF_DATALESS: int = getattr(stat, "SF_DATALESS", 0x40000000)
+ICLOUD_DOCS_ROOT: Path = Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
+
+
+def _is_under_icloud_drive(path: Path) -> bool:
+    try:
+        resolved = path.expanduser().resolve()
+        icloud_root = ICLOUD_DOCS_ROOT.expanduser().resolve()
+    except OSError:
+        return False
+    return resolved == icloud_root or icloud_root in resolved.parents
 
 
 def is_dataless_file(path: Path) -> bool:
@@ -89,6 +99,9 @@ def materialize_icloud_file(path: Path, timeout: float = 4.0) -> bool:
     else:
         stub = icloud_placeholder_for(path)
         if stub.is_symlink() or not stub.exists():
+            return False
+        # Do not stall calling brctl on committed fake .icloud files outside iCloud Drive
+        if not _is_under_icloud_drive(stub):
             return False
         target = stub
 

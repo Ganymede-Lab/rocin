@@ -44,9 +44,15 @@ class TestDemoProject(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(created)
         self.assertEqual(ws.project, DEMO_PROJECT_NAME)
 
-        # Schemas validate cleanly with zero issues
+        # Schemas validate cleanly with zero issues and custom list-style schemas parse their fields
         issues = validate_workspace_schemas(ws)
         self.assertEqual(issues, [])
+        from rocin.core import discover_schemas
+        schemas = discover_schemas(ws)
+        self.assertIn("steeds", schemas)
+        self.assertGreaterEqual(len(schemas["steeds"].fields), 4)
+        self.assertIn("places", schemas)
+        self.assertGreaterEqual(len(schemas["places"].fields), 3)
 
         # Hierarchical Binder has Start Here guide, Part I folder, and Manuscript Ledger
         binder = Binder(ws)
@@ -73,12 +79,16 @@ class TestDemoProject(unittest.IsolatedAsyncioTestCase):
         self.assertIn("The Knight of La Mancha", sources)
         self.assertIn("The Windmills of Montiel", sources)
 
-        # Dual-window Papyrus Deck on Scene 1 with working actions
+        # Dual-window Papyrus Deck on Scene 1 with working tables and actions
         s1 = ws.load_note(ws.draft_dir / "01-the-knight-of-la-mancha.md")
         windows = resolve_papyrus_windows(ws, s1)
         self.assertEqual([w.title for w in windows], ["Scene Desk", "Research Hub"])
         self.assertEqual(len(windows[0].actions), 3)
         self.assertEqual(len(windows[1].actions), 2)
+        self.assertEqual(windows[0].tables[0].label, "Draft Scenes")
+        self.assertEqual(windows[0].actions[0].params.get("target"), "{{this.pov}}")
+        self.assertEqual(windows[1].tables[0].label, "World & Lore")
+        self.assertEqual(windows[1].actions[1].params.get("target"), "{{this.pov}}")
 
         # Idempotent by default (does not overwrite user edits)
         s1.path.write_text(s1.content + "\nCustom user line.\n", encoding="utf-8")

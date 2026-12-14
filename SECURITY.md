@@ -13,18 +13,19 @@ Rocin is currently in active pre-1.0 development. Security fixes are applied to 
 
 ## Security Architecture & Threat Model
 
-Rocin is designed as a **local-first, offline-capable terminal word processor**. Because writers store unpublished manuscripts, notes, and personal research in Rocin, its security posture prioritizes local filesystem integrity and strict network isolation:
+Rocin is designed as a **local-first, offline-capable terminal word processor** that can open both user-managed workspaces (iCloud Drive / `~/Rocin` / custom folders) and **arbitrary local folders or cloned Git repositories** (`rocin .`, `scribe -C <path>`). Because writers store unpublished manuscripts and may also open shared or third-party repositories, Rocin's security posture prioritizes strict workspace confinement and safe declarative parsing:
 
 * **Zero Network Calls & Zero Telemetry:** Rocin makes no outbound HTTP/HTTPS requests, collects no usage analytics, and requires no user accounts or API keys.
-* **Hardcoded Storage Boundary:** Syncing relies exclusively on the OS-managed local iCloud Drive path (`~/Library/Mobile Documents/com~apple~CloudDocs`) rather than user-configurable remote endpoints or custom cloud credentials.
-* **Plain-Text & Safe Parsing:** All manuscripts, binders, and metadata are stored as local Markdown (`.md`) and YAML files. Configuration and frontmatter parsing strictly avoids unsafe deserialization or arbitrary code execution.
-* **No External Plugin Execution:** Themes, layouts, and schemas are declarative (YAML/CSS) and do not execute third-party scripts.
+* **Strict Workspace & Symlink Confinement:** All note reads/writes, Draft Binder entries (`binder.yaml`), snapshots (`.snapshots/`), exports (`exports/`), templates, schemas, and Trash restores (`.trash/manifest.yaml`) are strictly confined to the active workspace, refuse both leaf symlinks and symlinked subdirectories, block hidden directories (e.g. `.git/`, `.env`) and non-`.md` targets in Binder/Trash restore, and strip executable permission bits on restored files.
+* **Untrusted Cloned-Repo Safety:** Opening a cloned Git repository does not execute hooks, scripts, or shell commands. Read-only `scribe` CLI commands (`list`, `find`, `query`, `schemas list/validate`, `templates list`, `snapshots`, `trash list`) do not write to the workspace, automatic `trash_retention_days` purging is skipped on external Git repos, and `detect_cwd_project()` refuses world-writable sticky directories (`/tmp`) or directories owned by another user.
+* **Plain-Text & Bounded Safe Parsing:** YAML parsing rejects aliases/anchors (mitigating YAML "billion laughs" bombs), caps node count, byte size, and nesting depth, guards non-finite floats (`.inf`/`NaN`), and uses strictly linear-time regexes for Ledger headings and `[[WikiLinks]]`.
+* **No External Plugin Execution & Hardened Output:** Ledger queries and Papyrus Deck actions are strictly declarative (zero `eval()`, zero `shell=True`, allowlisted actions with bounded non-recursive batches). Built-in HTML/CSS/Typst compilation escapes prose/metadata, Pandoc runs with `--sandbox -f markdown-raw_html-raw_tex-yaml_metadata_block` and timeouts, TUI `DataTable`/labels disable Rich markup parsing, and `scribe` CLI output strips ANSI/OSC terminal escape sequences.
 
 ### Out of Scope
 Because Rocin operates entirely on local files without a network daemon, the following fall outside Rocin's threat boundary and rely on host OS protections:
-* Physical access to an unlocked macOS session or unencrypted disk (use **FileVault**).
+* Physical access to an unlocked OS session or unencrypted disk (use **FileVault** / full-disk encryption).
 * Apple ID / iCloud account compromise (use **2FA** and **Advanced Data Protection**).
-* Malicious modifications made directly to `.md` or `.yaml` files by other local processes running under the same user account.
+* Malicious local code already executing under the same user account outside Rocin.
 
 ---
 

@@ -205,7 +205,10 @@ class RocinApp(App[None]):
     def on_mount(self) -> None:
         self._apply_theme()
         self._apply_layout_visibility()
-        purged, _ = self.workspace.apply_trash_retention()
+        if self.workspace.is_external and self.workspace.is_git_repo:
+            purged = 0
+        else:
+            purged, _ = self.workspace.apply_trash_retention()
         self._rebuild_binder_tree()
         self._open_initial_document()
         self._refresh_chrome()
@@ -1613,7 +1616,10 @@ class RocinApp(App[None]):
                 elif mode == "theme":
                     self.cmd_cycle_theme()
             if outcome.run_query:
-                self._open_dataview_modal(context_note=note, note_queries=[outcome.run_query])
+                self._open_dataview_modal(
+                    context_note=note,
+                    note_blocks=[LedgerBlock(title="Deck Query", query=outcome.run_query)],
+                )
             if outcome.message:
                 self._set_message(outcome.message)
 
@@ -1640,7 +1646,8 @@ class RocinApp(App[None]):
         self.zen_mode = False
         ref = self.query_one("#reference-editor", RocinEditor)
         if self.show_reference and ref.file_path is None:
-            ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
+            if self._ensure_local_file(self.workspace.scratchpad) and self.workspace.scratchpad.exists():
+                ref.load_file(self.workspace.scratchpad, show_frontmatter=False)
         self._apply_layout_visibility()
         self._save_preferences()
         self._refresh_chrome()

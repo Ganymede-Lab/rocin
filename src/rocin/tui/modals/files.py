@@ -259,6 +259,7 @@ class TrashModal(_ThemedModal):
             )
 
     async def on_mount(self) -> None:
+        self._apply_active_theme()
         await self._reload()
 
     async def _reload(self) -> None:

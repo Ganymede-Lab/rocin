@@ -6,13 +6,19 @@ import html
 import re
 import shutil
 import subprocess
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
 from rocin.core.binder import Binder
 from rocin.core.frontmatter import parse_document
 from rocin.core.icloud import is_icloud_evicted, materialize_icloud_file
-from rocin.core.workspace import Workspace, atomic_write_text, slugify
+from rocin.core.workspace import (
+    Workspace,
+    atomic_write_text,
+    ensure_no_symlink_components,
+    slugify,
+)
 
 
 def detect_compile_backends() -> dict[str, bool]:
@@ -241,16 +247,34 @@ def _compile_with_typst(
         else:
             typ_lines.append(_escape_typst_markup(s) + "\n")
 
-    tmp_typ = out_path.with_suffix(".typ")
-    atomic_write_text(tmp_typ, "\n".join(typ_lines))
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        prefix=".rocin-compile-",
+        suffix=".typ",
+        dir=out_path.parent,
+        delete=False,
+    ) as tmp_handle:
+        tmp_handle.write("\n".join(typ_lines))
+        tmp_typ = Path(tmp_handle.name)
     try:
         res = subprocess.run(
-            [typst_bin, "compile", "--root", str(root_dir.resolve()), str(tmp_typ), str(out_path)],
+            [
+                typst_bin,
+                "compile",
+                "--root",
+                str(root_dir.resolve()),
+                str(tmp_typ.resolve()),
+                str(out_path.resolve()),
+            ],
             capture_output=True,
             text=True,
+            timeout=60,
         )
         if res.returncode != 0:
             raise RuntimeError(f"Typst compile failed: {res.stderr.strip()}")
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Typst compile timed out after 60 seconds.") from exc
     finally:
         tmp_typ.unlink(missing_ok=True)
 
@@ -261,11 +285,23 @@ def _compile_with_pandoc(md_path: Path, out_path: Path) -> None:
         raise RuntimeError(
             "Pandoc is not installed. Install it via `brew install pandoc` or compile to markdown/html."
         )
-    res = subprocess.run(
-        [pandoc_bin, "--sandbox", str(md_path.resolve()), "-o", str(out_path.resolve())],
-        capture_output=True,
-        text=True,
-    )
+    try:
+        res = subprocess.run(
+            [
+                pandoc_bin,
+                "--sandbox",
+                "-f",
+                "markdown-raw_html-raw_tex-yaml_metadata_block",
+                str(md_path.resolve()),
+                "-o",
+                str(out_path.resolve()),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RuntimeError("Pandoc compile timed out after 60 seconds.") from exc
     if res.returncode != 0:
         raise RuntimeError(f"Pandoc compile failed: {res.stderr.strip()}")
 
@@ -295,12 +331,19 @@ def compile_manuscript(
         "epub": ".epub",
     }
     if output_path is None:
+        ensure_no_symlink_components(workspace.exports_dir, workspace.base_dir, allow_root=False)
         workspace.exports_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y%m%d-%H%M")
         output_path = workspace.exports_dir / f"{slugify(doc_title)}-{stamp}{ext_map[norm_fmt]}"
+        ensure_no_symlink_components(output_path, workspace.exports_dir, allow_root=False)
     else:
         output_path = output_path.expanduser()
+        if output_path.is_symlink():
+            raise ValueError(f"Refusing to compile through symlink: {output_path}")
         output_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if output_path.is_symlink():
+        raise ValueError(f"Refusing to compile through symlink: {output_path}")
 
     if norm_fmt == "markdown":
         atomic_write_text(output_path, md_text)
@@ -316,8 +359,16 @@ def compile_manuscript(
         return output_path
 
     if shutil.which("pandoc"):
-        tmp_md = output_path.with_suffix(".compile.tmp.md")
-        atomic_write_text(tmp_md, md_text)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            prefix=".rocin-compile-",
+            suffix=".md",
+            dir=output_path.parent,
+            delete=False,
+        ) as tmp_handle:
+            tmp_handle.write(md_text)
+            tmp_md = Path(tmp_handle.name)
         try:
             _compile_with_pandoc(tmp_md, output_path)
         finally:

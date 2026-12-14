@@ -272,15 +272,15 @@ papyrus:
   windows:
     - title: Scene Desk
       widgets: [status, pov, word_goal, tension, act]
-      table:
-        title: Draft Scenes
-        query: TABLE title, status, pov, word_count FROM draft
-        on_select: open_main
+      tables:
+        - label: Draft Scenes
+          query: TABLE title, status, pov, word_count FROM draft
+          on_select: open_main
       actions:
         - key: "1"
           label: Open POV in Ref
           action: open_reference
-          field: pov
+          target: "{{this.pov}}"
         - key: "2"
           label: Mark Final + Snapshot
           action: batch
@@ -296,19 +296,19 @@ papyrus:
           text: "\\n* * *\\n"
     - title: Research Hub
       widgets: [pov, status]
-      table:
-        title: World & Lore
-        query: TABLE title, kind, status FROM * WHERE kind != "scene" SORT kind ASC, title ASC
-        on_select: open_reference
+      tables:
+        - label: World & Lore
+          query: TABLE title, kind, status FROM * WHERE kind != "scene" SORT kind ASC, title ASC
+          on_select: open_reference
       actions:
         - key: "1"
           label: Open POV in Ref
           action: open_reference
-          field: pov
+          target: "{{this.pov}}"
         - key: "2"
-          label: Insert [[Wiki Link]]
+          label: Insert POV [[Wiki Link]]
           action: insert_link
-          source: "*"
+          target: "{{this.pov}}"
 ---
 
 # The Knight of La Mancha
@@ -428,6 +428,8 @@ def create_demo_project(
     root = (root_dir or get_root_dir()).expanduser()
     project_dir = root / "projects" / clean
 
+    if project_dir.is_symlink():
+        raise ValueError(f"Refusing to overwrite symlinked project directory: {project_dir}")
     if project_dir.exists():
         if not overwrite:
             return Workspace(root_dir=root, project=clean), False

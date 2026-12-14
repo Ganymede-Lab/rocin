@@ -36,13 +36,20 @@ def friendly_display_path(path: Path) -> str:
     return text
 
 
+ALLOWED_EXPORT_EXTENSIONS = frozenset({".md", ".html", ".pdf", ".docx", ".epub"})
+
+
 def open_exported_file(workspace: Workspace, path: Path, reveal: bool = False) -> tuple[bool, str]:
     """Safely open or reveal an exported file inside workspace.exports_dir."""
     try:
+        if workspace.exports_dir.is_symlink():
+            return False, "Refusing to open file inside symlinked exports/."
         resolved = workspace.ensure_inside_workspace(path, allow_global_templates=False)
         exports_resolved = workspace.exports_dir.resolve()
         if exports_resolved not in resolved.parents:
             return False, "Refusing to open file outside exports/."
+        if resolved.suffix.lower() not in ALLOWED_EXPORT_EXTENSIONS:
+            return False, f"Refusing to launch unexpected export file type: {resolved.suffix or '(none)'}"
         if not resolved.exists():
             return False, f"File not found: {resolved.name}"
     except ValueError as exc:
@@ -66,6 +73,9 @@ def open_exported_file(workspace: Workspace, path: Path, reveal: bool = False) -
 
 class _ThemedModal(ModalScreen):
     """Base modal screen that inherits Rocin's active color theme class."""
+
+    def on_mount(self) -> None:
+        self._apply_active_theme()
 
     def _apply_active_theme(self) -> None:
         theme = getattr(self.app, "active_theme", "paper")

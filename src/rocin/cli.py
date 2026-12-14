@@ -56,7 +56,8 @@ from rocin.core import (
     validate_template_name,
     validate_workspace_schemas,
 )
-from rocin.core.frontmatter import parse_where_clauses
+from rocin.core.frontmatter import parse_where_clauses, sanitize_terminal_text
+from rocin.core.workspace import ensure_no_symlink_components
 
 
 def _collect_long_flags(parser: argparse.ArgumentParser) -> set[str]:
@@ -90,8 +91,8 @@ def get_editor_cmd() -> list[str]:
     )
 
 
-def open_in_editor(ws: Workspace, filepath: Path) -> None:
-    resolved = ws.ensure_inside_workspace(filepath)
+def open_in_editor(ws: Workspace, filepath: Path, *, allow_global_templates: bool = False) -> None:
+    resolved = ws.ensure_inside_workspace(filepath, allow_global_templates=allow_global_templates)
     if is_icloud_evicted(resolved) and not materialize_icloud_file(resolved):
         print(
             f"Error: '{resolved.name}' is offloaded in iCloud and could not be downloaded right now.",
@@ -106,7 +107,7 @@ def open_in_editor(ws: Workspace, filepath: Path) -> None:
     subprocess.run(cmd, shell=False, check=False)
 
 
-def _resolve_external_dir(raw_dir: str) -> Workspace:
+def _resolve_external_dir(raw_dir: str, *, readonly: bool = False) -> Workspace:
     candidate = Path(raw_dir).expanduser()
     if candidate.is_symlink():
         print(f"Refusing to open symlinked directory: {candidate}", file=sys.stderr)
@@ -126,14 +127,15 @@ def _resolve_external_dir(raw_dir: str) -> Workspace:
         )
         sys.exit(1)
     ws = Workspace(base_dir=resolved)
-    ws.init()
+    if not readonly:
+        ws.init()
     return ws
 
 
-def _resolve_workspace(args: argparse.Namespace) -> Workspace:
+def _resolve_workspace(args: argparse.Namespace, *, readonly: bool = False) -> Workspace:
     dir_arg = getattr(args, "dir", None)
     if dir_arg:
-        return _resolve_external_dir(dir_arg)
+        return _resolve_external_dir(dir_arg, readonly=readonly)
 
     project = getattr(args, "project", None)
     if project:
@@ -150,17 +152,20 @@ def _resolve_workspace(args: argparse.Namespace) -> Workspace:
                 file=sys.stderr,
             )
             sys.exit(1)
-        ws.init()
+        if not readonly:
+            ws.init()
         return ws
 
     cwd_project = detect_cwd_project()
     if cwd_project is not None:
         ws = Workspace(base_dir=cwd_project)
-        ws.init()
+        if not readonly:
+            ws.init()
         return ws
 
     ws = get_workspace(project=None)
-    ws.init()
+    if not readonly:
+        ws.init()
     return ws
 
 
@@ -238,8 +243,11 @@ def cmd_open(args: argparse.Namespace) -> None:
     kind_width = max(9, max(len(n.kind) for n in matches))
     print(f"Multiple matches for '{args.query}':")
     for idx, n in enumerate(matches, start=1):
-        tags_str = " ".join(n.tags)
-        print(f"  {idx}) [{n.kind:{kind_width}}] {n.title}  {tags_str}  ({n.path.name})")
+        tags_str = sanitize_terminal_text(" ".join(n.tags))
+        clean_title = sanitize_terminal_text(n.title)
+        clean_kind = sanitize_terminal_text(n.kind)
+        clean_name = sanitize_terminal_text(n.path.name)
+        print(f"  {idx}) [{clean_kind:{kind_width}}] {clean_title}  {tags_str}  ({clean_name})")
 
     try:
         choice = input("Open number (or Enter to cancel): ").strip()
@@ -270,7 +278,7 @@ def cmd_quick(args: argparse.Namespace) -> None:
 
 
 def cmd_list(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     tag_filter = sanitize_tag(args.tag) if args.tag else None
     if args.tag and not tag_filter:
         print(f"Invalid tag filter '{args.tag}'.")
@@ -302,13 +310,16 @@ def cmd_list(args: argparse.Namespace) -> None:
     kind_width = max(9, max(len(n.kind) for n in notes))
     for n in notes:
         dt = datetime.fromtimestamp(n.mtime).strftime("%Y-%m-%d %H:%M")
-        tags_str = " ".join(n.tags)
+        tags_str = sanitize_terminal_text(" ".join(n.tags))
         cloud_tag = " [iCloud]" if n.evicted else ""
-        print(f"[{n.kind:{kind_width}}] {dt}  {n.title}{cloud_tag}  {tags_str}  ({n.path.name})")
+        clean_kind = sanitize_terminal_text(n.kind)
+        clean_title = sanitize_terminal_text(n.title)
+        clean_name = sanitize_terminal_text(n.path.name)
+        print(f"[{clean_kind:{kind_width}}] {dt}  {clean_title}{cloud_tag}  {tags_str}  ({clean_name})")
 
 
 def cmd_find(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     where_filters: list[tuple[str, str]] = []
     if args.where:
         try:
@@ -331,12 +342,15 @@ def cmd_find(args: argparse.Namespace) -> None:
 
     kind_width = max(9, max(len(n.kind) for n in matches))
     for n in matches:
-        tags_str = " ".join(n.tags)
-        print(f"[{n.kind:{kind_width}}] {n.title}  {tags_str}  -> {n.path.name}")
+        tags_str = sanitize_terminal_text(" ".join(n.tags))
+        clean_kind = sanitize_terminal_text(n.kind)
+        clean_title = sanitize_terminal_text(n.title)
+        clean_name = sanitize_terminal_text(n.path.name)
+        print(f"[{clean_kind:{kind_width}}] {clean_title}  {tags_str}  -> {clean_name}")
 
 
 def cmd_templates_list(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     templates = ws.discover_templates()
     if not templates:
         print("No templates found.")
@@ -361,6 +375,12 @@ def cmd_templates_new(args: argparse.Namespace) -> None:
         sys.exit(1)
 
     target_dir = ws.templates_dir if ws.is_project else ws.global_templates_dir
+    target_root = ws.base_dir if ws.is_project else ws.root_dir
+    try:
+        ensure_no_symlink_components(target_dir, target_root, allow_root=True)
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
     target_dir.mkdir(parents=True, exist_ok=True)
     tpl_path = target_dir / f"{name}.md"
     if exists_or_evicted(tpl_path):
@@ -376,7 +396,7 @@ def cmd_templates_new(args: argparse.Namespace) -> None:
 
     print(f"Created template {tpl_path}")
     if not args.no_edit:
-        open_in_editor(ws, tpl_path)
+        open_in_editor(ws, tpl_path, allow_global_templates=True)
 
 
 def cmd_templates_edit(args: argparse.Namespace) -> None:
@@ -387,7 +407,7 @@ def cmd_templates_edit(args: argparse.Namespace) -> None:
         available = ", ".join(sorted(templates)) or "(none)"
         print(f"Unknown template '{args.name}'. Available templates: {available}.", file=sys.stderr)
         sys.exit(1)
-    open_in_editor(ws, templates[name])
+    open_in_editor(ws, templates[name], allow_global_templates=True)
 
 
 def _friendly_dir_label(path: Path) -> str:
@@ -558,7 +578,7 @@ def cmd_snapshot(args: argparse.Namespace) -> None:
 
 
 def cmd_snapshots(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     matches = _find_matching_notes(ws, args.query)
     if not matches:
         print(f"No notes matching '{args.query}'.", file=sys.stderr)
@@ -566,10 +586,13 @@ def cmd_snapshots(args: argparse.Namespace) -> None:
     target = matches[0]
     snaps = list_snapshots(ws, target.path)
     if not snaps:
-        print(f"No snapshots for '{target.title}'.")
+        print(f"No snapshots for '{sanitize_terminal_text(target.title)}'.")
         return
     for snap in snaps:
-        print(f"{snap.display_name}  ({snap.size} bytes)  -> {snap.path.name}")
+        print(
+            f"{sanitize_terminal_text(snap.display_name)}  ({snap.size} bytes)  "
+            f"-> {sanitize_terminal_text(snap.path.name)}"
+        )
 
 
 def cmd_compile(args: argparse.Namespace) -> None:
@@ -590,7 +613,7 @@ def cmd_compile(args: argparse.Namespace) -> None:
 
 
 def cmd_query(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     blocks: list[tuple[str | None, str]] = []
     context_note = None
 
@@ -622,12 +645,12 @@ def cmd_query(args: argparse.Namespace) -> None:
             print(format_result_json(res))
         else:
             if label and len(blocks) > 1:
-                print(f"── {label} ──")
+                print(f"── {sanitize_terminal_text(label)} ──")
             print(format_result_text(res))
 
 
 def cmd_schemas_list(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     schemas = discover_schemas(ws)
     if not schemas:
         print("No schemas found.")
@@ -635,7 +658,7 @@ def cmd_schemas_list(args: argparse.Namespace) -> None:
     width = max(len(k) for k in schemas)
     for kind, schema in sorted(schemas.items()):
         widgets = ", ".join(f"{f.name}:{f.widget}" for f in schema.fields) or "(none)"
-        print(f"{kind:{width}}  [{schema.origin:8}]  {widgets}")
+        print(f"{sanitize_terminal_text(kind):{width}}  [{schema.origin:8}]  {sanitize_terminal_text(widgets)}")
 
 
 def cmd_schemas_new(args: argparse.Namespace) -> None:
@@ -647,7 +670,7 @@ def cmd_schemas_new(args: argparse.Namespace) -> None:
         sys.exit(1)
     print(f"Created schema {path}")
     if not args.no_edit:
-        open_in_editor(ws, path)
+        open_in_editor(ws, path, allow_global_templates=True)
 
 
 def cmd_schemas_edit(args: argparse.Namespace) -> None:
@@ -655,7 +678,7 @@ def cmd_schemas_edit(args: argparse.Namespace) -> None:
     kind = normalize_template_name(args.name)
     schemas = discover_schemas(ws)
     if kind in schemas and schemas[kind].path is not None:
-        open_in_editor(ws, schemas[kind].path)
+        open_in_editor(ws, schemas[kind].path, allow_global_templates=True)
         return
     try:
         path = create_schema_file(ws, kind, overwrite=False)
@@ -663,17 +686,21 @@ def cmd_schemas_edit(args: argparse.Namespace) -> None:
         print(str(exc), file=sys.stderr)
         sys.exit(1)
     print(f"Materialized schema to {path}")
-    open_in_editor(ws, path)
+    open_in_editor(ws, path, allow_global_templates=True)
 
 
 def cmd_schemas_validate(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     issues = validate_workspace_schemas(ws, kind_filter=args.kind)
     if not issues:
         print("All notes match their YAML schemas.")
         return
     for issue in issues:
-        print(f"[INVALID] {issue.note_title} ({issue.note_path.name}) · {issue.field}: {issue.message}")
+        print(
+            f"[INVALID] {sanitize_terminal_text(issue.note_title)} "
+            f"({sanitize_terminal_text(issue.note_path.name)}) · "
+            f"{sanitize_terminal_text(issue.field)}: {sanitize_terminal_text(issue.message)}"
+        )
     sys.exit(1)
 
 
@@ -686,17 +713,20 @@ def _format_bytes(num_bytes: int) -> str:
 
 
 def cmd_trash_list(args: argparse.Namespace) -> None:
-    ws = _resolve_workspace(args)
+    ws = _resolve_workspace(args, readonly=True)
     items = ws.list_trash()
     if not items:
         print("Trash is empty.")
         return
     total_bytes = sum(i.size_bytes for i in items)
     for item in items:
-        stamp = item.trashed_at[:16].replace("T", " ")
+        stamp = sanitize_terminal_text(item.trashed_at[:16].replace("T", " "))
         print(
-            f"{stamp}  [{item.kind:9}]  {item.title}  "
-            f"({_format_bytes(item.size_bytes)})  <- {item.original_rel_path}  [{item.trashed_name}]"
+            f"{stamp}  [{sanitize_terminal_text(item.kind):9}]  "
+            f"{sanitize_terminal_text(item.title)}  "
+            f"({_format_bytes(item.size_bytes)})  <- "
+            f"{sanitize_terminal_text(item.original_rel_path)}  "
+            f"[{sanitize_terminal_text(item.trashed_name)}]"
         )
     print(f"\n{len(items)} archived note(s), {_format_bytes(total_bytes)} total.")
 
@@ -760,7 +790,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Lightweight iCloud Markdown CLI tool for Rocin.",
     )
     parser.add_argument("--version", action="version", version=f"scribe (Rocin {__version__})")
-    parser.add_argument("-p", "--project", help="Target a specific Rocin project (or folder path)")
+    parser.add_argument("-p", "--project", help="Target a specific managed Rocin project (use -C for folder paths)")
     parser.add_argument("-C", "--dir", metavar="PATH", help="Run against a standalone project folder or Git repo")
     sub = parser.add_subparsers(dest="command", required=True)
 

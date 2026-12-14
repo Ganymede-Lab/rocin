@@ -10,7 +10,7 @@ from typing import Any
 from rocin.core.schemas import resolve_schema_for_note
 from rocin.core.workspace import Note, Workspace, slugify
 
-WIKILINK_RE = re.compile(r"\[\[([^\]|\r\n]+?)(?:\|([^\]\r\n]+))?\]\]")
+WIKILINK_RE = re.compile(r"\[\[([^\[\]|\r\n]+?)(?:\|([^\[\]\r\n]+))?\]\]")
 
 BACKLINK_SKIP_YAML_KEYS = {
     "type",

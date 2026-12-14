@@ -7,12 +7,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+from rocin.core.frontmatter import safe_load_yaml
 from rocin.core.icloud import (
     find_evicted_markdown,
     is_icloud_evicted,
     materialize_icloud_file,
 )
-from rocin.core.workspace import Workspace, atomic_write_text
+from rocin.core.workspace import (
+    RESERVED_NON_NOTE_DIRS,
+    Workspace,
+    atomic_write_text,
+    ensure_no_symlink_components,
+)
 
 try:
     import yaml  # type: ignore
@@ -21,6 +27,7 @@ except ImportError:  # pragma: no cover
 
 
 MAX_BINDER_DEPTH = 32
+MAX_BINDER_NODES = 5000
 
 
 @dataclass
@@ -44,15 +51,22 @@ class BinderNode:
         return data
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], _depth: int = 0) -> BinderNode:
+    def from_dict(
+        cls, data: dict[str, Any], _depth: int = 0, _counter: list[int] | None = None
+    ) -> BinderNode:
         if _depth > MAX_BINDER_DEPTH:
             raise ValueError(f"Binder nesting exceeds maximum depth ({MAX_BINDER_DEPTH}).")
+        counter = _counter if _counter is not None else [0]
+        counter[0] += 1
+        if counter[0] > MAX_BINDER_NODES:
+            raise ValueError(f"Binder exceeds maximum node count ({MAX_BINDER_NODES}).")
         node_type: Literal["folder", "file"] = (
             "folder" if data.get("type") == "folder" else "file"
         )
+        raw_children = data.get("children", [])
         children = [
-            cls.from_dict(child, _depth=_depth + 1)
-            for child in data.get("children", [])
+            cls.from_dict(child, _depth=_depth + 1, _counter=counter)
+            for child in (raw_children if isinstance(raw_children, list) else [])
             if isinstance(child, dict)
         ]
         return cls(
@@ -79,35 +93,43 @@ class Binder:
         ):
             self._sync_untracked_draft_files()
             return
+        if self.workspace.binder_path.is_symlink():
+            self._sync_untracked_draft_files()
+            return
         if self.workspace.binder_path.exists() and yaml is not None:
             try:
                 raw = self.workspace.binder_path.read_text(encoding="utf-8", errors="replace")
-                data = yaml.safe_load(raw) or {}
+                data = safe_load_yaml(raw) or {}
                 if isinstance(data, dict) and isinstance(data.get("draft"), list):
+                    counter = [0]
                     self.draft = [
-                        BinderNode.from_dict(item)
+                        BinderNode.from_dict(item, _counter=counter)
                         for item in data["draft"]
                         if isinstance(item, dict)
                     ]
-            except (OSError, yaml.YAMLError, ValueError, TypeError):
+            except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
                 self.draft = []
 
         self._prune_missing_files(self.draft)
         self._sync_untracked_draft_files()
 
     def _resolve_safe_node_path(self, rel_path: str) -> Path | None:
-        """Resolve a binder node path strictly inside workspace.base_dir without following symlinks."""
+        """Resolve a binder .md path strictly inside workspace.base_dir without hidden dirs or symlinks."""
         if not rel_path or "\x00" in rel_path:
             return None
         candidate_rel = Path(rel_path)
-        if candidate_rel.is_absolute() or ".." in candidate_rel.parts:
+        if candidate_rel.is_absolute() or ".." in candidate_rel.parts or not candidate_rel.parts:
+            return None
+        if any(part.startswith(".") for part in candidate_rel.parts):
+            return None
+        if len(candidate_rel.parts) >= 2 and candidate_rel.parts[0].lower() in RESERVED_NON_NOTE_DIRS:
+            return None
+        if candidate_rel.suffix.lower() != ".md":
             return None
         full = self.workspace.base_dir / candidate_rel
-        if full.is_symlink():
-            return None
-        base_resolved = self.workspace.base_dir.resolve()
-        full_resolved = full.resolve()
-        if base_resolved not in full_resolved.parents:
+        try:
+            ensure_no_symlink_components(full, self.workspace.base_dir, allow_root=False)
+        except ValueError:
             return None
         return full
 
@@ -122,6 +144,8 @@ class Binder:
                     if is_icloud_evicted(full):
                         # Preserve evicted iCloud scenes in their exact Binder position
                         kept.append(node)
+                    continue
+                if not full.is_file():
                     continue
                 note = self.workspace.load_note(full)
                 node.title = note.title
@@ -351,7 +375,9 @@ class Binder:
                     walk(node.children, depth + 1)
                 elif node.path:
                     full = self._resolve_safe_node_path(node.path)
-                    if full is not None and (full.exists() or is_icloud_evicted(full)):
+                    if full is not None and (
+                        (full.exists() and full.is_file()) or is_icloud_evicted(full)
+                    ):
                         output.append((depth, node.title, full))
 
         walk(self.draft, 1)
