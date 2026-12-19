@@ -12,6 +12,7 @@ from rocin.core.schemas import (
     ALLOWED_WIDGET_TYPES,
     FieldSpec,
     _safe_int,
+    parse_field_spec,
     resolve_schema_for_note,
 )
 from rocin.core.snapshots import create_snapshot
@@ -154,11 +155,33 @@ PAPYRUS_ACTION_PRESETS: dict[str, list[dict[str, Any]]] = {
 }
 
 
-def build_papyrus_preset(preset_name: str, kind: str = "scene") -> dict[str, Any] | None:
+def list_papyrus_presets(workspace: Workspace | None = None) -> list[str]:
+    """Return built-in Papyrus Deck preset names plus custom presets from schemas/presets.yaml."""
+    names = [p for p in PAPYRUS_WINDOW_PRESET_NAMES if p != "custom"]
+    if workspace is not None:
+        from rocin.core.extensibility import discover_papyrus_presets
+
+        for custom_name in sorted(discover_papyrus_presets(workspace)):
+            if custom_name not in names and custom_name not in ("default", "custom"):
+                names.append(custom_name)
+    names.append("custom")
+    return names
+
+
+def build_papyrus_preset(
+    preset_name: str, kind: str = "scene", workspace: Workspace | None = None
+) -> dict[str, Any] | None:
     """Return a clean frontmatter-ready `papyrus:` dict for a named window preset."""
     name = preset_name.strip().lower()
     if name in ("", "default", "custom"):
         return None
+
+    if workspace is not None:
+        from rocin.core.extensibility import discover_papyrus_presets
+
+        custom_presets = discover_papyrus_presets(workspace)
+        if name in custom_presets:
+            return dict(custom_presets[name])
 
     if name == "research-hub":
         return {
@@ -307,35 +330,7 @@ def _parse_widget_item(item: Any) -> FieldSpec | None:
     fname = str(item.get("field") or item.get("name") or "").strip()
     if not fname:
         return None
-    wtype = str(item.get("type") or item.get("widget") or "text").strip().lower()
-    if wtype not in ALLOWED_WIDGET_TYPES:
-        wtype = "text"
-    raw_opts = item.get("options")
-    options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
-    source = str(item["source"]).strip().lower() if item.get("source") else None
-    raw_mode = str(item.get("mode") or "words").strip().lower()
-    mode = "value" if (wtype == "progress" and raw_mode == "value") else "words"
-    unit = str(item.get("unit") or "").strip()
-    if wtype == "progress" and mode == "value":
-        max_val = max(1, _safe_int(item.get("max", 100), 100))
-        default_step = 10 if max_val >= 20 else 1
-    else:
-        max_val = max(1, min(10, _safe_int(item.get("max", 5), 5)))
-        default_step = 250 if wtype == "progress" else 1
-    step = max(1, _safe_int(item.get("step", default_step), default_step))
-    return FieldSpec(
-        name=fname,
-        widget=wtype,
-        label=str(item.get("label") or ""),
-        options=options,
-        source=source,
-        default=item.get("default"),
-        max_value=max_val,
-        step=step,
-        required=bool(item.get("required", False)),
-        mode=mode,
-        unit=unit,
-    )
+    return parse_field_spec(fname, item)
 
 
 def _parse_table_item(item: Any) -> PapyrusTableSpec | None:

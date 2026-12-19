@@ -187,6 +187,41 @@ class ValidationIssue:
     message: str
 
 
+def parse_field_spec(name: str, spec: Any) -> FieldSpec:
+    """Parse a single YAML field/widget spec dict into a validated FieldSpec."""
+    if not isinstance(spec, dict):
+        return FieldSpec(name=name)
+    widget = str(spec.get("widget") or spec.get("type") or "text").strip().lower()
+    if widget not in ALLOWED_WIDGET_TYPES:
+        widget = "text"
+    raw_opts = spec.get("options")
+    options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
+    source = str(spec["source"]).strip().lower() if spec.get("source") else None
+    raw_mode = str(spec.get("mode") or "words").strip().lower()
+    mode = "value" if (widget == "progress" and raw_mode == "value") else "words"
+    unit = str(spec.get("unit") or "").strip()
+    if widget == "progress" and mode == "value":
+        max_val = max(1, _safe_int(spec.get("max", 100), 100))
+        default_step = 10 if max_val >= 20 else 1
+    else:
+        max_val = max(1, min(10, _safe_int(spec.get("max", 5), 5)))
+        default_step = 250 if widget == "progress" else 1
+    step = max(1, _safe_int(spec.get("step", default_step), default_step))
+    return FieldSpec(
+        name=name,
+        widget=widget,
+        label=str(spec.get("label") or ""),
+        options=options,
+        source=source,
+        default=spec.get("default"),
+        max_value=max_val,
+        step=step,
+        required=bool(spec.get("required", False)),
+        mode=mode,
+        unit=unit,
+    )
+
+
 def _parse_schema_dict(
     kind: str,
     raw_data: dict[str, Any],
@@ -209,42 +244,8 @@ def _parse_schema_dict(
                 field_entries.append((item.strip(), {}))
 
     for clean_name, spec in field_entries:
-        if not clean_name:
-            continue
-        if not isinstance(spec, dict):
-            fields.append(FieldSpec(name=clean_name))
-            continue
-        widget = str(spec.get("widget") or spec.get("type") or "text").strip().lower()
-        if widget not in ALLOWED_WIDGET_TYPES:
-            widget = "text"
-        raw_opts = spec.get("options")
-        options = [str(o) for o in raw_opts] if isinstance(raw_opts, list) else []
-        source = str(spec["source"]).strip().lower() if spec.get("source") else None
-        raw_mode = str(spec.get("mode") or "words").strip().lower()
-        mode = "value" if (widget == "progress" and raw_mode == "value") else "words"
-        unit = str(spec.get("unit") or "").strip()
-        if widget == "progress" and mode == "value":
-            max_val = max(1, _safe_int(spec.get("max", 100), 100))
-            default_step = 10 if max_val >= 20 else 1
-        else:
-            max_val = max(1, min(10, _safe_int(spec.get("max", 5), 5)))
-            default_step = 250 if widget == "progress" else 1
-        step = max(1, _safe_int(spec.get("step", default_step), default_step))
-        fields.append(
-            FieldSpec(
-                name=clean_name,
-                widget=widget,
-                label=str(spec.get("label") or ""),
-                options=options,
-                source=source,
-                default=spec.get("default"),
-                max_value=max_val,
-                step=step,
-                required=bool(spec.get("required", False)),
-                mode=mode,
-                unit=unit,
-            )
-        )
+        if clean_name:
+            fields.append(parse_field_spec(clean_name, spec))
     papyrus = raw_data.get("papyrus") if isinstance(raw_data.get("papyrus"), dict) else None
     return NoteSchema(
         kind=kind,
@@ -278,17 +279,17 @@ def project_schemas_dir(workspace: Workspace) -> Path:
     return workspace.base_dir / "schemas"
 
 
-def discover_schemas(workspace: Workspace) -> dict[str, NoteSchema]:
-    """Discover schemas from built-ins, global schemas/, and project schemas/ overrides."""
-    schemas: dict[str, NoteSchema] = {
-        kind: _parse_schema_dict(kind, data, origin="built-in", path=None)
-        for kind, data in BUILTIN_SCHEMAS.items()
-    }
+_SCHEMA_CACHE: dict[tuple[Path, Path], tuple[tuple[tuple[str, int, int], ...], dict[str, NoteSchema]]] = {}
 
+
+def discover_schemas(workspace: Workspace) -> dict[str, NoteSchema]:
+    """Discover schemas from built-ins, global schemas/, and project schemas/ overrides (mtime-cached)."""
     layers: list[tuple[str, Path, Path]] = [("global", global_schemas_dir(workspace), workspace.root_dir)]
     if workspace.is_project:
         layers.append(("project", project_schemas_dir(workspace), workspace.base_dir))
 
+    signature_parts: list[tuple[str, int, int]] = []
+    valid_files: list[tuple[str, Path]] = []
     for origin, directory, root in layers:
         if not directory.exists() or directory.is_symlink():
             continue
@@ -300,11 +301,31 @@ def discover_schemas(workspace: Workspace) -> dict[str, NoteSchema]:
             for path in sorted(directory.glob(ext), key=lambda p: p.name.lower()):
                 if path.is_symlink() or not path.is_file():
                     continue
-                kind = normalize_template_name(path.stem)
-                data = _load_yaml_file(path)
-                if data is not None:
-                    schemas[kind] = _parse_schema_dict(kind, data, origin=origin, path=path)
-    return schemas
+                try:
+                    st = path.stat()
+                    signature_parts.append((str(path), st.st_mtime_ns, st.st_size))
+                    valid_files.append((origin, path))
+                except OSError:
+                    continue
+
+    cache_key = (workspace.root_dir.resolve(), workspace.base_dir.resolve())
+    sig = tuple(signature_parts)
+    cached = _SCHEMA_CACHE.get(cache_key)
+    if cached is not None and cached[0] == sig:
+        return dict(cached[1])
+
+    schemas: dict[str, NoteSchema] = {
+        kind: _parse_schema_dict(kind, data, origin="built-in", path=None)
+        for kind, data in BUILTIN_SCHEMAS.items()
+    }
+    for origin, path in valid_files:
+        kind = normalize_template_name(path.stem)
+        data = _load_yaml_file(path)
+        if data is not None:
+            schemas[kind] = _parse_schema_dict(kind, data, origin=origin, path=path)
+
+    _SCHEMA_CACHE[cache_key] = (sig, schemas)
+    return dict(schemas)
 
 
 def resolve_schema_for_note(workspace: Workspace, note: Note) -> NoteSchema:
@@ -602,21 +623,7 @@ def format_papyrus_hud_fields(
                 wtype = str(item.get("type") or item.get("widget") or "").strip().lower()
                 if not fname or wtype not in ALLOWED_WIDGET_TYPES:
                     continue
-                raw_mode = str(item.get("mode") or "words").strip().lower()
-                mode = "value" if (wtype == "progress" and raw_mode == "value") else "words"
-                unit = str(item.get("unit") or "").strip()
-                if wtype == "progress" and mode == "value":
-                    max_val = max(1, _safe_int(item.get("max", 100), 100))
-                else:
-                    max_val = max(1, min(10, _safe_int(item.get("max", 5), 5)))
-                field_map[fname] = FieldSpec(
-                    name=fname,
-                    widget=wtype,
-                    label=str(item.get("label") or ""),
-                    mode=mode,
-                    max_value=max_val,
-                    unit=unit,
-                )
+                field_map[fname] = parse_field_spec(fname, item)
 
     pinned: list[str] | None = None
     if isinstance(note_papyrus, dict) and isinstance(note_papyrus.get("pinned"), list):

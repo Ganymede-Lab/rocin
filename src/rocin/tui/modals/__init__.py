@@ -3,10 +3,7 @@
 from rocin.tui.modals.base import (
     ConfirmModal,
     MoveToFolderModal,
-    ProjectModal,
     PromptModal,
-    StorageModal,
-    WelcomeModal,
     _ThemedModal,
     friendly_display_path,
     open_exported_file,
@@ -17,10 +14,13 @@ from rocin.tui.modals.links import LinksModal
 from rocin.tui.modals.notes import (
     NewNoteModal,
     NewPapyrusTypeModal,
-    PropertiesModal,
     QuickOpenModal,
 )
+from rocin.tui.modals.outliner import OutlinerModal
 from rocin.tui.modals.papyrus import PapyrusDeckModal, PapyrusWindowBuilderModal
+from rocin.tui.modals.projects import ProjectModal, StorageModal, WelcomeModal
+from rocin.tui.modals.properties import PropertiesModal
+from rocin.tui.modals.replace import ProjectReplaceModal
 
 __all__ = [
     "CompileModal",
@@ -31,9 +31,11 @@ __all__ = [
     "MoveToFolderModal",
     "NewNoteModal",
     "NewPapyrusTypeModal",
+    "OutlinerModal",
     "PapyrusDeckModal",
     "PapyrusWindowBuilderModal",
     "ProjectModal",
+    "ProjectReplaceModal",
     "PromptModal",
     "PropertiesModal",
     "QuickOpenModal",

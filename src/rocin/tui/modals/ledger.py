@@ -21,6 +21,7 @@ from rocin.core import (
     Workspace,
     run_ledger_query,
 )
+from rocin.core.extensibility import discover_query_presets
 from rocin.core.ledger import _infer_query_label
 from rocin.tui.modals.base import PromptModal, _ThemedModal, _coerce_yaml_input
 
@@ -53,9 +54,16 @@ class LedgerModal(_ThemedModal):
             self._note_blocks = []
         self._note_query_index = 0
         self._active_source: str = "note" if self._note_blocks else "preset"
-        self._active_preset_name: str = PRESET_QUERIES[0][1]
+        merged = discover_query_presets(
+            workspace, [(name, query) for _, name, query in PRESET_QUERIES]
+        )
+        self._presets: list[tuple[str, str, str]] = [
+            (str(idx + 1) if idx < 9 else "", label, query)
+            for idx, (label, query) in enumerate(merged)
+        ]
+        self._active_preset_name: str = self._presets[0][1]
         self._initial_query = (
-            self._note_blocks[0].query if self._note_blocks else PRESET_QUERIES[0][2]
+            self._note_blocks[0].query if self._note_blocks else self._presets[0][2]
         )
         self._result: LedgerResult | None = None
         self._edited_paths: set[Path] = set()
@@ -75,8 +83,11 @@ class LedgerModal(_ThemedModal):
         return f'From "{note_name}" ([0] In This Note · cycle):  {"   ".join(items)}'
 
     def _presets_line(self) -> str:
-        preset_bits = [f"[{k}]{name}" for k, name, _ in PRESET_QUERIES]
-        return f"Built-in Presets: {'  '.join(preset_bits)}   ([/] Edit query)"
+        preset_bits = [
+            f"[{k}]{name}" if k else name for k, name, _ in self._presets[:9]
+        ]
+        heading = "Presets" if len(self._presets) > len(PRESET_QUERIES) else "Built-in Presets"
+        return f"{heading}: {'  '.join(preset_bits)}   ([/] Edit query)"
 
     def compose(self) -> ComposeResult:
         query_label = (
@@ -258,8 +269,8 @@ class LedgerModal(_ThemedModal):
             event.prevent_default()
             event.stop()
             return
-        for preset_key, preset_name, preset_query in PRESET_QUERIES:
-            if key == preset_key:
+        for preset_key, preset_name, preset_query in self._presets:
+            if preset_key and key == preset_key:
                 self._active_source = "preset"
                 self._active_preset_name = preset_name
                 inp.value = preset_query

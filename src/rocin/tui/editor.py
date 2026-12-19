@@ -10,7 +10,12 @@ from textual.widgets import TextArea
 
 from rocin.core.frontmatter import dump_document, extract_title, parse_document
 from rocin.core.workspace import count_words
-from rocin.tui.themes import build_editor_themes, resolve_theme_name
+from rocin.tui.themes import (
+    ThemePalette,
+    build_editor_theme_from_palette,
+    build_editor_themes,
+    resolve_theme_name,
+)
 
 
 class RocinEditor(TextArea):
@@ -35,6 +40,9 @@ class RocinEditor(TextArea):
         self._baseline_text: str | None = ""
         self.loaded_mtime_ns: int | None = None
         self.conflict_mtime_ns: int | None = None
+        self._metrics_cache_key: tuple[str, bool, Path | None] | None = None
+        self._cached_doc_title: str = "(No Document)"
+        self._cached_word_count: int = 0
 
     @property
     def dirty(self) -> bool:
@@ -44,7 +52,11 @@ class RocinEditor(TextArea):
             return True
         return self.text != self._baseline_text
 
-    def apply_rocin_theme(self, theme_name: str) -> None:
+    def apply_rocin_theme(self, theme_name: str, palette: ThemePalette | None = None) -> None:
+        if palette is not None and palette.name not in ("paper", "sepia-night", "dark-mono", "amber-crt", "phosphor-green", "wordstar-blue"):
+            self.register_theme(build_editor_theme_from_palette(palette))
+            self.theme = f"rocin-{palette.name}"
+            return
         resolved = resolve_theme_name(theme_name)
         self.theme = f"rocin-{resolved}"
 
@@ -61,6 +73,7 @@ class RocinEditor(TextArea):
         self.meta = meta
         self.has_frontmatter = has_fm
         self.show_frontmatter = show_frontmatter
+        self._metrics_cache_key = None
         displayed = raw if show_frontmatter else (body.lstrip("\n") if has_fm else raw)
         self._baseline_text = displayed
         self.load_text(displayed)
@@ -143,12 +156,29 @@ class RocinEditor(TextArea):
         self._baseline_text = None if was_dirty else displayed
         self.load_text(displayed)
 
+    def _ensure_metrics_cache(self) -> None:
+        raw = self.text
+        key = (raw, self.show_frontmatter, self.file_path)
+        if self._metrics_cache_key == key:
+            return
+        if self.file_path is None:
+            self._cached_doc_title = "(No Document)"
+            self._cached_word_count = count_words(raw)
+        elif self.show_frontmatter:
+            _, body, _ = parse_document(raw)
+            self._cached_doc_title = extract_title(self.meta, body, self.file_path.stem)
+            self._cached_word_count = count_words(body)
+        else:
+            self._cached_doc_title = extract_title(self.meta, raw, self.file_path.stem)
+            self._cached_word_count = count_words(raw)
+        self._metrics_cache_key = key
+
     @property
     def doc_title(self) -> str:
         if self.file_path is None:
             return "(No Document)"
-        body = self.text if not self.show_frontmatter else parse_document(self.text)[1]
-        return extract_title(self.meta, body, self.file_path.stem)
+        self._ensure_metrics_cache()
+        return self._cached_doc_title
 
     @property
     def doc_status(self) -> str:
@@ -157,10 +187,8 @@ class RocinEditor(TextArea):
 
     @property
     def word_count(self) -> int:
-        if self.show_frontmatter:
-            _, body, _ = parse_document(self.text)
-            return count_words(body)
-        return count_words(self.text)
+        self._ensure_metrics_cache()
+        return self._cached_word_count
 
     def on_text_area_selection_changed(self, event: TextArea.SelectionChanged) -> None:
         if self.typewriter_scroll and self.size.height > 4:

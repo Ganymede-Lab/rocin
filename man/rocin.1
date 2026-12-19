@@ -1,4 +1,4 @@
-.TH ROCIN 1 "2026-12-14" "rocin 0.7.1" "User Commands"
+.TH ROCIN 1 "2026-12-19" "rocin 0.8.0" "User Commands"
 .SH NAME
 rocin \- WordStar\-inspired terminal word processor with Scrivener Binder
 .SH SYNOPSIS
@@ -160,8 +160,14 @@ Quick jumps, pane focus, and search:
 .B V
 (focus right\-hand Reference Split),
 .B D
-(open interactive Ledger TABLE/LIST query dashboard with presets and inline
-YAML editing),
+(open interactive Ledger TABLE/LIST query dashboard with presets from
+.I queries.yaml
+and inline YAML editing),
+.B O
+(open Draft Outliner / Corkboard showing chapters, scenes, status, POV,
+word\-goal bars, and
+.B U/J
+keyboard reordering),
 .B L
 (follow
 .I [[WikiLink]]
@@ -175,6 +181,11 @@ filter),
 (find in scene; press
 .B Ctrl\-L
 for next match),
+.B A
+(project\-wide Find & Replace with live match preview, optional YAML frontmatter
+scope, and automatic
+.I .snapshots/
+pre\-replace backup),
 .B K
 (open note in Reference Split),
 .B S
@@ -209,12 +220,19 @@ backlink counter),
 (toggle Binder),
 .B R
 (toggle Split Reference Pane),
+.B M
+(toggle read\-only Live Markdown & Inline Ledger Preview pane, swapping with
+Reference Split while active and evaluating embedded
+.I ```ledger
+blocks live),
 .B F
 (toggle raw YAML frontmatter vs. Clean Prose View),
 .B W
 (toggle typewriter scrolling),
 .B T
-(cycle theme),
+(cycle built\-in and custom
+.I themes/<name>.yaml
+themes),
 .B Z
 (Zen mode).
 .TP

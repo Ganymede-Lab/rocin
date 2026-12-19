@@ -3,6 +3,24 @@
 from rocin.core.binder import Binder, BinderNode
 from rocin.core.compiler import compile_manuscript, detect_compile_backends
 from rocin.core.demo import DEMO_PROJECT_NAME, create_demo_project
+from rocin.core.extensibility import (
+    discover_custom_themes,
+    discover_papyrus_presets,
+    discover_query_presets,
+)
+from rocin.core.preview import format_result_markdown, render_preview_markdown
+from rocin.core.search import (
+    ReplaceMatch,
+    ReplaceSummary,
+    apply_project_replace,
+    preview_project_replace,
+)
+from rocin.core.stats import (
+    ManuscriptStats,
+    compute_workspace_stats,
+    format_stats_json,
+    format_stats_text,
+)
 from rocin.core.ledger import (
     PRESET_QUERIES,
     DataviewColumn,
@@ -175,7 +193,20 @@ __all__ = [
     "detect_compile_backends",
     "detect_cwd_project",
     "diff_snapshot",
+    "ManuscriptStats",
+    "ReplaceMatch",
+    "ReplaceSummary",
+    "apply_project_replace",
+    "compute_workspace_stats",
+    "discover_custom_themes",
+    "discover_papyrus_presets",
+    "discover_query_presets",
     "discover_schemas",
+    "format_result_markdown",
+    "format_stats_json",
+    "format_stats_text",
+    "preview_project_replace",
+    "render_preview_markdown",
     "dump_document",
     "ensure_rocin_gitignore",
     "execute_papyrus_action",

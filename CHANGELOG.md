@@ -2,6 +2,25 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.8.0] — 2026-12-19
+
+### Added
+- **Live Markdown & Inline Ledger Preview (`Ctrl-O M`):** Toggleable read-only right-hand preview pane (`core/preview.py`) that swaps cleanly with Reference Split while active, hides frontmatter, evaluates embedded ```` ```ledger ```` (and ```` ```dataview ```` / ```` ```rocin ````) blocks inline as live GFM Markdown tables or lists, and refreshes automatically on open, save, or idle (`0.45s` debounce).
+- **Project-Wide Find & Replace (`Ctrl-Q A`):** Search and replace literal text across all workspace notes or Draft scenes (`core/search.py`, `modals/replace.py`) with live match previews, safe body-only default (`F5` Scope · `F6` Case · `F7` Include YAML Frontmatter), explicit confirmation, and mandatory `.snapshots/` `pre-replace` safety backups before editing any file.
+- **Outliner / Corkboard View (`Ctrl-Q O`):** Scannable Draft Binder overview (`modals/outliner.py`) showing chapters, scenes, status badges, POV, live word-goal progress bars, synopsis footer, **`U` / `J`** keyboard reordering persisted to `binder.yaml`, and **`Enter`** / **`R`** to open in Papyrus or Reference Split.
+- **Session Word Goals & `scribe stats`:** Live in-memory session word delta (`[+Nw]` or `[+N/Gw]` when `session_word_goal` is configured in `config.yaml`) in the editor status bar, plus standalone CLI `scribe stats [--json]` (`core/stats.py`) with breakdowns by chapter, status, POV, and workspace note type.
+- **Data-Driven YAML Extensibility (Strictly Declarative, Zero Code Execution):**
+  - User custom themes via global/project **`themes/<name>.yaml`** (`core/extensibility.py`, dynamic stylesheet loading in `tui/themes.py` & `RocinEditor`, strict CSS color allowlist, works with `Ctrl-O T` and `rocin --theme <name>`).
+  - Global/project saved Ledger query presets via **`queries.yaml`** (integrated directly into `Ctrl-Q D` `1`–`9` shortcuts).
+  - Global/project custom Papyrus Deck presets via **`schemas/presets.yaml`** (selectable in `Ctrl-K N` `NewNoteModal`).
+
+### Changed & Improved
+- **Modular Codebase Refactoring (Zero 1,000+ Line Monoliths):**
+  - Decomposed `tui/app.py` (2,024 → 671 LOC) into `tui/launcher.py` and `tui/controllers/{documents,projects,binder_commands,view_commands}.py`.
+  - Decomposed `core/workspace.py` (1,529 → 806 LOC) into `core/{io_utils,templates,trash,projects}.py`, unified `FieldSpec` parsing (`parse_field_spec()`), and added mtime-keyed caching to `discover_schemas()`.
+  - Split `cli.py` (1,073 LOC) into the modular `rocin/cli/` package (`common`, `notes`, `projects`, `manuscript`, `admin`, `parser`), extracted `tui/base_css.py` out of `tui/themes.py`, and split `modals/projects.py` & `modals/properties.py`.
+  - Memoized `RocinEditor` `doc_title` / `word_count` and cached workspace `is_git_repo` / scratchpad paths to eliminate redundant per-keystroke parsing and syscalls.
+
 ## [0.7.1] — 2026-12-14
 
 ### Security

@@ -1,4 +1,4 @@
-.TH SCRIBE 1 "2026-12-14" "scribe 0.7.1" "User Commands"
+.TH SCRIBE 1 "2026-12-19" "scribe 0.8.0" "User Commands"
 .SH NAME
 scribe \- lightweight iCloud\-backed Markdown CLI tool for Rocin
 .SH SYNOPSIS
@@ -88,6 +88,10 @@ List available snapshots for the matching note.
 Compile the ordered Draft Binder into \fBmarkdown\fR or Standard Manuscript
 Format \fBhtml\fR (built\-in), or \fBpdf\fR/\fBdocx\fR/\fBepub\fR when
 \fBtypst\fR or \fBpandoc\fR is installed.
+.TP
+.BI stats " " \fR[\fP\-\-json\fR]\fP
+Display Draft manuscript word counts and progress bars broken down by
+chapter, status, POV, and workspace note type.
 .TP
 .BI query " " \fR[\fP\fIquery\fP\fR]\fP\ \fR[\fP\-\-from\-note\ \fInote\fP\fR]\fP\ \fR[\fP\-\-json\fR]\fP
 Run a Ledger \fBTABLE\fR or \fBLIST\fR query across YAML frontmatter fields

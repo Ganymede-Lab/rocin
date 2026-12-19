@@ -27,6 +27,7 @@
 - **8 Declarative YAML UI Widgets (`Ctrl-K Y`):** `select`, `link` (live entity autocomplete), `progress` (`mode: words` word goals & `mode: value` progress meters), `rating`, `toggle`, `number`, `list`, and `text`.
 - **In-App Custom Papyrus Types (`Ctrl-N` in `Ctrl-K N`):** Fish-shell ghost autocomplete (`→`) + instant custom type creation (e.g. `steeds`, `places`, `faction`) that scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` and surfaces a new Binder section automatically.
 - **Bidirectional `[[WikiLinks]]` & Backlinks (`Ctrl-Q L` / `Ctrl-K L`):** Follow `[[Note]]` links under the cursor straight into Reference Split, create notes on the fly from unresolved links, and browse both prose and YAML frontmatter backlinks.
+- **Revision Superpowers (`Ctrl-O M`, `Ctrl-Q A`, `Ctrl-Q O`):** Toggle a read-only **Live Markdown & Inline Ledger Preview** (`Ctrl-O M`), run **Project-Wide Find & Replace** (`Ctrl-Q A`) with preview and automatic `.snapshots/` backups, scan and reorder chapters/scenes in the **Outliner / Corkboard** (`Ctrl-Q O`), track live **session word deltas**, and customize via declarative `themes/*.yaml`, `queries.yaml`, and `schemas/presets.yaml`.
 
 ![Papyrus Scene Deck modal with editable YAML widgets, Draft Scenes table, and quick actions](docs/assets/papyrus-deck.jpg)
 
@@ -52,7 +53,8 @@ scribe -p la-mancha schemas list
 scribe -p la-mancha schemas edit steeds
 scribe -p la-mancha schemas validate
 
-# Plain-file iCloud-safe snapshots, recoverable trash & ordered manuscript compile
+# Plain-file iCloud-safe snapshots, manuscript stats, recoverable trash & ordered compile
+scribe -p la-mancha stats
 scribe -p la-mancha snapshot "Windmills" -l before-rewrite
 scribe -p la-mancha trash list
 scribe -p la-mancha compile -f html --title "Don Quixote"
@@ -78,7 +80,7 @@ brew install ganymede-lab/tap/rocin
 ### pipx (Python 3.11+)
 
 ```bash
-pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.7.1
+pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.8.0
 ```
 
 Or install locally from a clone:
@@ -167,7 +169,7 @@ Rocin automatically disables terminal `IXON` flow control on startup (restoring 
 - **Status (`0.x` Beta):** Rocin is actively developed in `0.x` releases—see [`ROADMAP.md`](ROADMAP.md) for upcoming milestones and [`CHANGELOG.md`](CHANGELOG.md) for release history. Your writing is always plain Markdown + YAML, so you can open or migrate your files at any time.
 - **Security & Threat Model:** See [`SECURITY.md`](SECURITY.md) for workspace path confinement, symlink refusal, declarative zero-`eval()` guarantees, and `.icloud` stub safety.
 - **Known Limitations:** Terminal-first UI (not a WYSIWYG page-layout editor); PDF export requires optional `typst` and DOCX/EPUB require optional `pandoc`; simultaneous offline edits to the exact same file on two devices can produce an iCloud conflict copy.
-- **Test Suite (67 automated tests across CI):** Covers core Binder/frontmatter, external workspaces & Git repos, default storage settings, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, first-run onboarding, security confinement, `.icloud` / `SF_DATALESS` offline stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
+- **Test Suite (72 automated tests across CI):** Covers core Binder/frontmatter, external workspaces & Git repos, default storage settings, Ledger queries, Papyrus Decks, WikiLinks, Trash/recovery, first-run onboarding, security confinement, `.icloud` / `SF_DATALESS` offline stubs, corrupted YAML recovery, Unicode/accented prose, and 500-note workspace scale:
 
 ```bash
 python3 -m unittest discover -s tests -v

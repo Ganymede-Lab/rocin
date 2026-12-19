@@ -34,8 +34,10 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("e", "Focus Editor", "focus_editor"),
         ("v", "Focus Ref Pane", "focus_reference"),
         ("d", "Ledger Table", "dataview_dialog"),
+        ("o", "Outliner", "outliner_dialog"),
         ("l", "Follow [[Link]]", "follow_link"),
         ("f", "Find in Scene", "find_in_scene"),
+        ("a", "Project Replace", "project_replace"),
         ("g", "Search / Filter", "quick_open"),
         ("p", "Quick Open", "quick_open"),
         ("r", "Top of Scene", "jump_top"),
@@ -48,6 +50,7 @@ CHORD_TABLES: dict[str, list[tuple[str, str, str]]] = {
         ("y", "Toggle YAML Strip", "toggle_papyrus_hud"),
         ("b", "Toggle Binder", "toggle_binder"),
         ("r", "Toggle Ref Split", "toggle_reference"),
+        ("m", "Markdown Preview", "toggle_preview"),
         ("f", "Toggle Raw YAML", "toggle_frontmatter"),
         ("w", "Typewriter Scroll", "toggle_typewriter"),
         ("t", "Cycle Theme", "cycle_theme"),
@@ -89,7 +92,7 @@ def render_help_ribbon(help_level: int, pending_prefix: str | None = None) -> st
     # Help level 2: classic multi-row WordStar command summary
     rows = [
         " ^K BLOCK/FILE: [S]ave [D]Save+Quit [N]ew [F]older [R]ename [M]ove [U/J]Order [X]Trash [T]rashBin [Y]AML [L]inks [B]Snap [H]ist [C]omp [P]roj",
-        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]RefPane [D]Ledger [L]ink [P]QuickOpen [F]ind (^L Next) [S]cratch [K]RefOpen [R]Top [C]End",
-        " ^O LAYOUT:     [P]apyrusDeck [Y]AMLStrip [B]inder [R]efSplit [F]rontmatter [W]Typewriter [T]heme [Z]en | ^P: [B]old [S]Ital [H]dr [Q]uote [D]Brk",
+        " ^Q QUICK/NAV:  [B]inder [E]ditor [V]Ref [D]Ledger [O]utliner [L]ink [P]Open [F]ind [A]Replace [S]cratch [K]RefOpen [R]Top [C]End",
+        " ^O LAYOUT:     [P]apyrusDeck [Y]AMLStrip [B]inder [R]efSplit [M]Preview [F]rontmatter [W]Typewriter [T]heme [Z]en | ^P: [B]old [S]Ital [H]dr [Q]uote [D]Brk",
     ]
     return "\n".join(rows)

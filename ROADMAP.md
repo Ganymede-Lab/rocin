@@ -18,12 +18,12 @@ Rocin is developed iteratively in plain-text-first milestones. All files remain 
 - [x] Machine-local default storage selector (`~/.config/rocin/settings.yaml`, `Ctrl-K P` `[S]`, `scribe projects storage [auto|icloud|local|custom]`) alongside `ROCIN_DIR`
 - [x] Safe initialization confirmation + opt-in Git `.gitignore` helper (`exports/`, `.trash/`) in `WelcomeModal` (`[3]`) and `Ctrl-K P`
 
-## Track B — Novel & Revision Superpowers (`v0.8.0`)
-- **Live Markdown & Inline Ledger Preview (`Ctrl-O M`):** Toggleable read-only right-hand preview of the active note (swapping with Reference Split while active) that renders Markdown prose and evaluates embedded ```` ```ledger ```` blocks inline as live formatted tables, refreshing cleanly on save or idle (not a WYSIWYG editor)
-- **Project-Wide Find & Replace (`Ctrl-Q A`):** Search across scenes and notes in the active project with explicit match preview, optional YAML frontmatter scope, and automatic pre-replace `.snapshots/` safety backup
-- **Outliner / Corkboard View (`Ctrl-Q O`):** Scannable Draft Binder overview of chapters and scenes showing status, POV, and live word-goal progress bars with keyboard reordering
-- **Session Word Goals & `scribe stats`:** In-memory session word delta in the editor chrome plus CLI `scribe stats` breakdowns by POV, status, and chapter
-- **Data-Driven YAML Extensibility (strictly declarative, zero code execution):**
+## Track B — Novel & Revision Superpowers (`v0.8.0` — Shipped)
+- [x] **Live Markdown & Inline Ledger Preview (`Ctrl-O M`):** Toggleable read-only right-hand preview of the active note (swapping with Reference Split while active) that renders Markdown prose and evaluates embedded ```` ```ledger ```` blocks inline as live formatted tables, refreshing cleanly on save or idle (not a WYSIWYG editor)
+- [x] **Project-Wide Find & Replace (`Ctrl-Q A`):** Search across scenes and notes in the active project with explicit match preview, optional YAML frontmatter scope, and automatic pre-replace `.snapshots/` safety backup
+- [x] **Outliner / Corkboard View (`Ctrl-Q O`):** Scannable Draft Binder overview of chapters and scenes showing status, POV, and live word-goal progress bars with keyboard reordering (`U`/`J`)
+- [x] **Session Word Goals & `scribe stats`:** In-memory session word delta in the editor chrome plus CLI `scribe stats [--json]` breakdowns by POV, status, and chapter
+- [x] **Data-Driven YAML Extensibility (strictly declarative, zero code execution):**
   - User custom themes (`themes/<name>.yaml`)
   - Per-project saved Ledger query presets (`queries.yaml`)
   - Reusable custom Papyrus Deck presets (`schemas/presets.yaml`)
