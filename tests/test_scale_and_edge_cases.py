@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from rocin.core import (
     Binder,
@@ -67,6 +68,23 @@ class TestScaleAndEdgeCases(unittest.TestCase):
         after_trash = ws.iter_notes()
         self.assertEqual(len(after_trash), 1)
         self.assertEqual(len(ws._note_cache), 1)
+
+    def test_oversized_note_is_not_cached_and_loads_at_size_limit(self) -> None:
+        ws = create_project("size-limit-book", root_dir=self.root)
+        path = ws.draft_dir / "size-limit.md"
+        content = "---\ntitle: Recovered\n---\nText\n"
+
+        with mock.patch("rocin.core.workspace.MAX_NOTE_BYTES", len(content.encode("utf-8"))):
+            path.write_text(content + "x", encoding="utf-8")
+            oversized = ws.load_note(path)
+            self.assertTrue(oversized.evicted)
+            self.assertNotIn(path.resolve(), ws._note_cache)
+
+            path.write_text(content, encoding="utf-8")
+            recovered = ws.load_note(path)
+            self.assertFalse(recovered.evicted)
+            self.assertEqual(recovered.title, "Recovered")
+            self.assertEqual(recovered.body.strip(), "Text")
 
     def test_500_note_workspace_scale_query_backlinks_and_compile(self) -> None:
         ws = create_project("epic-500", root_dir=self.root)
