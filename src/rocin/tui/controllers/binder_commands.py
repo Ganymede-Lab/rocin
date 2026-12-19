@@ -391,8 +391,10 @@ class BinderCommandsMixin:
 
         def on_done(msg: str | None) -> None:
             if msg and ed.file_path is not None:
-                ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
+                self._reload_if_open(ed.file_path)
+                self._recompute_draft_words()
                 self._refresh_chrome()
+                self._refresh_preview_pane()
                 self._set_message(msg)
 
         self.push_screen(SnapshotModal(self.workspace, ed.file_path), on_done)

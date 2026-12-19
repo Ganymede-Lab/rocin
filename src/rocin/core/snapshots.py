@@ -88,13 +88,17 @@ def list_snapshots(workspace: Workspace, note_path: Path) -> list[Snapshot]:
         else:
             ts = stem
             label = ""
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
         snapshots.append(
             Snapshot(
                 path=path,
                 scene_key=scene_key,
                 timestamp=ts,
                 label=label,
-                size=path.stat().st_size,
+                size=size,
             )
         )
     return snapshots
@@ -132,8 +136,8 @@ def restore_snapshot(workspace: Workspace, snapshot: Snapshot, target_path: Path
     """Restore a snapshot safely by auto-snapshotting the current draft first."""
     resolved = workspace.ensure_inside_workspace(target_path, allow_global_templates=False)
     snap_resolved = _ensure_snapshot_inside(workspace, snapshot)
-    backup = create_snapshot(workspace, resolved, label="pre-restore")
     snap_content = snap_resolved.read_text(encoding="utf-8", errors="replace")
+    backup = create_snapshot(workspace, resolved, label="pre-restore")
     atomic_write_text(resolved, snap_content)
     workspace.invalidate_cache(resolved)
     return backup

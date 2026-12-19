@@ -2,6 +2,20 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.8.2] — 2026-12-19
+
+### Changed
+- **Canonical Vocabulary & `papyrus.decks:` Alignment (`DESIGN.md`):**
+  - Updated `resolve_papyrus_decks()` and the Header Strip widget resolver (`format_papyrus_hud_fields()`) to read **`papyrus.decks:`** as primary while silently preserving **`papyrus.windows:`** as a backward-compatible fallback.
+  - Updated Deck Builder saving to preserve `papyrus.decks:` on canonical multi-deck notes and `papyrus.windows:` on legacy notes.
+  - Aligned user-facing TUI copy, `la-mancha` demo Scene 1, `README.md`, and `man/rocin.1` to canonical **Papyrus Sheet**, **Papyrus Deck**, **Deck Builder**, and **Note Type** terminology (keeping internal compatibility aliases intact).
+
+### Fixed
+- **SnapshotModal Vanished-File & Read-Only Resilience (`tui/modals/files.py`, `core/snapshots.py`):** Guarded `_show_diff()`, `action_new_snap()`, and `action_restore()` against `(OSError, ValueError)` with workspace confinement checks, skipped vanished files during `list_snapshots()`, and fixed `restore_snapshot()` to read the source snapshot *before* writing a `pre-restore` backup so missing snapshots never leave orphan backups.
+- **Dual-Pane Snapshot Restore Sync (`tui/controllers/binder_commands.py`):** Restoring a snapshot via `Ctrl-K H` now reloads both `#main-editor` and `#reference-editor` when the same file is open in both panes, and refreshes Live Preview and draft word counts.
+- **CompileModal Read-Only `exports/` Handling (`tui/modals/files.py`):** Caught `OSError` alongside `(ValueError, RuntimeError)` in `CompileModal` so compiling to a read-only `exports/` directory displays an inline error instead of crashing.
+- **Expanded Chaos Regression Suite (`tests/test_chaos_scenarios.py`):** Added Wave 3 regression tests covering sub-second snapshots, offline `.icloud` guards, Git merge-conflict markers, HTML `<script>` escaping, Papyrus Deck self-reference/external-edit safety, and dual-pane snapshot restores (90 total automated tests passing).
+
 ## [0.8.1] — 2026-12-19
 
 ### Fixed

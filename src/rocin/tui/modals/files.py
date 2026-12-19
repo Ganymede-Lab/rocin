@@ -74,7 +74,11 @@ class SnapshotModal(_ThemedModal):
 
     def _show_diff(self, index: int) -> None:
         if 0 <= index < len(self._snapshots):
-            diff_text = diff_snapshot(self._snapshots[index], self._note_path)
+            try:
+                diff_text = diff_snapshot(self._snapshots[index], self._note_path, workspace=self._ws)
+            except (OSError, ValueError) as exc:
+                self.query_one("#snap-diff", Static).update(f"(Snapshot unavailable: {exc})")
+                return
             if not diff_text.strip():
                 diff_text = "(Identical to current draft)"
             self.query_one("#snap-diff", Static).update(diff_text)
@@ -85,7 +89,11 @@ class SnapshotModal(_ThemedModal):
             self._show_diff(lv.index)
 
     async def action_new_snap(self) -> None:
-        snap = create_snapshot(self._ws, self._note_path, label="manual")
+        try:
+            snap = create_snapshot(self._ws, self._note_path, label="manual")
+        except (OSError, ValueError) as exc:
+            self.query_one("#snap-diff", Static).update(f"Snapshot failed: {exc}")
+            return
         await self._reload()
         self.query_one("#snap-diff", Static).update(f"Created snapshot: {snap.path.name}")
 
@@ -94,7 +102,11 @@ class SnapshotModal(_ThemedModal):
         if lv.index is None or not (0 <= lv.index < len(self._snapshots)):
             return
         snap = self._snapshots[lv.index]
-        backup = restore_snapshot(self._ws, snap, self._note_path)
+        try:
+            backup = restore_snapshot(self._ws, snap, self._note_path)
+        except (OSError, ValueError) as exc:
+            self.query_one("#snap-diff", Static).update(f"Restore failed: {exc}")
+            return
         self.dismiss(f"Restored {snap.path.name} (backup saved as {backup.path.name})")
 
     def action_cancel(self) -> None:
@@ -206,7 +218,7 @@ class CompileModal(_ThemedModal):
         author = self.query_one("#cmp-author", Input).value.strip()
         try:
             out = compile_manuscript(self._ws, fmt=fmt, title=title, author=author)
-        except (ValueError, RuntimeError) as exc:
+        except (ValueError, RuntimeError, OSError) as exc:
             err = self.query_one("#cmp-error", Static)
             err.update(f"Error: {exc}")
             err.remove_class("hidden")

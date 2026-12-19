@@ -10,6 +10,8 @@ import threading
 import unittest
 from pathlib import Path
 
+from unittest.mock import patch
+
 from rocin.core import (
     PRESET_QUERIES,
     Binder,
@@ -18,17 +20,23 @@ from rocin.core import (
     compute_workspace_stats,
     create_demo_project,
     create_project,
+    create_snapshot,
     discover_custom_themes,
     discover_papyrus_presets,
     discover_query_presets,
+    init_external_project,
+    interpolate_this,
+    list_snapshots,
     load_config,
     parse_document,
     render_preview_markdown,
+    resolve_papyrus_decks,
+    restore_snapshot,
     run_ledger_query,
 )
 from rocin.tui.app import RocinApp
 from rocin.tui.editor import RocinEditor
-from rocin.tui.modals import TrashModal
+from rocin.tui.modals import CompileModal, PapyrusDeckModal, SnapshotModal, TrashModal
 
 
 class _IsolatedEnvMixin:
@@ -167,6 +175,50 @@ class CoreChaosTests(_IsolatedEnvMixin, unittest.TestCase):
         ]:
             out = render_preview_markdown(ws, f"---\ntitle: t\n---\n\n{sample}\n", context_note=n)
             self.assertIsInstance(out, str)
+
+    def test_subsecond_snapshots_vanished_restore_and_icloud_offline_guard(self) -> None:
+        ws = create_project("snap-icloud", root_dir=self.root)
+        s1 = ws.create_note("Busy Scene", template="scene")
+
+        # 5 rapid sub-second snapshots with same label produce 5 distinct files (zero overwrites)
+        snaps = []
+        for i in range(5):
+            ws.save_note_text(s1.path, f"---\ntitle: Busy Scene\n---\n\nVersion {i}\n")
+            snaps.append(create_snapshot(ws, s1.path, label="rapid"))
+        self.assertEqual(len({s.path for s in snaps}), 5)
+
+        # Vanished snapshot fails cleanly WITHOUT creating an orphan pre-restore backup
+        victim = snaps[0]
+        victim.path.unlink()
+        before_count = len(list_snapshots(ws, s1.path))
+        with self.assertRaises(FileNotFoundError):
+            restore_snapshot(ws, victim, s1.path)
+        self.assertEqual(len(list_snapshots(ws, s1.path)), before_count)
+
+        # Offline .icloud stub stays preserved in Binder and blocks silent partial compile
+        (ws.draft_dir / ".offloaded-ch.md.icloud").write_bytes(b"bplist00placeholder")
+        binder = Binder(ws)
+        binder.save()
+        with patch("rocin.core.icloud.materialize_icloud_file", return_value=False):
+            with self.assertRaises(RuntimeError):
+                compile_manuscript(ws, fmt="markdown")
+            reloaded_binder = Binder(ws)
+            self.assertTrue(any(n.path and "offloaded-ch.md" in n.path for n in reloaded_binder.draft))
+
+    def test_compile_escapes_html_handles_deep_folders_and_missing_scenes(self) -> None:
+        ws = create_project("compile-edge", root_dir=self.root)
+        evil = ws.create_note("XSS Scene", template="scene")
+        ws.save_note_text(evil.path, evil.content + "\n<script>alert('xss')</script>\n")
+        vanished = ws.create_note("Gone", template="scene")
+        binder = Binder(ws)
+        parent_id = None
+        for depth in range(6):
+            parent_id = binder.add_folder(f"Depth {depth + 1}", parent_id=parent_id).id
+        binder.save()
+        vanished.path.unlink()
+
+        html_out = compile_manuscript(ws, fmt="html")
+        self.assertNotIn("<script>alert('xss')</script>", html_out.read_text(encoding="utf-8"))
 
 
 class TuiChaosTests(_IsolatedEnvMixin, unittest.IsolatedAsyncioTestCase):
@@ -373,6 +425,142 @@ class TuiChaosTests(_IsolatedEnvMixin, unittest.IsolatedAsyncioTestCase):
                 while len(fuzz_app.screen_stack) > 1:
                     await pilot.press("escape")
                     await pilot.pause()
+
+    async def test_snapshot_modal_vanished_binary_and_dual_pane_restore_sync(self) -> None:
+        ws = create_project("snap-tui-chaos", root_dir=self.root)
+        s1 = ws.create_note("Snap Scene", template="scene")
+        ws.save_note_text(s1.path, "---\ntitle: Snap Scene\n---\n\nORIGINAL_SNAP_PROSE\n")
+        snap1 = create_snapshot(ws, s1.path, label="good")
+        ws.save_note_text(s1.path, "---\ntitle: Snap Scene\n---\n\nCURRENT_DRAFT_PROSE\n")
+        bad_snap = snap1.path.parent / snap1.path.name.replace("good", "corrupt")
+        bad_snap.write_bytes(b"\xff\xfe\x00\x00BINARY_CORRUPT")
+        Binder(ws).save()
+
+        app = RocinApp(project="snap-tui-chaos")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            app._open_in_reference(s1.path)
+            await pilot.pause()
+
+            app.cmd_snapshot_history()
+            await pilot.pause()
+            self.assertIsInstance(app.screen, SnapshotModal)
+            # Delete bad_snap externally while modal is open and highlight it -> must NOT crash
+            bad_snap.unlink()
+            await pilot.press("down")
+            await pilot.pause()
+            await pilot.press("up")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # Reopen and restore snap1 -> BOTH main & reference editors must reload!
+            app.cmd_snapshot_history()
+            await pilot.pause()
+            await pilot.press("r")
+            await pilot.pause()
+            main_ed = app.query_one("#main-editor", RocinEditor)
+            ref_ed = app.query_one("#reference-editor", RocinEditor)
+            self.assertIn("ORIGINAL_SNAP_PROSE", main_ed.text)
+            self.assertIn("ORIGINAL_SNAP_PROSE", ref_ed.text)
+
+    async def test_compile_modal_readonly_exports_and_git_conflict_formatting_chaos(self) -> None:
+        repo = self.root.parent / "git-chaos-repo"
+        repo.mkdir()
+        (repo / ".git").mkdir()
+        ws, _ = init_external_project(repo, root_dir=self.root)
+        s1 = ws.create_note("Conflict Scene", template="scene")
+        Binder(ws).save()
+
+        # Hot-custom theme + invalid CSS color injection attempt
+        tdir = ws.base_dir / "themes"
+        tdir.mkdir(exist_ok=True)
+        onecolor = tdir / "onecolor.yaml"
+        onecolor.write_text("label: One Color\nbg: '#1a1a1a'\n", encoding="utf-8")
+
+        app = RocinApp(base_dir=repo)
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            # 1. Read-only exports/ dir inside CompileModal shows inline error instead of crashing
+            ws.exports_dir.mkdir(exist_ok=True)
+            os.chmod(ws.exports_dir, 0o555)
+            try:
+                app.cmd_compile_dialog()
+                await pilot.pause()
+                self.assertIsInstance(app.screen, CompileModal)
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertFalse(app.screen.query_one("#cmp-error").has_class("hidden"))
+                await pilot.press("escape")
+                await pilot.pause()
+            finally:
+                os.chmod(ws.exports_dir, 0o755)
+
+            # 2. Git merge conflict markers written externally into frontmatter & body
+            s1.path.write_text(
+                "---\n<<<<<<< HEAD\ntitle: Local\n=======\ntitle: Remote\n>>>>>>> main\n---\n\n"
+                "<<<<<<< HEAD\nLocal prose.\n=======\nRemote prose.\n>>>>>>> main\n",
+                encoding="utf-8",
+            )
+            st = s1.path.stat()
+            os.utime(s1.path, ns=(st.st_atime_ns, st.st_mtime_ns + 5_000_000_000))
+            app._autosave_tick()
+            await pilot.pause()
+            ed = app.query_one("#main-editor", RocinEditor)
+            self.assertIn("Local prose.", ed.serialize_full_text())
+
+            # 3. Formatting boundaries on empty doc & multi-line emoji/CJK + hot-deleted theme cycling
+            ed.text = ""
+            app.cmd_format_bold()
+            app.cmd_format_heading()
+            app.cmd_format_quote()
+            ed.text = "Café 👨‍👩‍👧‍👦 你好世界\nSecond 日本語 🚀\n"
+            ed.selection = ((0, 2), (1, 6))
+            app.cmd_format_italic()
+            onecolor.unlink()
+            for _ in range(8):
+                app.cmd_cycle_theme()
+            await pilot.pause()
+
+    async def test_papyrus_deck_self_ref_interpolation_and_external_body_survival(self) -> None:
+        ws = create_project("deck-chaos-tui", root_dir=self.root)
+        s1 = ws.create_note(
+            "Chaos Deck Scene",
+            template="scene",
+            extra_meta={
+                "pov": "{{this.pov}}",
+                "status": "draft",
+                "papyrus": {
+                    "decks": [
+                        "not-a-dict",
+                        {
+                            "title": "Survivable Deck",
+                            "widgets": [None, "status"],
+                            "tables": [{"label": "Broken", "query": "NOT VALID"}],
+                            "actions": [
+                                {"key": "1", "label": "SelfRef", "action": "set_field", "field": "pov", "value": "{{this.pov}}"},
+                            ],
+                        },
+                    ],
+                },
+            },
+        )
+        Binder(ws).save()
+        self.assertIsInstance(interpolate_this("{{this.pov}}", s1), str)
+        self.assertEqual(len(resolve_papyrus_decks(ws, s1)), 1)
+
+        app = RocinApp(project="deck-chaos-tui")
+        async with app.run_test(size=(120, 40)) as pilot:
+            await pilot.pause()
+            await pilot.press("ctrl+o", "p")
+            await pilot.pause()
+            self.assertIsInstance(app.screen, PapyrusDeckModal)
+            s1.path.write_text(s1.content + "\nEXTERNAL_BODY_SURVIVES\n", encoding="utf-8")
+            await pilot.press("1")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+            self.assertIn("EXTERNAL_BODY_SURVIVES", s1.path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
