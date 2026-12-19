@@ -73,6 +73,8 @@ from rocin.core.links import (
 from rocin.core.papyrus import (
     ALLOWED_ACTIONS,
     PAPYRUS_ACTION_PRESETS,
+    PAPYRUS_DECK_PRESET_HINTS,
+    PAPYRUS_DECK_PRESET_NAMES,
     PAPYRUS_WINDOW_PRESET_HINTS,
     PAPYRUS_WINDOW_PRESET_NAMES,
     ActionOutcome,
@@ -83,6 +85,7 @@ from rocin.core.papyrus import (
     execute_papyrus_action,
     interpolate_this,
     resolve_papyrus_deck,
+    resolve_papyrus_decks,
     resolve_papyrus_windows,
 )
 from rocin.core.schemas import (
@@ -166,6 +169,8 @@ __all__ = [
     "NoteSchema",
     "TrashedNote",
     "PAPYRUS_ACTION_PRESETS",
+    "PAPYRUS_DECK_PRESET_HINTS",
+    "PAPYRUS_DECK_PRESET_NAMES",
     "PAPYRUS_WINDOW_PRESET_HINTS",
     "PAPYRUS_WINDOW_PRESET_NAMES",
     "PRESET_QUERIES",
@@ -250,6 +255,7 @@ __all__ = [
     "render_template",
     "resolve_link_options",
     "resolve_papyrus_deck",
+    "resolve_papyrus_decks",
     "resolve_papyrus_windows",
     "resolve_schema_for_note",
     "resolve_wikilink",

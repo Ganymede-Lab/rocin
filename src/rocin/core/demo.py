@@ -269,7 +269,7 @@ tags:
   - :part1
 papyrus:
   pinned: [status, pov, word_goal, tension]
-  windows:
+  decks:
     - title: Scene Desk
       widgets: [status, pov, word_goal, tension, act]
       tables:
@@ -437,7 +437,7 @@ def create_demo_project(
 
     ws = create_project(clean, root_dir=root)
 
-    # Custom Papyrus types: steeds & places
+    # Custom Note Types: steeds & places
     schemas_dir = ws.base_dir / "schemas"
     for kind, schema_text, tpl_text in (
         ("steeds", _STEEDS_SCHEMA, _STEEDS_TEMPLATE),

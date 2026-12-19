@@ -1,4 +1,4 @@
-"""Note creation, Papyrus type creation, Quick Open, and YAML Properties modals."""
+"""Note creation, Note Type creation, Quick Open, and YAML Properties modals."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from rocin.tui.modals.base import PromptModal, _ThemedModal, _coerce_yaml_input
 
 
 class NewPapyrusTypeModal(_ThemedModal):
-    """Create a custom Papyrus type (template + matching YAML UI schema) in-app."""
+    """Create a custom Note Type (template + matching YAML UI schema) in-app."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
@@ -43,7 +43,7 @@ class NewPapyrusTypeModal(_ThemedModal):
         default_scope = self._scopes[0]
         scope_hint = "project | global  (↑/↓ toggle)" if len(self._scopes) > 1 else "global (active workspace)"
         with Vertical(classes="modal-box"):
-            yield Label("Create Custom Papyrus Type", classes="modal-title", markup=False)
+            yield Label("Create Custom Note Type", classes="modal-title", markup=False)
             yield Static("Type Name (required — letters, digits, hyphens)", classes="field-label", markup=False)
             yield Input(
                 value=self._initial_name,
@@ -115,12 +115,16 @@ class NewPapyrusTypeModal(_ThemedModal):
         self.dismiss(None)
 
 
+# Canonical alias alongside legacy class name
+CreateNoteTypeModal = NewPapyrusTypeModal
+
+
 class NewNoteModal(_ThemedModal):
-    """Create a note/scene with template, tags, and optional custom YAML key=val fields."""
+    """Create a note/scene with Note Type, tags, and optional custom YAML key=val fields."""
 
     BINDINGS = [
         ("escape", "cancel", "Cancel"),
-        ("ctrl+n", "new_type", "New Papyrus Type"),
+        ("ctrl+n", "new_type", "New Note Type"),
     ]
 
     def __init__(
@@ -156,7 +160,7 @@ class NewNoteModal(_ThemedModal):
                 id="nn-title",
             )
             yield Static(
-                "Papyrus Type (→ autocomplete · ↑/↓ pick · Ctrl-N new)",
+                "Note Type (→ autocomplete · ↑/↓ pick · Ctrl-N new)",
                 classes="field-label",
                 markup=False,
             )
@@ -168,7 +172,7 @@ class NewNoteModal(_ThemedModal):
             )
             yield Static("", id="nn-type-strip", classes="type-strip", markup=False)
             yield Static(
-                "Papyrus Window (→ autocomplete · ↑/↓ pick preset or custom)",
+                "Papyrus Deck (→ autocomplete · ↑/↓ pick preset or custom)",
                 classes="field-label",
                 markup=False,
             )
@@ -228,7 +232,7 @@ class NewNoteModal(_ThemedModal):
         exact = next((p for p in self._window_presets if p == cleaned), None)
         chips = [f"[{p}]" if exact and p == exact else p for p in self._window_presets]
         hint = PAPYRUS_WINDOW_PRESET_HINTS.get(exact or "", "")
-        line = "Windows:  " + "  ".join(chips)
+        line = "Decks:  " + "  ".join(chips)
         if hint:
             line += f"\n{hint}"
         strip.update(line)
@@ -382,12 +386,12 @@ class NewNoteModal(_ThemedModal):
             new_hint = " · Ctrl-N create custom type" if self._ws is not None else ""
             if suggestion:
                 self._set_error(
-                    f"Unknown Papyrus type '{raw_template}' — did you mean '{suggestion}'? "
+                    f"Unknown Note Type '{raw_template}' — did you mean '{suggestion}'? "
                     f"(↑/↓ accept{new_hint})"
                 )
             else:
                 self._set_error(
-                    f"Papyrus type '{raw_template}' doesn't exist yet — "
+                    f"Note Type '{raw_template}' doesn't exist yet — "
                     f"press Ctrl-N to create it or ↑/↓ to pick an existing type."
                 )
             self.query_one("#nn-template", Input).focus()
@@ -399,11 +403,11 @@ class NewNoteModal(_ThemedModal):
             self._suggested_window = win_sugg
             if win_sugg:
                 self._set_error(
-                    f"Unknown Papyrus window '{raw_window}' — did you mean '{win_sugg}'? (↑/↓ accept)"
+                    f"Unknown Papyrus Deck '{raw_window}' — did you mean '{win_sugg}'? (↑/↓ accept)"
                 )
             else:
                 self._set_error(
-                    f"Unknown Papyrus window '{raw_window}'. Choose: {', '.join(self._window_presets)}."
+                    f"Unknown Papyrus Deck '{raw_window}'. Choose: {', '.join(self._window_presets)}."
                 )
             self.query_one("#nn-window", Input).focus()
             return

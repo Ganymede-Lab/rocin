@@ -95,6 +95,80 @@ class TestPapyrusCoreAndSecurity(unittest.TestCase):
         snaps = list_snapshots(self.ws, veh.path)
         self.assertTrue(any("deck" in s.label for s in snaps))
 
+    def test_primary_decks_resolution_precedence_and_legacy_windows_fallback(self) -> None:
+        from rocin.core import (
+            format_papyrus_hud_fields,
+            resolve_papyrus_decks,
+            resolve_papyrus_windows,
+            resolve_schema_for_note,
+        )
+
+        # 1. Canonical `papyrus.decks:` resolves primary decks and Header Strip inline widgets
+        self.ws.update_note_fields(
+            self.scene.path,
+            {
+                "revision_passes": 2,
+                "papyrus": {
+                    "pinned": ["status", "revision_passes"],
+                    "decks": [
+                        {
+                            "title": "Primary Scene Deck",
+                            "widgets": [
+                                "status",
+                                {
+                                    "field": "revision_passes",
+                                    "type": "progress",
+                                    "label": "Passes",
+                                    "mode": "value",
+                                    "max": 3,
+                                },
+                            ],
+                        },
+                        {"title": "Secondary Research Deck", "widgets": ["pov"]},
+                    ],
+                },
+            },
+        )
+        fresh = self.ws.load_note(self.scene.path)
+        decks = resolve_papyrus_decks(self.ws, fresh)
+        self.assertEqual([d.title for d in decks], ["Primary Scene Deck", "Secondary Research Deck"])
+        self.assertEqual(resolve_papyrus_deck(self.ws, fresh).title, "Primary Scene Deck")
+        # Legacy alias returns identical result
+        self.assertEqual([d.title for d in resolve_papyrus_windows(self.ws, fresh)], [d.title for d in decks])
+        # Header Strip resolves inline progress widget from `papyrus.decks:`
+        schema = resolve_schema_for_note(self.ws, fresh)
+        hud = format_papyrus_hud_fields(schema, fresh.meta, word_count=fresh.word_count)
+        self.assertIn("Passes", hud)
+        self.assertIn("2/3", hud)
+
+        # 2. When both `papyrus.decks:` and legacy `papyrus.windows:` exist, `papyrus.decks:` wins
+        self.ws.update_note_fields(
+            self.scene.path,
+            {
+                "papyrus": {
+                    "decks": [{"title": "Canonical Deck Wins", "widgets": ["status"]}],
+                    "windows": [{"title": "Legacy Window Ignored", "widgets": ["pov"]}],
+                }
+            },
+        )
+        both = self.ws.load_note(self.scene.path)
+        self.assertEqual([d.title for d in resolve_papyrus_decks(self.ws, both)], ["Canonical Deck Wins"])
+
+        # 3. Legacy `papyrus.windows:` alone remains supported as a silent fallback
+        self.ws.update_note_fields(
+            self.scene.path,
+            {
+                "papyrus": {
+                    "windows": [
+                        {"title": "Legacy Alpha", "widgets": ["status"]},
+                        {"title": "Legacy Beta", "widgets": ["pov"]},
+                    ]
+                }
+            },
+        )
+        legacy = self.ws.load_note(self.scene.path)
+        self.assertEqual([d.title for d in resolve_papyrus_decks(self.ws, legacy)], ["Legacy Alpha", "Legacy Beta"])
+
     def test_multi_window_frontmatter_and_research_hub_preset(self) -> None:
         from rocin.core import build_papyrus_preset, resolve_papyrus_windows
 
@@ -279,6 +353,68 @@ class TestPapyrusDeckTUI(unittest.IsolatedAsyncioTestCase):
             await pilot.press("]")
             await pilot.pause()
             self.assertEqual(app.screen._deck.title, "Win Beta")
+            await pilot.press("escape")
+            await pilot.pause()
+
+            # 3. Canonical `papyrus.decks:` multi-deck switching + Deck Builder preserves `decks:` key
+            # and exposes canonical UI labels (Deck Builder, Deck Title, Customize Deck, Note Type).
+            self.ws.update_note_fields(
+                main_ed.file_path,
+                {
+                    "papyrus": {
+                        "decks": [
+                            {"title": "Deck One", "widgets": ["status"]},
+                            {"title": "Deck Two", "widgets": ["pov"]},
+                        ]
+                    }
+                },
+            )
+            main_ed.load_file(main_ed.file_path, show_frontmatter=False)
+            await pilot.press("ctrl+o", "p")
+            await pilot.pause()
+            deck_modal = app.screen
+            self.assertIsInstance(deck_modal, PapyrusDeckModal)
+            self.assertEqual(deck_modal._deck.title, "Deck One")
+            hints_text = " ".join(str(w.render()) for w in deck_modal.query(".modal-hint"))
+            self.assertIn("Customize Deck", hints_text)
+            await pilot.press("]")
+            await pilot.pause()
+            self.assertEqual(deck_modal._deck.title, "Deck Two")
+
+            # Edit Deck Two in Deck Builder -> updates `papyrus.decks[1]` in place
+            await pilot.press("c")
+            await pilot.pause()
+            builder = app.screen
+            self.assertIsInstance(builder, PapyrusWindowBuilderModal)
+            title_lbl = str(builder.query_one(".modal-title").render())
+            self.assertIn("Deck Builder", title_lbl)
+            field_lbls = [str(w.render()) for w in builder.query(".field-label")]
+            self.assertIn("Deck Title", field_lbls)
+            builder.query_one("#pwb-title").value = "Deck Two Revised"
+            await pilot.press("enter")
+            await pilot.pause()
+            await pilot.press("escape")
+            await pilot.pause()
+
+            reloaded = self.ws.load_note(main_ed.file_path)
+            self.assertIn("decks", reloaded.meta["papyrus"])
+            self.assertNotIn("windows", reloaded.meta["papyrus"])
+            self.assertEqual(reloaded.meta["papyrus"]["decks"][1]["title"], "Deck Two Revised")
+
+            # 4. NewNoteModal & CreateNoteTypeModal use canonical Note Type / Papyrus Deck labels
+            await pilot.press("ctrl+k", "n")
+            await pilot.pause()
+            nn_labels = " ".join(str(w.render()) for w in app.screen.query(".field-label"))
+            self.assertIn("Note Type", nn_labels)
+            self.assertIn("Papyrus Deck", nn_labels)
+            self.assertNotIn("Papyrus Type", nn_labels)
+            self.assertNotIn("Papyrus Window", nn_labels)
+            await pilot.press("ctrl+n")
+            await pilot.pause()
+            npt_title = str(app.screen.query_one(".modal-title").render())
+            self.assertEqual(npt_title, "Create Custom Note Type")
+            await pilot.press("escape")
+            await pilot.pause()
             await pilot.press("escape")
 
 

@@ -21,11 +21,11 @@
 
 ## Highlights
 
-### The Papyrus Canvas & YAML Decks
+### The Papyrus Sheet & Papyrus Decks
 - **Clean Prose + Live YAML Header Strip (`Ctrl-O Y`):** Raw frontmatter stays out of your way while live widgets (status, POV character, star ratings, and real-time `Word Goal` progress bars) tick forward on every keystroke.
-- **Papyrus Pop-Up Decks (`Ctrl-O P`):** Declarative YAML-framed windows combining editable widgets, live-updating **Ledger** tables, and 1-keystroke safe actions (`1`–`9`). Choose presets at note creation (`research-hub`, `scene-command`, `revision-desk`, `custom`), customize any window visually with **`[C]`**, or define multiple switchable windows via `papyrus.windows:`.
+- **Papyrus Decks (`Ctrl-O P`):** Declarative YAML-driven contextual card stacks combining editable widgets, live-updating **Ledger** tables, and 1-keystroke safe actions (`1`–`9`). Choose presets at note creation (`research-hub`, `scene-command`, `revision-desk`, `custom`), customize any deck visually with **Deck Builder (`[C]`)**, or define multiple switchable decks via `papyrus.decks:` (legacy `papyrus.windows:` remains supported as a compatibility fallback).
 - **8 Declarative YAML UI Widgets (`Ctrl-K Y`):** `select`, `link` (live entity autocomplete), `progress` (`mode: words` word goals & `mode: value` progress meters), `rating`, `toggle`, `number`, `list`, and `text`.
-- **In-App Custom Papyrus Types (`Ctrl-N` in `Ctrl-K N`):** Fish-shell ghost autocomplete (`→`) + instant custom type creation (e.g. `steeds`, `places`, `faction`) that scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` and surfaces a new Binder section automatically.
+- **In-App Custom Note Types (`Ctrl-N` in `Ctrl-K N`):** Fish-shell ghost autocomplete (`→`) + instant custom Note Type creation (e.g. `steeds`, `places`, `faction`) that scaffolds both `templates/<type>.md` and `schemas/<type>.yaml` and surfaces a new Binder section automatically.
 - **Bidirectional `[[WikiLinks]]` & Backlinks (`Ctrl-Q L` / `Ctrl-K L`):** Follow `[[Note]]` links under the cursor straight into Reference Split, create notes on the fly from unresolved links, and browse both prose and YAML frontmatter backlinks.
 - **Revision Superpowers (`Ctrl-O M`, `Ctrl-Q A`, `Ctrl-Q O`):** Toggle a read-only **Live Markdown & Inline Ledger Preview** (`Ctrl-O M`), run **Project-Wide Find & Replace** (`Ctrl-Q A`) with preview and automatic `.snapshots/` backups, scan and reorder chapters/scenes in the **Outliner / Corkboard** (`Ctrl-Q O`), track live **session word deltas**, and customize via declarative `themes/*.yaml`, `queries.yaml`, and `schemas/presets.yaml`.
 
@@ -119,7 +119,7 @@ Every project is ordinary plain-text Markdown + YAML (Git-friendly and readable 
     ├── draft/                   # Ordered manuscript scenes (.md)
     ├── characters/              # Character sheets (.md)
     ├── timelines/               # Timelines (.md)
-    ├── <custom-type>/           # Per-project Papyrus types (e.g. steeds/, places/)
+    ├── <custom-type>/           # Per-project Note Types (e.g. steeds/, places/)
     ├── templates/ & schemas/    # Per-project custom templates & YAML widget schemas
     ├── .snapshots/              # Plain-file diffable milestone & conflict snapshots
     ├── .trash/                  # Recoverable Trash archive + manifest.yaml (Ctrl-K T / scribe trash)
@@ -137,7 +137,7 @@ Press **`Ctrl-J`** or **`F1`** to cycle WordStar Help Levels (`0` Pure Prose · 
 
 | Chord | Command |
 | :--- | :--- |
-| `Ctrl-K N` / `F` / `M` | New Note (Type + Window preset) · New Chapter Folder · Move to Folder |
+| `Ctrl-K N` / `F` / `M` | New Note (Note Type + Deck preset) · New Chapter Folder · Move to Folder |
 | `Ctrl-K U` / `J` / `R` / `X` / `T` | Reorder Up/Down · Rename · Safe Trash (backlink warning) · Trash & Recovery Modal |
 | `Ctrl-K Y` / `L` | YAML Properties UI Widgets · Links & Backlinks Modal |
 | `Ctrl-K B` / `H` / `C` | Snapshot Scene · Snapshot History / Diff / Restore · Compile (`[O]` Open / `[R]` Finder) |

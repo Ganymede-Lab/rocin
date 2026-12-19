@@ -104,9 +104,9 @@ File, Binder, Snapshot, and Project menu:
 .B Q
 (quit),
 .B N
-(new note/scene with Fish\-shell ghost autocomplete, live Papyrus type strip,
+(new note/scene with Fish\-shell ghost autocomplete, live Note Type strip,
 .B Ctrl\-N
-custom Papyrus type creator, and Papyrus Window presets including
+custom Note Type creator, and Papyrus Deck presets including
 .IR research\-hub ,
 .IR revision\-desk ,
 .IR scene\-command ,
@@ -207,12 +207,12 @@ or
 .B Ctrl\-O
 Layout, Papyrus Deck, and view toggles:
 .B P
-(open YAML\-driven Papyrus Deck pop\-up window with live\-updating tables,
+(open YAML\-driven Papyrus Deck with live\-updating Ledger tables,
 editable widgets, 1\-key declarative actions,
 .B C
-to open the interactive Window Builder, and
+to open the interactive Deck Builder, and
 .BR [ / ]
-to switch between multiple named frontmatter windows),
+to switch between multiple named frontmatter decks),
 .B Y
 (toggle Live Papyrus YAML Header Strip with real\-time progress bars and
 backlink counter),
@@ -249,8 +249,8 @@ Inline Markdown formatting:
 .B D
 (scene break
 .IR "* * *" ).
-.SH YAML WIDGETS AND PAPYRUS WINDOWS
-Per\-kind schemas under
+.SH YAML WIDGETS AND PAPYRUS DECKS
+Per\-Note Type schemas under
 .I schemas/<kind>.yaml
 (global or per\-project) define interactive widgets:
 .BR select ,
@@ -270,10 +270,12 @@ and
 Each note may also define a frontmatter
 .B papyrus:
 block (or
+.B papyrus.decks:
+list; legacy
 .B papyrus.windows:
-list) specifying custom widgets,
+is accepted as a compatibility fallback) specifying custom widgets,
 .B pinned:
-header strip fields, embedded Ledger query tables, and safe declarative
+Header Strip fields, embedded Ledger query tables, and safe declarative
 actions.
 .SH FILES
 .TP

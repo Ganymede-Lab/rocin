@@ -144,7 +144,7 @@ def create_papyrus_type_files(
     """Create both templates/<name>.md and schemas/<name>.yaml for a custom Note Type."""
     name, err = validate_template_name(raw_name)
     if err or name is None:
-        raise ValueError(err or f"Invalid Papyrus type '{raw_name}'.")
+        raise ValueError(err or f"Invalid Note Type '{raw_name}'.")
 
     clean_scope = scope.strip().lower()
     use_project = workspace.is_project and clean_scope != "global"
@@ -157,7 +157,7 @@ def create_papyrus_type_files(
     tpl_path = tpl_dir / f"{name}.md"
     ensure_no_symlink_components(tpl_path, target_root, allow_root=False)
     if exists_or_evicted(tpl_path):
-        raise FileExistsError(f"Papyrus type '{name}' already exists at {tpl_path.name}.")
+        raise FileExistsError(f"Note Type '{name}' already exists at {tpl_path.name}.")
 
     clean_fields: list[str] = []
     seen_fields: set[str] = set()

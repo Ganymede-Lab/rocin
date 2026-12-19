@@ -79,8 +79,10 @@ class TestDemoProject(unittest.IsolatedAsyncioTestCase):
         self.assertIn("The Knight of La Mancha", sources)
         self.assertIn("The Windmills of Montiel", sources)
 
-        # Dual-window Papyrus Deck on Scene 1 with working tables and actions
+        # Dual-deck Papyrus Deck on Scene 1 uses canonical `papyrus.decks:` with working tables and actions
         s1 = ws.load_note(ws.draft_dir / "01-the-knight-of-la-mancha.md")
+        self.assertIn("decks", s1.meta.get("papyrus", {}))
+        self.assertNotIn("windows", s1.meta.get("papyrus", {}))
         windows = resolve_papyrus_windows(ws, s1)
         self.assertEqual([w.title for w in windows], ["Scene Desk", "Research Hub"])
         self.assertEqual(len(windows[0].actions), 3)

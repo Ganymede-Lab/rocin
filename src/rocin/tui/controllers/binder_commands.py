@@ -112,7 +112,7 @@ class BinderCommandsMixin:
                         target_ed.move_cursor_to_body()
                         self._refresh_active_schema()
                         self._refresh_chrome()
-                        self._set_message(f"Created {note.rel_path} with custom Papyrus window (Ctrl-O P)")
+                        self._set_message(f"Created {note.rel_path} with custom Papyrus Deck (Ctrl-O P)")
                     else:
                         self._set_message(f"Created {note.rel_path}")
                     target_ed.focus()
@@ -121,7 +121,7 @@ class BinderCommandsMixin:
             elif open_in_reference:
                 self._set_message(f"Created {note.rel_path} in Reference Split")
             elif preset_dict is not None:
-                self._set_message(f"Created {note.rel_path} with '{window_preset}' Papyrus window (Ctrl-O P)")
+                self._set_message(f"Created {note.rel_path} with '{window_preset}' Papyrus Deck (Ctrl-O P)")
             else:
                 self._set_message(f"Created {note.rel_path}")
 

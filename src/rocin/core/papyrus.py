@@ -1,4 +1,4 @@
-"""Declarative YAML-driven Papyrus Pop-up Windows (widgets, selectable tables, and safe actions)."""
+"""Declarative YAML-driven Papyrus Decks (widgets, selectable Ledger tables, and safe actions)."""
 
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ ALLOWED_TABLE_ON_SELECT = {"open_main", "open_reference", "insert_link"}
 ALLOWED_TOGGLE_MODES = {"zen", "binder", "reference", "frontmatter", "typewriter", "theme"}
 MAX_BATCH_STEPS = 10
 
-PAPYRUS_WINDOW_PRESET_NAMES = [
+PAPYRUS_DECK_PRESET_NAMES = [
     "default",
     "scene-command",
     "revision-desk",
@@ -44,13 +44,17 @@ PAPYRUS_WINDOW_PRESET_NAMES = [
     "custom",
 ]
 
-PAPYRUS_WINDOW_PRESET_HINTS = {
+PAPYRUS_DECK_PRESET_HINTS = {
     "default": "Inherit type's schema/built-in deck (clean frontmatter)",
     "scene-command": "Embed Scene Deck (POV table, status/goal widgets, quick actions)",
     "revision-desk": "Embed Revision Deck (revision meter, unfinished scenes, mark final)",
     "research-hub": "Embed Research Hub (lore lookup -> Ref Split + [[Link]] inserter)",
-    "custom": "Open Papyrus Window Builder right after creating the note",
+    "custom": "Open Deck Builder right after creating the note",
 }
+
+# Compatibility aliases preserved for existing callers
+PAPYRUS_WINDOW_PRESET_NAMES = PAPYRUS_DECK_PRESET_NAMES
+PAPYRUS_WINDOW_PRESET_HINTS = PAPYRUS_DECK_PRESET_HINTS
 
 PAPYRUS_ACTION_PRESETS: dict[str, list[dict[str, Any]]] = {
     "research-hub": [
@@ -529,8 +533,8 @@ def _parse_single_deck_dict(
     )
 
 
-def resolve_papyrus_windows(workspace: Workspace, note: Note) -> list[PapyrusDeckSpec]:
-    """Resolve one or more PapyrusDeckSpecs from note frontmatter `papyrus:`, schema, or defaults."""
+def resolve_papyrus_decks(workspace: Workspace, note: Note) -> list[PapyrusDeckSpec]:
+    """Resolve one or more PapyrusDeckSpecs from `papyrus.decks:` (legacy `papyrus.windows:`), schema, or defaults."""
     base = _default_deck_for_note(workspace, note)
     schema = resolve_schema_for_note(workspace, note)
     schema_fields = schema.field_map()
@@ -547,21 +551,28 @@ def resolve_papyrus_windows(workspace: Workspace, note: Note) -> list[PapyrusDec
     if raw_cfg is None:
         return [base]
 
-    if isinstance(raw_cfg.get("windows"), list):
-        parsed_windows = [
-            _parse_single_deck_dict(win, base, schema_fields, source)
-            for win in raw_cfg["windows"]
-            if isinstance(win, dict)
-        ]
-        if parsed_windows:
-            return parsed_windows
+    # Prefer canonical `papyrus.decks:` and fall back silently to legacy `papyrus.windows:`.
+    for list_key in ("decks", "windows"):
+        raw_list = raw_cfg.get(list_key)
+        if isinstance(raw_list, list):
+            parsed_decks = [
+                _parse_single_deck_dict(entry, base, schema_fields, source)
+                for entry in raw_list
+                if isinstance(entry, dict)
+            ]
+            if parsed_decks:
+                return parsed_decks
 
     return [_parse_single_deck_dict(raw_cfg, base, schema_fields, source)]
 
 
+# Compatibility alias preserved for existing callers
+resolve_papyrus_windows = resolve_papyrus_decks
+
+
 def resolve_papyrus_deck(workspace: Workspace, note: Note) -> PapyrusDeckSpec:
     """Build the primary PapyrusDeckSpec from note frontmatter `papyrus:`, schema, or defaults."""
-    return resolve_papyrus_windows(workspace, note)[0]
+    return resolve_papyrus_decks(workspace, note)[0]
 
 
 def _find_note_by_target(workspace: Workspace, target: str) -> Note | None:

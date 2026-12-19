@@ -1,4 +1,4 @@
-"""Papyrus Pop-up Deck and visual Window Builder modals."""
+"""Papyrus Deck and visual Deck Builder modals."""
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from rocin.core import (
     format_widget_value,
     parse_query,
     resolve_papyrus_deck,
-    resolve_papyrus_windows,
+    resolve_papyrus_decks,
     resolve_schema_for_note,
     run_ledger_query,
 )
@@ -36,7 +36,7 @@ from rocin.tui.modals.base import PromptModal, _ThemedModal, _coerce_yaml_input
 
 
 class PapyrusWindowBuilderModal(_ThemedModal):
-    """Interactive YAML frontmatter Pop-up Window Builder for framing a note's Papyrus Deck."""
+    """Interactive YAML frontmatter Deck Builder for framing a note's Papyrus Deck."""
 
     BINDINGS = [("escape", "cancel", "Cancel")]
 
@@ -48,9 +48,9 @@ class PapyrusWindowBuilderModal(_ThemedModal):
         self._ws = workspace
         self._note = note
         self._window_index = window_index
-        windows = resolve_papyrus_windows(workspace, note)
-        self._idx = max(0, min(window_index, len(windows) - 1))
-        self._current_deck = windows[self._idx]
+        decks = resolve_papyrus_decks(workspace, note)
+        self._idx = max(0, min(window_index, len(decks) - 1))
+        self._current_deck = decks[self._idx]
 
     def compose(self) -> ComposeResult:
         cur = self._current_deck
@@ -64,12 +64,12 @@ class PapyrusWindowBuilderModal(_ThemedModal):
         tbl_action = tbl.on_select if tbl else "open_reference"
 
         with Vertical(classes="modal-box"):
-            yield Label(f"Papyrus Window Builder — {self._note.title}", classes="modal-title", markup=False)
-            yield Static("Window Title", classes="field-label", markup=False)
+            yield Label(f"Deck Builder — {self._note.title}", classes="modal-title", markup=False)
+            yield Static("Deck Title", classes="field-label", markup=False)
             yield Input(value=cur.title, placeholder="e.g. First Dawn Research Hub", id="pwb-title")
             yield Static("Widgets (comma-separated YAML keys)", classes="field-label", markup=False)
             yield Input(value=widget_csv, placeholder="e.g. status, pov, word_goal, tension", id="pwb-widgets")
-            yield Static("Pinned on Papyrus Strip (optional — comma-separated)", classes="field-label", markup=False)
+            yield Static("Pinned on Header Strip (optional — comma-separated)", classes="field-label", markup=False)
             yield Input(value=pinned_csv, placeholder="Leave blank for automatic", id="pwb-pinned")
             yield Static("Table Label (optional)", classes="field-label", markup=False)
             yield Input(value=tbl_label, placeholder="e.g. World & Lore Index", id="pwb-table-label")
@@ -204,14 +204,17 @@ class PapyrusWindowBuilderModal(_ThemedModal):
             window_dict["pinned"] = pinned
 
         existing_pap = self._note.meta.get("papyrus")
-        if isinstance(existing_pap, dict) and isinstance(existing_pap.get("windows"), list):
+        if isinstance(existing_pap, dict) and (
+            isinstance(existing_pap.get("decks"), list) or isinstance(existing_pap.get("windows"), list)
+        ):
+            list_key = "decks" if isinstance(existing_pap.get("decks"), list) else "windows"
             new_pap = dict(existing_pap)
-            win_list = list(existing_pap["windows"])
-            if 0 <= self._idx < len(win_list):
-                win_list[self._idx] = window_dict
+            deck_list = list(existing_pap[list_key])
+            if 0 <= self._idx < len(deck_list):
+                deck_list[self._idx] = window_dict
             else:
-                win_list.append(window_dict)
-            new_pap["windows"] = win_list
+                deck_list.append(window_dict)
+            new_pap[list_key] = deck_list
             if pinned:
                 new_pap["pinned"] = pinned
         else:
@@ -228,8 +231,12 @@ class PapyrusWindowBuilderModal(_ThemedModal):
         self.dismiss(False)
 
 
+# Canonical alias alongside legacy class name
+DeckBuilderModal = PapyrusWindowBuilderModal
+
+
 class PapyrusDeckModal(_ThemedModal):
-    """YAML-framed Papyrus Pop-up Window combining live widgets, selectable tables, and safe actions."""
+    """YAML-framed Papyrus Deck combining live widgets, selectable Ledger tables, and safe actions."""
 
     BINDINGS = [
         ("escape", "save_and_close", "Close"),
@@ -239,7 +246,7 @@ class PapyrusDeckModal(_ThemedModal):
         super().__init__()
         self._ws = workspace
         self._note = note
-        self._windows: list[PapyrusDeckSpec] = resolve_papyrus_windows(workspace, note)
+        self._windows: list[PapyrusDeckSpec] = resolve_papyrus_decks(workspace, note)
         self._window_idx = max(0, min(window_index, len(self._windows) - 1))
         self._meta: dict[str, Any] = dict(note.meta)
         self._changed = False
@@ -280,7 +287,7 @@ class PapyrusDeckModal(_ThemedModal):
             yield Static(self._actions_line(), id="deck-actions", classes="deck-actions", markup=False)
             yield Static("", id="deck-status", markup=False)
             yield Static(
-                "[Tab] Panel · [1-9] Action · [T] Table · [C] Customize Window · [R] Ref Split · [S/Esc] Save",
+                "[Tab] Panel · [1-9] Action · [T] Table · [C] Customize Deck · [R] Ref Split · [S/Esc] Save",
                 classes="modal-hint",
                 markup=False,
             )

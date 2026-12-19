@@ -220,7 +220,7 @@ class ViewCommandsMixin:
                         ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
                         self._refresh_active_schema()
                         self._refresh_chrome()
-                        self._set_message(f"Saved custom Papyrus window to {ed.file_path.name}")
+                        self._set_message(f"Saved custom Papyrus Deck to {ed.file_path.name}")
                     self.cmd_papyrus_deck(window_index=outcome.window_index)
 
                 self.push_screen(

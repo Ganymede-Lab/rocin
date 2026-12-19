@@ -609,12 +609,18 @@ def format_papyrus_hud_fields(
     """Format a compact, live-updating YAML widget summary line for the Papyrus Header Strip."""
     field_map = dict(schema.field_map())
     note_papyrus = meta.get("papyrus")
-    # Also resolve any inline widget dicts defined in note frontmatter `papyrus.widgets:`
+    # Also resolve any inline widget dicts defined in note frontmatter `papyrus.widgets:`,
+    # checking canonical `papyrus.decks:` first and legacy `papyrus.windows:` as fallback.
     if isinstance(note_papyrus, dict):
         inline_widgets = note_papyrus.get("widgets")
-        if not isinstance(inline_widgets, list) and isinstance(note_papyrus.get("windows"), list):
-            first_win = next((w for w in note_papyrus["windows"] if isinstance(w, dict)), None)
-            inline_widgets = first_win.get("widgets") if isinstance(first_win, dict) else None
+        if not isinstance(inline_widgets, list):
+            for list_key in ("decks", "windows"):
+                raw_decks = note_papyrus.get(list_key)
+                if isinstance(raw_decks, list):
+                    first_deck = next((d for d in raw_decks if isinstance(d, dict)), None)
+                    if isinstance(first_deck, dict):
+                        inline_widgets = first_deck.get("widgets")
+                        break
         if isinstance(inline_widgets, list):
             for item in inline_widgets:
                 if not isinstance(item, dict):
