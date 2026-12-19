@@ -46,6 +46,24 @@ class ProjectControllerMixin:
         base_dir: Path | None = None,
         root_dir: Path | None = None,
     ) -> None:
+        # Flush dirty editors against the *current* workspace before switching roots,
+        # and clear stale paths so neither pane can cross-save into the new project.
+        if getattr(self, "_preview_timer", None) is not None:
+            try:
+                self._preview_timer.stop()
+            except Exception:
+                pass
+            self._preview_timer = None
+        if self.is_mounted:
+            self._autosave_tick()
+            for ed_id in ("#main-editor", "#reference-editor"):
+                try:
+                    self.query_one(ed_id, RocinEditor).clear_document()
+                except Exception:
+                    pass
+        self._selected_binder_node_id = None
+        self._selected_binder_path = None
+
         effective_root = root_dir if root_dir is not None else self.workspace.root_dir
         self.workspace = get_workspace(project=proj, root_dir=effective_root, base_dir=base_dir)
         self.workspace.init()

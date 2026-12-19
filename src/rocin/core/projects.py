@@ -14,8 +14,13 @@ if TYPE_CHECKING:
     from rocin.core.workspace import Workspace
 
 
+MAX_PROJECT_NAME_LEN = 80
+
+
 def validate_project_name(raw_name: str) -> tuple[str | None, str | None]:
     name = raw_name.strip().lower()
+    if len(name) > MAX_PROJECT_NAME_LEN:
+        return None, f"Project name is too long (maximum {MAX_PROJECT_NAME_LEN} characters)."
     if not name or not NAME_RE.match(name):
         return None, (
             f"Invalid project name '{raw_name}'. "

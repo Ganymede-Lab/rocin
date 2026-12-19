@@ -78,10 +78,11 @@ def sanitize_tag(raw_tag: str) -> str:
 
 
 def split_frontmatter(content: str) -> tuple[re.Match[str] | None, str]:
-    match = FRONTMATTER_RE.match(content)
+    cleaned = content.lstrip("\ufeff") if content.startswith("\ufeff") else content
+    match = FRONTMATTER_RE.match(cleaned)
     if not match:
-        return None, content
-    return match, content[match.end() :]
+        return None, cleaned
+    return match, cleaned[match.end() :]
 
 
 def _unescape_scalar(raw: str) -> str:
@@ -109,9 +110,10 @@ def _fallback_parse_yaml(raw_yaml: str) -> dict[str, Any]:
 
 def parse_document(content: str) -> tuple[dict[str, Any], str, bool]:
     """Parse a Markdown document into (frontmatter_dict, body, has_frontmatter)."""
-    fm_match, body = split_frontmatter(content)
+    cleaned = content.lstrip("\ufeff") if content.startswith("\ufeff") else content
+    fm_match, body = split_frontmatter(cleaned)
     if fm_match is None:
-        return {}, content, False
+        return {}, cleaned, False
 
     raw_yaml = fm_match.group(2)
     if not raw_yaml.strip():
@@ -122,10 +124,21 @@ def parse_document(content: str) -> tuple[dict[str, Any], str, bool]:
             loaded = safe_load_yaml(raw_yaml)
             if isinstance(loaded, dict):
                 return dict(loaded), body, True
-            return {}, body, True
+            if loaded is None:
+                # Comments-only frontmatter block
+                return {}, body, True
+            # Non-mapping scalar/list between `---` lines is a Markdown horizontal rule,
+            # not YAML frontmatter — preserve the full document so prose is never swallowed.
+            return {}, cleaned, False
         except (yaml.YAMLError, ValueError, TypeError, RecursionError):
-            return _fallback_parse_yaml(raw_yaml), body, True
-    return _fallback_parse_yaml(raw_yaml), body, True
+            fallback = _fallback_parse_yaml(raw_yaml)
+            if fallback:
+                return fallback, body, True
+            return {}, cleaned, False
+    fallback = _fallback_parse_yaml(raw_yaml)
+    if fallback:
+        return fallback, body, True
+    return {}, cleaned, False
 
 
 def dump_frontmatter(meta: dict[str, Any]) -> str:

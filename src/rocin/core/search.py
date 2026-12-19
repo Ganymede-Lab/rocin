@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from rocin.core.frontmatter import split_frontmatter
@@ -24,6 +24,7 @@ class ReplaceSummary:
     replacements: int
     snapshots_created: int
     modified_paths: list[Path]
+    errors: list[str] = field(default_factory=list)
 
 
 def _compile_literal_pattern(needle: str, case_sensitive: bool) -> re.Pattern[str]:
@@ -120,16 +121,21 @@ def apply_project_replace(
     total_replacements = 0
     snapshots_created = 0
     modified_paths: list[Path] = []
+    errors: list[str] = []
 
     for note in _iter_scoped_notes(workspace, scope=scope):
         prefix, target, _ = _searchable_segment(note.content, include_frontmatter)
         updated_target, count = pattern.subn(lambda _m: replacement, target)
         if count <= 0:
             continue
-        if create_snapshots:
-            create_snapshot(workspace, note.path, label="pre-replace")
-            snapshots_created += 1
-        workspace.save_note_text(note.path, prefix + updated_target)
+        try:
+            if create_snapshots:
+                create_snapshot(workspace, note.path, label="pre-replace")
+                snapshots_created += 1
+            workspace.save_note_text(note.path, prefix + updated_target)
+        except (OSError, ValueError) as exc:
+            errors.append(f"{note.rel_path}: {exc}")
+            continue
         files_changed += 1
         total_replacements += count
         modified_paths.append(note.path)
@@ -139,4 +145,5 @@ def apply_project_replace(
         replacements=total_replacements,
         snapshots_created=snapshots_created,
         modified_paths=modified_paths,
+        errors=errors,
     )

@@ -32,6 +32,9 @@ class BinderCommandsMixin:
 
     def cmd_save_active(self) -> None:
         ed = self._active_editor()
+        if ed.file_path is None:
+            self._set_message("Nothing to save.")
+            return
         had_conflict = ed.conflict_mtime_ns is not None or ed.has_external_change()
         if self._save_editor(ed, force=True):
             self._refresh_active_schema()
@@ -39,8 +42,6 @@ class BinderCommandsMixin:
             self._refresh_chrome()
             if not had_conflict:
                 self._set_message(f"Saved {ed.file_path.name if ed.file_path else ''}")
-        else:
-            self._set_message("Nothing to save.")
 
     def cmd_save_and_quit(self) -> None:
         self._autosave_tick()
@@ -75,7 +76,7 @@ class BinderCommandsMixin:
                     extra_meta=extra_meta or None,
                     extra_vars=extra_vars or None,
                 )
-            except (ValueError, KeyError) as exc:
+            except (ValueError, KeyError, OSError) as exc:
                 self._set_message(f"Error: {exc}")
                 return
 
@@ -164,7 +165,11 @@ class BinderCommandsMixin:
             self._set_message("Highlight a Binder folder or note first to rename it.")
             return
 
-        current_title = node.title if node is not None else self.workspace.load_note(ref_path).title
+        try:
+            current_title = node.title if node is not None else self.workspace.load_note(ref_path).title
+        except (OSError, ValueError) as exc:
+            self._set_message(f"Could not read note: {exc}")
+            return
 
         def on_done(new_title: str | None) -> None:
             if not new_title:
@@ -180,7 +185,7 @@ class BinderCommandsMixin:
                     self.workspace.rename_note_title(ref_path, new_title)
                     self._reload_if_open(ref_path)
                     self._rebuild_binder_tree()
-            except (ValueError, RuntimeError) as exc:
+            except (ValueError, RuntimeError, OSError) as exc:
                 self._set_message(f"Rename failed: {exc}")
                 return
             self._refresh_chrome()
@@ -359,8 +364,13 @@ class BinderCommandsMixin:
         def on_done(label: str | None) -> None:
             if label is None:
                 return
-            assert ed.file_path is not None
-            snap = create_snapshot(self.workspace, ed.file_path, label=label)
+            if ed.file_path is None:
+                return
+            try:
+                snap = create_snapshot(self.workspace, ed.file_path, label=label)
+            except (OSError, ValueError) as exc:
+                self._set_message(f"Snapshot failed: {exc}")
+                return
             self._set_message(f"Snapshot saved: {snap.path.name}")
 
         self.push_screen(

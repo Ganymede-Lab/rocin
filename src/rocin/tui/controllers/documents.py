@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from textual.css.query import NoMatches
+
 from rocin.core import create_snapshot, is_icloud_evicted, materialize_icloud_file
 from rocin.tui.editor import RocinEditor
 
@@ -52,7 +54,11 @@ class DocumentControllerMixin:
         editor = self.query_one("#main-editor", RocinEditor)
         if editor.dirty and editor.file_path is not None:
             self._save_editor(editor, force=False)
-        editor.load_file(path, show_frontmatter=self.show_frontmatter)
+        try:
+            editor.load_file(path, show_frontmatter=self.show_frontmatter)
+        except OSError as exc:
+            self._set_message(f"Could not open {path.name}: {exc}")
+            return
         self._refresh_active_schema()
         self._recompute_draft_words()
         self._apply_layout_visibility()
@@ -65,7 +71,11 @@ class DocumentControllerMixin:
         ref = self.query_one("#reference-editor", RocinEditor)
         if ref.dirty and ref.file_path is not None:
             self._save_editor(ref, force=False)
-        ref.load_file(path, show_frontmatter=False)
+        try:
+            ref.load_file(path, show_frontmatter=False)
+        except OSError as exc:
+            self._set_message(f"Could not open {path.name} in Reference: {exc}")
+            return
         self.show_preview = False
         self.show_reference = True
         self._apply_layout_visibility()
@@ -77,7 +87,10 @@ class DocumentControllerMixin:
         if editor.has_external_change():
             disk_mtime = editor.disk_mtime_ns()
             if editor.conflict_mtime_ns != disk_mtime:
-                create_snapshot(self.workspace, editor.file_path, label="external-conflict")
+                try:
+                    create_snapshot(self.workspace, editor.file_path, label="external-conflict")
+                except (OSError, ValueError):
+                    pass
                 editor.conflict_mtime_ns = disk_mtime
             if not force:
                 self._refresh_chrome()
@@ -87,9 +100,26 @@ class DocumentControllerMixin:
                 )
                 return False
         content = editor.serialize_full_text()
-        self.workspace.save_note_text(editor.file_path, content)
+        try:
+            self.workspace.save_note_text(editor.file_path, content)
+        except (OSError, ValueError) as exc:
+            self._refresh_chrome()
+            self._set_message(f"Could not save {editor.file_path.name}: {exc}")
+            return False
         had_conflict = editor.conflict_mtime_ns is not None
         editor.mark_saved()
+        # Keep dual-pane same-file views immediately synchronized when the sibling pane is clean.
+        try:
+            other_id = "#reference-editor" if editor.id == "main-editor" else "#main-editor"
+            other = self.query_one(other_id, RocinEditor)
+            if (
+                other.file_path is not None
+                and not other.dirty
+                and other.file_path.resolve() == editor.file_path.resolve()
+            ):
+                other.reload_preserving_cursor()
+        except (NoMatches, OSError):
+            pass
         self._recompute_draft_words()
         if editor.id == "main-editor":
             self._refresh_preview_pane()
@@ -104,7 +134,11 @@ class DocumentControllerMixin:
         if editor.file_path is None or not editor.has_external_change():
             return False
         if not editor.dirty:
-            editor.reload_preserving_cursor()
+            try:
+                editor.reload_preserving_cursor()
+            except OSError as exc:
+                self._set_message(f"Could not reload {editor.file_path.name}: {exc}")
+                return False
             self._recompute_draft_words()
             self._refresh_chrome()
             self._set_message(f"Reloaded {editor.file_path.name} (updated externally)")
@@ -112,7 +146,10 @@ class DocumentControllerMixin:
 
         disk_mtime = editor.disk_mtime_ns()
         if editor.conflict_mtime_ns != disk_mtime:
-            create_snapshot(self.workspace, editor.file_path, label="external-conflict")
+            try:
+                create_snapshot(self.workspace, editor.file_path, label="external-conflict")
+            except (OSError, ValueError):
+                pass
             editor.conflict_mtime_ns = disk_mtime
             self._refresh_chrome()
             self._set_message(
@@ -122,9 +159,14 @@ class DocumentControllerMixin:
         return False
 
     def _autosave_tick(self) -> None:
+        if not self.is_mounted:
+            return
         saved = False
         for ed_id in ("#main-editor", "#reference-editor"):
-            ed = self.query_one(ed_id, RocinEditor)
+            try:
+                ed = self.query_one(ed_id, RocinEditor)
+            except NoMatches:
+                return
             if ed.file_path is None:
                 continue
             if ed.has_external_change():

@@ -10,6 +10,7 @@ from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.css.query import NoMatches
 from textual.widgets import Markdown, Static, Tree
 from textual.widgets.tree import TreeNode
 
@@ -238,6 +239,14 @@ class RocinApp(
                 f"Trash has {trash_count} archived note(s) ({old_trash} >30d) — Ctrl-K T to review or empty."
             )
 
+    def on_unmount(self) -> None:
+        if self._preview_timer is not None:
+            try:
+                self._preview_timer.stop()
+            except Exception:
+                pass
+            self._preview_timer = None
+
     # --- State & Visual Refresh ---
     def _save_preferences(self) -> None:
         latest = load_config(self.workspace.root_dir)
@@ -329,22 +338,28 @@ class RocinApp(
     def _refresh_preview_pane(self) -> None:
         if not self.show_preview or not self.is_mounted:
             return
-        editor = self.query_one("#main-editor", RocinEditor)
+        try:
+            editor = self.query_one("#main-editor", RocinEditor)
+        except NoMatches:
+            return
         context_note = None
         if editor.file_path is not None and editor.file_path.exists():
             try:
                 context_note = self.workspace.load_note(editor.file_path)
-            except OSError:
+            except (OSError, ValueError):
                 context_note = None
         rendered = render_preview_markdown(
             self.workspace,
             editor.serialize_full_text(),
             context_note=context_note,
         )
-        self.query_one("#preview-header", Static).update(
-            f"PREVIEW ▸ {editor.doc_title} (read-only · Ctrl-O M close)"
-        )
-        self.query_one("#preview-markdown", Markdown).update(rendered)
+        try:
+            self.query_one("#preview-header", Static).update(
+                f"PREVIEW ▸ {editor.doc_title} (read-only · Ctrl-O M close)"
+            )
+            self.query_one("#preview-markdown", Markdown).update(rendered)
+        except NoMatches:
+            return
 
     def _schedule_preview_refresh(self) -> None:
         if not self.show_preview or not self.is_mounted:
@@ -357,7 +372,12 @@ class RocinApp(
         self._preview_timer = self.set_timer(0.45, self._refresh_preview_pane)
 
     def _set_message(self, text: str) -> None:
-        self.query_one("#message-bar", Static).update(text)
+        if not self.is_mounted:
+            return
+        try:
+            self.query_one("#message-bar", Static).update(text)
+        except NoMatches:
+            return
 
     def _recompute_draft_words(self) -> None:
         editor = self.query_one("#main-editor", RocinEditor)
@@ -372,19 +392,25 @@ class RocinApp(
     def _active_pane_name(self) -> str:
         if not self.is_mounted:
             return "PAPYRUS"
-        if self.query_one("#binder-tree", RocinTree).has_focus:
-            return "BINDER"
-        if self.query_one("#reference-editor", RocinEditor).has_focus:
-            return "REF"
+        try:
+            if self.query_one("#binder-tree", RocinTree).has_focus:
+                return "BINDER"
+            if self.query_one("#reference-editor", RocinEditor).has_focus:
+                return "REF"
+        except NoMatches:
+            return "PAPYRUS"
         return "PAPYRUS"
 
     def _sync_focus_chrome(self) -> None:
         if not self.is_mounted:
             return
         pane = self._active_pane_name()
-        self.query_one("#binder-pane").set_class(pane == "BINDER", "pane-active")
-        self.query_one("#editor-shell").set_class(pane == "PAPYRUS", "pane-active")
-        self.query_one("#reference-pane").set_class(pane == "REF", "pane-active")
+        try:
+            self.query_one("#binder-pane").set_class(pane == "BINDER", "pane-active")
+            self.query_one("#editor-shell").set_class(pane == "PAPYRUS", "pane-active")
+            self.query_one("#reference-pane").set_class(pane == "REF", "pane-active")
+        except NoMatches:
+            return
         self._refresh_chrome()
 
     def on_descendant_focus(self, event: events.DescendantFocus) -> None:
@@ -404,7 +430,12 @@ class RocinApp(
             self._set_message(msg)
 
     def _refresh_chrome(self) -> None:
-        editor = self.query_one("#main-editor", RocinEditor)
+        if not self.is_mounted:
+            return
+        try:
+            editor = self.query_one("#main-editor", RocinEditor)
+        except NoMatches:
+            return
         row, col = editor.cursor_location
         mod = " *MOD" if editor.dirty else ""
         conflict = " !CONFLICT" if editor.conflict_mtime_ns is not None else ""
@@ -505,7 +536,10 @@ class RocinApp(
         for section_label, files in self.binder.reference_sections():
             sec_branch = root.add(Text(section_label), data={"kind": "ref_section"}, expand=False)
             for fpath in files:
-                note = self.workspace.load_note(fpath)
+                try:
+                    note = self.workspace.load_note(fpath)
+                except (OSError, ValueError):
+                    continue
                 bullet = "☁" if note.evicted else "•"
                 sec_branch.add_leaf(
                     Text(f"{bullet} {note.title}"),
@@ -553,11 +587,15 @@ class RocinApp(
                 self._set_message(f"Opened {path.name}")
 
     def on_text_area_changed(self, event: RocinEditor.Changed) -> None:
+        if not self.is_mounted:
+            return
         self._refresh_chrome()
         if event.text_area.id == "main-editor":
             self._schedule_preview_refresh()
 
     def on_text_area_selection_changed(self, event: RocinEditor.SelectionChanged) -> None:
+        if not self.is_mounted:
+            return
         self._refresh_chrome()
 
     def intercept_chord_key(self, event: events.Key) -> bool:

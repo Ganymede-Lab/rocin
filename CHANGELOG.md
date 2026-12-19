@@ -2,6 +2,20 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.8.1] — 2026-12-19
+
+### Fixed
+- **Dirty Project Switch Crash & Data Loss (`_switch_to_project`):** Switching projects (or opening an external Git folder / changing storage root) while `#main-editor` or `#reference-editor` had unsaved edits now cancels pending preview timers, flushes dirty buffers to the *current* workspace, and clears both editor buffers before mounting the new workspace—preventing `ValueError: Refusing to access path outside root` crashes and stale cross-project Reference panes.
+- **Abrupt Exit / Unmount `NoMatches` Race:** Added `on_unmount()` preview-timer teardown plus `is_mounted` / `NoMatches` guards in `RocinApp` chrome, preview, focus, and autosave handlers so rapid edits followed by immediate exit never raise `NoMatches`.
+- **Read-Only & Vanished File Resilience:** `_save_editor()`, `_open_in_main()`, `_open_in_reference()`, `_check_external_updates()`, `cmd_new_note()`, `cmd_rename_node()`, `cmd_create_snapshot()`, and `_rebuild_binder_tree()` now catch `OSError` / `ValueError` gracefully, preserving `editor.dirty` and surfacing clear status-bar messages instead of crashing.
+- **Dual-Pane Same-File Immediate Sync:** Saving a note open in both Papyrus and a clean Reference Split now reloads the sibling pane immediately rather than waiting for the 30-second autosave tick.
+- **Markdown Frontmatter Edge Cases (`core/frontmatter.py`):**
+  - Leading UTF-8 BOM (`\ufeff---`) from Scrivener/Word/Windows exports is now stripped cleanly so frontmatter parses reliably.
+  - Non-frontmatter Markdown documents starting with a horizontal rule (`---`) no longer have their opening prose swallowed into frontmatter.
+- **Project-Wide Find & Replace Resilience (`core/search.py`):** `apply_project_replace()` now catches per-file `(OSError, ValueError)` errors (e.g., a single read-only directory or vanished file), continues updating all writable notes, records skipped files in `ReplaceSummary.errors`, and reports skipped counts in the TUI status bar.
+- **Overlong Project Name Validation (`core/projects.py`):** `validate_project_name()` now enforces a 80-character maximum, returning a clean `ValueError` instead of an OS `ENAMETOOLONG` error.
+- **Chaos Regression Suite:** Added `tests/test_chaos_scenarios.py` covering 12 core + async TUI simulated-writer edge-case scenarios (84 total tests passing).
+
 ## [0.8.0] — 2026-12-19
 
 ### Added

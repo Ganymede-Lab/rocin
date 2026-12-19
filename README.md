@@ -80,7 +80,7 @@ brew install ganymede-lab/tap/rocin
 ### pipx (Python 3.11+)
 
 ```bash
-pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.8.0
+pipx install git+https://github.com/Ganymede-Lab/rocin.git@v0.8.1
 ```
 
 Or install locally from a clone:

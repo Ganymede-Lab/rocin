@@ -330,9 +330,14 @@ class ViewCommandsMixin:
                     self._refresh_active_schema()
                     self._refresh_chrome()
                     self._refresh_preview_pane()
+                    err_suffix = (
+                        f" · {len(summary.errors)} skipped (read-only/error)"
+                        if getattr(summary, "errors", None)
+                        else ""
+                    )
                     self._set_message(
                         f"Replaced {summary.replacements} occurrence(s) across "
-                        f"{summary.files_changed} note(s) ({summary.snapshots_created} snapshot(s) saved)."
+                        f"{summary.files_changed} note(s) ({summary.snapshots_created} snapshot(s) saved){err_suffix}."
                     )
 
         self.push_screen(
