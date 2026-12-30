@@ -48,7 +48,7 @@ def cmd_open(args: argparse.Namespace) -> None:
         open_in_editor(ws, notes[0].path)
         return
 
-    matches = _find_matching_notes(ws, q)
+    matches = _find_matching_notes(ws, q, notes=notes)
     if not matches:
         print(f"No notes matching '{args.query}'.")
         return

@@ -7,6 +7,7 @@ import stat
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from rocin.core.config import get_root_dir, load_config, save_config
 from rocin.core.io_utils import atomic_write_text
 from rocin.core.templates import NAME_RE
 
@@ -58,8 +59,6 @@ def is_rocin_project_dir(directory: Path) -> bool:
 
 def detect_cwd_project(cwd: Path | None = None, root_dir: Path | None = None) -> Path | None:
     """Detect an initialized Rocin project (binder.yaml) in cwd or parent directories."""
-    from rocin.core.workspace import get_root_dir
-
     try:
         current = (cwd or Path.cwd()).expanduser().resolve()
     except OSError:
@@ -122,8 +121,6 @@ def ensure_rocin_gitignore(project_dir: Path, include_snapshots: bool = False) -
 
 
 def list_projects(root_dir: Path | None = None) -> list[str]:
-    from rocin.core.workspace import get_root_dir
-
     root = (root_dir or get_root_dir()).expanduser()
     projects_dir = root / "projects"
     if not projects_dir.exists():
@@ -137,7 +134,7 @@ def list_projects(root_dir: Path | None = None) -> list[str]:
 
 
 def create_project(name: str, root_dir: Path | None = None) -> Workspace:
-    from rocin.core.workspace import Workspace, get_root_dir
+    from rocin.core.workspace import Workspace
 
     valid_name, err = validate_project_name(name)
     if err or valid_name is None:
@@ -153,8 +150,6 @@ def create_project(name: str, root_dir: Path | None = None) -> Workspace:
 
 def list_linked_projects(root_dir: Path | None = None) -> list[Path]:
     """Return existing bookmarked external project directories from config.yaml."""
-    from rocin.core.workspace import get_root_dir, load_config
-
     root = (root_dir or get_root_dir()).expanduser()
     cfg = load_config(root)
     raw_list = cfg.get("linked_projects")
@@ -177,8 +172,6 @@ def list_linked_projects(root_dir: Path | None = None) -> list[Path]:
 
 def link_external_project(directory: Path | str, root_dir: Path | None = None) -> Path:
     """Bookmark an external project directory in config.yaml so it appears in Ctrl-K P."""
-    from rocin.core.workspace import get_root_dir, load_config, save_config
-
     root = (root_dir or get_root_dir()).expanduser()
     raw = Path(directory).expanduser()
     if raw.is_symlink():
@@ -202,8 +195,6 @@ def link_external_project(directory: Path | str, root_dir: Path | None = None) -
 
 def unlink_external_project(directory: Path | str, root_dir: Path | None = None) -> bool:
     """Remove an external directory bookmark from config.yaml without deleting any user files."""
-    from rocin.core.workspace import get_root_dir, load_config, save_config
-
     root = (root_dir or get_root_dir()).expanduser()
     target = str(Path(directory).expanduser().resolve())
     cfg = load_config(root)
@@ -232,7 +223,7 @@ def init_external_project(
 ) -> tuple[Workspace, list[str]]:
     """Initialize any local directory or Git repo as a standalone Rocin project and link it."""
     from rocin.core.binder import Binder
-    from rocin.core.workspace import Workspace, get_root_dir
+    from rocin.core.workspace import Workspace
 
     root = (root_dir or get_root_dir()).expanduser()
     raw = Path(directory).expanduser()
@@ -258,7 +249,7 @@ def get_workspace(
     root_dir: Path | None = None,
     base_dir: Path | None = None,
 ) -> Workspace:
-    from rocin.core.workspace import Workspace, get_root_dir
+    from rocin.core.workspace import Workspace
 
     root = (root_dir or get_root_dir()).expanduser()
     if base_dir is not None:

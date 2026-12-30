@@ -7,23 +7,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
+import yaml
+
 from rocin.core.frontmatter import safe_load_yaml
 from rocin.core.icloud import (
     find_evicted_markdown,
     is_icloud_evicted,
     materialize_icloud_file,
 )
+from rocin.core.io_utils import file_lock
 from rocin.core.workspace import (
     RESERVED_NON_NOTE_DIRS,
     Workspace,
     atomic_write_text,
     ensure_no_symlink_components,
 )
-
-try:
-    import yaml  # type: ignore
-except ImportError:  # pragma: no cover
-    yaml = None
 
 
 MAX_BINDER_DEPTH = 32
@@ -84,10 +82,12 @@ class Binder:
     def __init__(self, workspace: Workspace) -> None:
         self.workspace = workspace
         self.draft: list[BinderNode] = []
+        self._corrupt_source: bool = False
         self.load()
 
     def load(self) -> None:
         self.draft = []
+        self._corrupt_source = False
         if is_icloud_evicted(self.workspace.binder_path) and not materialize_icloud_file(
             self.workspace.binder_path, timeout=2.0
         ):
@@ -96,7 +96,7 @@ class Binder:
         if self.workspace.binder_path.is_symlink():
             self._sync_untracked_draft_files()
             return
-        if self.workspace.binder_path.exists() and yaml is not None:
+        if self.workspace.binder_path.exists():
             try:
                 raw = self.workspace.binder_path.read_text(encoding="utf-8", errors="replace")
                 data = safe_load_yaml(raw) or {}
@@ -107,13 +107,16 @@ class Binder:
                         for item in data["draft"]
                         if isinstance(item, dict)
                     ]
+                elif raw.strip():
+                    self._corrupt_source = True
             except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
                 self.draft = []
+                self._corrupt_source = True
 
         self._prune_missing_files(self.draft)
         self._sync_untracked_draft_files()
 
-    def _resolve_safe_node_path(self, rel_path: str) -> Path | None:
+    def resolve_node_path(self, rel_path: str) -> Path | None:
         """Resolve a binder .md path strictly inside workspace.base_dir without hidden dirs or symlinks."""
         if not rel_path or "\x00" in rel_path:
             return None
@@ -133,11 +136,14 @@ class Binder:
             return None
         return full
 
+    # Compatibility alias preserved for existing callers
+    _resolve_safe_node_path = resolve_node_path
+
     def _prune_missing_files(self, nodes: list[BinderNode]) -> None:
         kept: list[BinderNode] = []
         for node in nodes:
             if node.node_type == "file" and node.path:
-                full = self._resolve_safe_node_path(node.path)
+                full = self.resolve_node_path(node.path)
                 if full is None:
                     continue
                 if not full.exists():
@@ -199,20 +205,30 @@ class Binder:
                 tracked.add(rel)
 
     def save(self) -> None:
-        if is_icloud_evicted(self.workspace.binder_path) and not materialize_icloud_file(
-            self.workspace.binder_path, timeout=2.0
-        ):
-            # Refuse to overwrite an offloaded binder.yaml with a conflicting local file
-            return
-        payload = {
-            "version": 1,
-            "draft": [node.to_dict() for node in self.draft],
-        }
-        if yaml is not None:
+        with file_lock(self.workspace.binder_path):
+            if is_icloud_evicted(self.workspace.binder_path) and not materialize_icloud_file(
+                self.workspace.binder_path, timeout=2.0
+            ):
+                # Refuse to overwrite an offloaded binder.yaml with a conflicting local file
+                return
+            if self._corrupt_source and self.workspace.binder_path.exists() and not self.workspace.binder_path.is_symlink():
+                # Preserve corrupt binder.yaml before writing recovered structure so nothing is lost silently.
+                backup_path = self.workspace.binder_path.with_name("binder.yaml.corrupt")
+                try:
+                    if not backup_path.is_symlink():
+                        atomic_write_text(
+                            backup_path,
+                            self.workspace.binder_path.read_text(encoding="utf-8", errors="replace"),
+                        )
+                except OSError:
+                    pass
+                self._corrupt_source = False
+            payload = {
+                "version": 1,
+                "draft": [node.to_dict() for node in self.draft],
+            }
             dumped = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
-        else:
-            dumped = "version: 1\ndraft: []\n"
-        atomic_write_text(self.workspace.binder_path, dumped)
+            atomic_write_text(self.workspace.binder_path, dumped)
 
     def _find_parent_list(
         self, node_id: str, nodes: list[BinderNode]
@@ -277,7 +293,7 @@ class Binder:
         if node is None or not clean:
             return False
         if node.node_type == "file" and node.path:
-            full = self._resolve_safe_node_path(node.path)
+            full = self.resolve_node_path(node.path)
             if full is not None and full.exists():
                 self.workspace.rename_note_title(full, clean)
         node.title = clean
@@ -374,7 +390,7 @@ class Binder:
                     output.append((depth, node.title, None))
                     walk(node.children, depth + 1)
                 elif node.path:
-                    full = self._resolve_safe_node_path(node.path)
+                    full = self.resolve_node_path(node.path)
                     if full is not None and (
                         (full.exists() and full.is_file()) or is_icloud_evicted(full)
                     ):

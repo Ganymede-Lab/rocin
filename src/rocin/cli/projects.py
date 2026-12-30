@@ -7,9 +7,8 @@ import os
 import sys
 from pathlib import Path
 
-from rocin.cli.common import _friendly_dir_label
+from rocin.cli.common import _friendly_dir_label, _resolve_external_dir
 from rocin.core import (
-    DEMO_PROJECT_NAME,
     create_demo_project,
     create_project,
     describe_storage_root,

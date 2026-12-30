@@ -11,6 +11,7 @@ from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.css.query import NoMatches
+from textual.timer import Timer
 from textual.widgets import Markdown, Static, Tree
 from textual.widgets.tree import TreeNode
 
@@ -18,7 +19,6 @@ from rocin.core import (
     Binder,
     BinderNode,
     NoteSchema,
-    Workspace,
     count_backlinks,
     detect_cwd_project,
     format_papyrus_hud_fields,
@@ -44,6 +44,7 @@ from rocin.tui.modals import open_exported_file
 from rocin.tui.themes import (
     ROCIN_CSS,
     THEME_ORDER,
+    ThemePalette,
     discover_theme_palettes,
     render_theme_css,
     resolve_theme_name,
@@ -127,7 +128,7 @@ class RocinApp(
         self._theme_order, self._theme_palettes, self._theme_labels = discover_theme_palettes(
             self.workspace
         )
-        self._registered_custom_themes: set[str] = set()
+        self._registered_custom_themes: dict[str, ThemePalette] = {}
         self.active_theme: str = resolve_theme_name(
             theme_override or str(self.config.get("theme") or THEME_ORDER[0]),
             available=self._theme_order,
@@ -143,12 +144,14 @@ class RocinApp(
         self.show_papyrus_hud: bool = bool(self.config.get("show_papyrus_hud", True))
         self.typewriter_scroll: bool = bool(self.config.get("typewriter_scroll", False))
         self.zen_mode: bool = False
-        self._pre_zen_state: tuple[bool, bool, int, bool] = (True, False, 1, True)
+        self._pre_zen_state: tuple[bool, bool, bool, int, bool] = (True, False, False, 1, True)
 
         self.pending_prefix: str | None = None
+        self._last_chord_event: events.Key | None = None
         self.last_search: str = ""
         self._selected_binder_node_id: str | None = None
         self._selected_binder_path: Path | None = None
+        self._is_scratchpad_active: bool = True
         self._other_draft_words: int = 0
         self._main_in_draft: bool = False
         self._session_start_words: int | None = None
@@ -156,7 +159,7 @@ class RocinApp(
             self._session_word_goal: int = max(0, int(self.config.get("session_word_goal") or 0))
         except (TypeError, ValueError):
             self._session_word_goal = 0
-        self._preview_timer: Any = None
+        self._preview_timer: Timer | None = None
         self._active_schema: NoteSchema | None = None
         self._active_backlink_count: int = 0
         self._last_compiled_path: Path | None = None
@@ -170,6 +173,23 @@ class RocinApp(
             self._cached_scratchpad_resolved = self.workspace.scratchpad.resolve()
         except OSError:
             self._cached_scratchpad_resolved = None
+
+    def _update_scratchpad_cache(self, path: Path | None) -> None:
+        if path is None:
+            self._is_scratchpad_active = True
+            return
+        if self._cached_scratchpad_resolved is None:
+            self._is_scratchpad_active = False
+            return
+        try:
+            self._is_scratchpad_active = path.resolve() == self._cached_scratchpad_resolved
+        except OSError:
+            self._is_scratchpad_active = False
+
+    def _stop_preview_timer(self) -> None:
+        if self._preview_timer is not None:
+            self._preview_timer.stop()
+            self._preview_timer = None
 
     def compose(self) -> ComposeResult:
         yield Static("", id="status-bar", markup=False)
@@ -240,30 +260,34 @@ class RocinApp(
             )
 
     def on_unmount(self) -> None:
-        if self._preview_timer is not None:
-            try:
-                self._preview_timer.stop()
-            except Exception:
-                pass
-            self._preview_timer = None
+        self._stop_preview_timer()
 
     # --- State & Visual Refresh ---
     def _save_preferences(self) -> None:
         latest = load_config(self.workspace.root_dir)
-        self.config["linked_projects"] = latest.get("linked_projects", self.config.get("linked_projects", []))
+        if self.config.get("onboarded"):
+            latest["onboarded"] = True
         if self.workspace.is_external and self.workspace.external_path is not None:
-            self.config["active_project"] = None
-            self.config["active_external_dir"] = str(self.workspace.external_path)
+            latest["active_project"] = None
+            latest["active_external_dir"] = str(self.workspace.external_path)
         else:
-            self.config["active_project"] = self.workspace.project
-            self.config["active_external_dir"] = None
-        self.config["theme"] = self.active_theme
-        self.config["help_level"] = self.help_level
-        self.config["show_binder"] = self.show_binder
-        self.config["show_reference"] = self.show_reference
-        self.config["show_frontmatter"] = self.show_frontmatter
-        self.config["show_papyrus_hud"] = self.show_papyrus_hud
-        self.config["typewriter_scroll"] = self.typewriter_scroll
+            latest["active_project"] = self.workspace.project
+            latest["active_external_dir"] = None
+        latest["theme"] = self.active_theme
+        if self.zen_mode:
+            pre_binder, pre_ref, _, pre_help, pre_hud = self._pre_zen_state
+            latest["help_level"] = pre_help
+            latest["show_binder"] = pre_binder
+            latest["show_reference"] = pre_ref
+            latest["show_papyrus_hud"] = pre_hud
+        else:
+            latest["help_level"] = self.help_level
+            latest["show_binder"] = self.show_binder
+            latest["show_reference"] = self.show_reference
+            latest["show_papyrus_hud"] = self.show_papyrus_hud
+        latest["show_frontmatter"] = self.show_frontmatter
+        latest["typewriter_scroll"] = self.typewriter_scroll
+        self.config = latest
         save_config(self.config, root_dir=self.workspace.root_dir)
 
     def _refresh_theme_registry(self) -> None:
@@ -277,28 +301,24 @@ class RocinApp(
         if (
             palette is not None
             and self.active_theme not in THEME_ORDER
-            and self.active_theme not in self._registered_custom_themes
+            and self._registered_custom_themes.get(self.active_theme) != palette
         ):
-            self.stylesheet.add_source(render_theme_css(palette))
+            self.stylesheet.add_source(
+                render_theme_css(palette),
+                read_from=("rocin-custom-theme", self.active_theme),
+            )
             self.stylesheet.parse()
             self.stylesheet.update(self)
-            self._registered_custom_themes.add(self.active_theme)
-        for name in set(THEME_ORDER) | set(self._theme_order) | self._registered_custom_themes:
+            self._registered_custom_themes[self.active_theme] = palette
+        known_names = set(THEME_ORDER) | set(self._theme_order) | set(self._registered_custom_themes)
+        for name in known_names:
             self.screen.remove_class(f"theme-{name}")
         self.screen.add_class(f"theme-{self.active_theme}")
         self.query_one("#main-editor", RocinEditor).apply_rocin_theme(self.active_theme, palette=palette)
         self.query_one("#reference-editor", RocinEditor).apply_rocin_theme(self.active_theme, palette=palette)
 
     def _is_scratchpad_open(self) -> bool:
-        editor = self.query_one("#main-editor", RocinEditor)
-        if editor.file_path is None:
-            return True
-        if self._cached_scratchpad_resolved is None:
-            return False
-        try:
-            return editor.file_path.resolve() == self._cached_scratchpad_resolved
-        except OSError:
-            return False
+        return self._is_scratchpad_active
 
     def _refresh_active_schema(self) -> None:
         editor = self.query_one("#main-editor", RocinEditor)
@@ -364,11 +384,7 @@ class RocinApp(
     def _schedule_preview_refresh(self) -> None:
         if not self.show_preview or not self.is_mounted:
             return
-        if self._preview_timer is not None:
-            try:
-                self._preview_timer.stop()
-            except Exception:
-                pass
+        self._stop_preview_timer()
         self._preview_timer = self.set_timer(0.45, self._refresh_preview_pane)
 
     def _set_message(self, text: str) -> None:
@@ -598,23 +614,17 @@ class RocinApp(
             return
         self._refresh_chrome()
 
-    def intercept_chord_key(self, event: events.Key) -> bool:
-        """Intercept WordStar chord keys before TextArea/Tree consume them."""
+    def _process_chord_key(self, key: str) -> bool:
+        """Unified WordStar chord state machine for both event interception and Ctrl-Q binding."""
         if len(self.screen_stack) > 1:
             return False
 
-        key = event.key.lower()
-
         if key in ("ctrl+j", "f1") and self.pending_prefix is None:
-            event.prevent_default()
-            event.stop()
             self._cycle_help_level()
             return True
 
         # Direct single-key pane focus shortcuts (F2 Binder, F3 Editor, F4 Reference)
         if self.pending_prefix is None and key in ("f2", "f3", "f4"):
-            event.prevent_default()
-            event.stop()
             if key == "f2":
                 self.cmd_focus_binder()
             elif key == "f3":
@@ -625,8 +635,6 @@ class RocinApp(
 
         # Classic WordStar Ctrl-L: Find Next match in active editor
         if self.pending_prefix is None and key == "ctrl+l":
-            event.prevent_default()
-            event.stop()
             self.cmd_find_next()
             return True
 
@@ -634,15 +642,12 @@ class RocinApp(
         if key == "escape" and self.pending_prefix is None:
             main_ed = self.query_one("#main-editor", RocinEditor)
             if not main_ed.has_focus:
-                event.prevent_default()
-                event.stop()
                 main_ed.focus()
                 self._set_message("Focused Editor.")
                 return True
+            return False
 
         if self.pending_prefix is not None:
-            event.prevent_default()
-            event.stop()
             prefix = self.pending_prefix
             self.pending_prefix = None
             if key == "escape":
@@ -659,8 +664,6 @@ class RocinApp(
             return True
 
         if key in CHORD_PREFIXES:
-            event.prevent_default()
-            event.stop()
             self.pending_prefix = key
             self._refresh_chrome()
             self._set_message(f"{CHORD_PREFIXES[key]} — press command key (or Esc to cancel)")
@@ -668,23 +671,20 @@ class RocinApp(
 
         return False
 
+    def intercept_chord_key(self, event: events.Key) -> bool:
+        """Intercept WordStar chord keys once per Key event before TextArea/Tree consume them."""
+        if event is self._last_chord_event:
+            return False
+        self._last_chord_event = event
+        if self._process_chord_key(event.key.lower()):
+            event.prevent_default()
+            event.stop()
+            return True
+        return False
+
     def action_chord_ctrl_q(self) -> None:
         """Override Textual's default Ctrl-Q quit binding so WordStar ^Q chords work."""
-        if len(self.screen_stack) > 1:
-            return
-        if self.pending_prefix is not None:
-            prefix = self.pending_prefix
-            self.pending_prefix = None
-            action_name = CHORD_ACTION_MAP.get((prefix, "q"))
-            self._refresh_chrome()
-            if action_name:
-                self._dispatch_chord_action(action_name)
-            else:
-                self._set_message(f"Unknown chord: {CHORD_PREFIXES[prefix]} Q")
-            return
-        self.pending_prefix = "ctrl+q"
-        self._refresh_chrome()
-        self._set_message("^Q — press command key (or Esc to cancel)")
+        self._process_chord_key("ctrl+q")
 
     def on_key(self, event: events.Key) -> None:
         self.intercept_chord_key(event)

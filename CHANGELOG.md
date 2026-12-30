@@ -2,6 +2,26 @@
 
 All notable changes and additions to **Rocin** (and its integrated **`scribe`** CLI) are tracked in this file.
 
+## [0.8.3] — 2026-12-30
+
+### Fixed
+- **Data Safety, Write Barriers & Concurrency (Audit Phase 1):**
+  - Fixed `scribe projects use <path>` `NameError` by importing `_resolve_external_dir`, and added missing `Any` import in `tui/launcher.py`.
+  - Added `_flush_dirty_editors()` / `_has_dirty_editors()` write barriers gating document switches, project switches, destructive modals, and app exit, and distinguished `Ctrl-K Q` (confirm if dirty) from `Ctrl-K D` (flush & quit or confirm).
+  - Removed all fake optional `PyYAML` `ImportError` fallbacks and the `_fallback_parse_yaml()` security bypass across `core/{frontmatter,binder,workspace,schemas,templates,trash}.py`, refusing to flatten or clobber malformed YAML on write paths.
+  - Fixed `inject_tags_into_rendered()` for YAML block-list and flow-list `tags:`, fixed off-by-one BOM slicing in `core/search.py`, and preserved batch snapshot `label`/`snapshot_label` in `core/papyrus.py`.
+  - Fixed macOS `SF_DATALESS` and `.icloud` stub trashing, listing, and restoration in `core/trash.py` with `fcntl.flock` manifest locking.
+  - Normalized relative paths in `ensure_no_symlink_components()` before walking symlink components, preserved file permissions (`0o644` default) in `atomic_write_text()`, reported external-conflict backup failures honestly, and added `atomic_create_unique_text()` (`O_CREAT|O_EXCL`) + SHA-256 snapshot path disambiguation.
+- **Core Engines & `RocinEditor` Internals (Audit Phase 2):**
+  - Replaced `RocinEditor` `_baseline_text` sentinel and redundant full-string joins with integer `_content_version` tracking, made `serialize_full_text()` and `move_cursor_to_body()` strictly read-only, preserved cursor row on frontmatter toggles, and rewrote `find_next()` over `TextArea.document` lines (fixing offset-0 and Unicode case-folding edge cases).
+  - Hardened state integrity: deep-copied `Note.meta` in `_note_cache`, moved `_schema_cache` onto `Workspace` with deep copies, backed up corrupt `binder.yaml` to `binder.yaml.corrupt`, added `"themes"` to reserved non-note directories/template names, and added `Note.load_error`.
+  - Improved `core/compiler.py` (demoting scene-level `#` headings, deduplicating SMF HTML author, protecting inline code spans in HTML export, escaping Typst syntax characters, staging Typst/Pandoc temp files in `TemporaryDirectory()`) and `core/ledger.py` (pre-compiling `WHERE` predicates even on 0 notes, fixing `_unquote()` escaped backslashes, keeping nulls last in `SORT DESC`, collapsing multiline cells).
+- **TUI & CLI Architecture Solidification (Audit Phase 3):**
+  - Unified post-mutation editor/Binder/preview syncing via `_sync_after_disk_change()`, migrated `ProjectModal`/`PropertiesModal`/`PapyrusDeckModal` list rebuilds to race-free `async` `ListView` updates, replaced UI string-scraping hacks with typed `_ProjectEntry` and `_error_field`, and rewrote `OutlinerModal._collect_rows()` as a single bottom-up pass.
+  - Fixed live hot-reloading of edited `themes/*.yaml` files across `RocinApp` stylesheet sources and `RocinEditor`, unified WordStar chord dispatch onto a single `_process_chord_key()` state machine, added `RocinAppProtocol` typing for controller mixins, preserved concurrent CLI keys in `_save_preferences()`, cleared Preview on `cmd_focus_reference()`, and ensured Zen Mode restores Preview and never persists `help_level: 0`.
+  - Extracted `core/config.py` to break circular imports, pointed `rocin` entry point directly at `rocin.tui.launcher:main` with fail-fast unknown `--project` checks and mutually exclusive startup mode flags, stopped `cli/parser.py` `normalize_argv()` at `--`, handled attached `-p<val>` flags, respected `$VISUAL` before `$EDITOR`, and added top-level CLI error handling.
+  - Expanded automated regression test suite to **115 passing tests** (`tests/test_phase{1,2,3}_solidification.py` + GitHub oversized-note coverage).
+
 ## [0.8.2] — 2026-12-19
 
 ### Changed

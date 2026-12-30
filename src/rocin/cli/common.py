@@ -24,20 +24,27 @@ from rocin.core.io_utils import short_home_path as _friendly_dir_label
 
 
 def get_editor_cmd() -> list[str]:
-    raw = os.environ.get("EDITOR", "").strip()
-    if raw:
+    for env_var in ("VISUAL", "EDITOR"):
+        raw = os.environ.get(env_var, "").strip()
+        if not raw:
+            continue
         try:
             parts = shlex.split(raw)
         except ValueError as exc:
-            print(f"Warning: ignoring invalid EDITOR value ({exc}).", file=sys.stderr)
-            parts = []
+            print(f"Warning: ignoring invalid {env_var} value ({exc}).", file=sys.stderr)
+            continue
         if parts and shutil.which(parts[0]):
             return parts
+        if parts:
+            print(
+                f"Warning: {env_var} command '{parts[0]}' not found in PATH; falling back.",
+                file=sys.stderr,
+            )
     for candidate in ("vim", "nvim", "micro", "nano"):
         if shutil.which(candidate):
             return [candidate]
     raise RuntimeError(
-        "No supported editor found. Set $EDITOR or install vim, nvim, micro, or nano."
+        "No supported editor found. Set $VISUAL or $EDITOR, or install vim, nvim, micro, or nano."
     )
 
 
@@ -134,15 +141,19 @@ def _parse_set_pairs(raw_pairs: list[str] | None) -> dict[str, str]:
     return result
 
 
-def _find_matching_notes(ws: Workspace, query: str) -> list:
-    notes = sorted(ws.iter_notes(), key=lambda n: n.mtime, reverse=True)
+def _find_matching_notes(ws: Workspace, query: str, *, notes: list | None = None) -> list:
+    all_notes = (
+        notes
+        if notes is not None
+        else sorted(ws.iter_notes(), key=lambda n: n.mtime, reverse=True)
+    )
     q = query.strip().lower()
     if not q:
-        return notes
+        return all_notes
     normalized_tag = q if q.startswith(":") else f":{q}"
     return [
         n
-        for n in notes
+        for n in all_notes
         if q in n.title.lower()
         or q in n.path.name.lower()
         or normalized_tag in [t.lower() for t in n.tags]

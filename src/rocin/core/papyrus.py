@@ -3,22 +3,22 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from rocin.core.ledger import format_cell_value, get_note_field
+from rocin.core.extensibility import discover_papyrus_presets
+from rocin.core.io_utils import safe_int
+from rocin.core.ledger import THIS_VAR_RE, format_cell_value, get_note_field
 from rocin.core.schemas import (
     ALLOWED_WIDGET_TYPES,
     FieldSpec,
-    _safe_int,
+    cycle_widget_value,
     parse_field_spec,
     resolve_schema_for_note,
 )
 from rocin.core.snapshots import create_snapshot
 from rocin.core.workspace import Note, Workspace
-
-THIS_VAR_RE = re.compile(r"\{\{\s*this\.([a-zA-Z0-9_.-]+)\s*\}\}")
 
 ALLOWED_ACTIONS = {
     "set_field",
@@ -96,7 +96,7 @@ PAPYRUS_ACTION_PRESETS: dict[str, list[dict[str, Any]]] = {
             "action": "batch",
             "steps": [
                 {"action": "set_field", "field": "status", "value": "revise"},
-                {"action": "snapshot", "label": "marked-revised"},
+                {"action": "snapshot", "snapshot_label": "marked-revised"},
             ],
         },
         {
@@ -126,7 +126,7 @@ PAPYRUS_ACTION_PRESETS: dict[str, list[dict[str, Any]]] = {
             "action": "batch",
             "steps": [
                 {"action": "set_field", "field": "status", "value": "final"},
-                {"action": "snapshot", "label": "final-pass"},
+                {"action": "snapshot", "snapshot_label": "final-pass"},
             ],
         },
         {
@@ -163,8 +163,6 @@ def list_papyrus_presets(workspace: Workspace | None = None) -> list[str]:
     """Return built-in Papyrus Deck preset names plus custom presets from schemas/presets.yaml."""
     names = [p for p in PAPYRUS_WINDOW_PRESET_NAMES if p != "custom"]
     if workspace is not None:
-        from rocin.core.extensibility import discover_papyrus_presets
-
         for custom_name in sorted(discover_papyrus_presets(workspace)):
             if custom_name not in names and custom_name not in ("default", "custom"):
                 names.append(custom_name)
@@ -181,8 +179,6 @@ def build_papyrus_preset(
         return None
 
     if workspace is not None:
-        from rocin.core.extensibility import discover_papyrus_presets
-
         custom_presets = discover_papyrus_presets(workspace)
         if name in custom_presets:
             return dict(custom_presets[name])
@@ -304,21 +300,7 @@ def interpolate_this(text: str, note: Note, meta_override: dict[str, Any] | None
     if "{{this." not in text.replace(" ", ""):
         return text
 
-    effective_note = note
-    if meta_override is not None:
-        effective_note = Note(
-            kind=note.kind,
-            path=note.path,
-            rel_path=note.rel_path,
-            title=note.title,
-            tags=note.tags,
-            meta=meta_override,
-            body=note.body,
-            content=note.content,
-            mtime=note.mtime,
-            word_count=note.word_count,
-            evicted=note.evicted,
-        )
+    effective_note = replace(note, meta=meta_override) if meta_override is not None else note
 
     def repl(match: re.Match[str]) -> str:
         field_name = match.group(1)
@@ -366,6 +348,16 @@ def _parse_action_item(item: Any, allow_batch: bool = True) -> PapyrusActionSpec
         for k, v in item.items()
         if k not in ("key", "label", "action", "steps")
     }
+    # Inside batch steps there is no UI button label, so `label:` on a snapshot sub-step
+    # explicitly names the snapshot tag if `snapshot_label` / `label_tag` was not given.
+    if (
+        action == "snapshot"
+        and not allow_batch
+        and "label" in item
+        and "snapshot_label" not in params
+        and "label_tag" not in params
+    ):
+        params["snapshot_label"] = item["label"]
     steps: list[PapyrusActionSpec] = []
     if action == "batch":
         raw_steps = item.get("steps")
@@ -651,14 +643,12 @@ def execute_papyrus_action(
         return outcome
 
     if act == "cycle_field":
-        from rocin.core.schemas import cycle_widget_value
-
         fname = str(params.get("field") or "").strip()
         spec = next((s for s in (widget_specs or []) if s.name == fname), None)
         if spec is None:
             outcome.message = f"Field '{fname}' not found in deck widgets."
             return outcome
-        delta = -1 if _safe_int(params.get("delta", 1), 1) < 0 else 1
+        delta = -1 if safe_int(params.get("delta", 1), 1) < 0 else 1
         new_val = cycle_widget_value(spec, meta.get(fname), delta, workspace)
         meta[fname] = new_val
         outcome.meta_changed = True

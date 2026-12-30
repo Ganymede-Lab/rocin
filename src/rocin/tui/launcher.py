@@ -6,6 +6,7 @@ import argparse
 import sys
 import termios
 from pathlib import Path
+from typing import Any
 
 from rocin import __version__
 from rocin.core import (
@@ -14,6 +15,7 @@ from rocin.core import (
     init_external_project,
     is_rocin_project_dir,
     link_external_project,
+    list_projects,
     looks_like_path,
 )
 
@@ -59,21 +61,22 @@ def main(argv: list[str] | None = None) -> None:
         metavar="NAME_OR_PATH",
         help="Project name or folder path to open (same as positional argument)",
     )
-    parser.add_argument("--new-project", metavar="NAME", help="Create and open a new managed project")
-    parser.add_argument(
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument("--new-project", metavar="NAME", help="Create and open a new managed project")
+    mode_group.add_argument(
         "--init",
         action="store_true",
         help="Initialize the target folder (or current directory) as a standalone Rocin project",
+    )
+    mode_group.add_argument(
+        "--demo",
+        action="store_true",
+        help="Create (if needed) and open the built-in Don Quixote ('la-mancha') demo project",
     )
     parser.add_argument(
         "--gitignore",
         action="store_true",
         help="When used with --init inside a Git repo, add exports/ and .trash/ to .gitignore",
-    )
-    parser.add_argument(
-        "--demo",
-        action="store_true",
-        help="Create (if needed) and open the built-in Don Quixote ('la-mancha') demo project",
     )
     parser.add_argument(
         "--theme",
@@ -92,7 +95,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             ws = create_project(args.new_project)
             project = ws.project
-        except (ValueError, FileExistsError) as exc:
+        except (ValueError, FileExistsError, OSError) as exc:
             print(str(exc), file=sys.stderr)
             sys.exit(1)
     elif args.init:
@@ -120,6 +123,18 @@ def main(argv: list[str] | None = None) -> None:
         else:
             pending_init_dir = target
             project = None
+    elif project and project.strip().lower() not in {"global", "default"}:
+        clean = project.strip().lower()
+        existing = list_projects()
+        if clean not in existing:
+            available = ", ".join(existing) or "(none)"
+            print(
+                f"Unknown project '{project}'. Available projects: {available}. "
+                f"Create it with 'rocin --new-project {project}'.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        project = clean
 
     from rocin.tui.app import RocinApp
 

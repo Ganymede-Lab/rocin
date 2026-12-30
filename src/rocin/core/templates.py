@@ -6,17 +6,14 @@ import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import yaml
+
 from rocin.core.frontmatter import sanitize_tag
 from rocin.core.icloud import exists_or_evicted
 from rocin.core.io_utils import atomic_write_text, ensure_no_symlink_components
 
 if TYPE_CHECKING:
     from rocin.core.workspace import Workspace
-
-try:
-    import yaml  # type: ignore
-except ImportError:  # pragma: no cover
-    yaml = None
 
 BUILTIN_DIRS = {
     "entry": "entries",
@@ -35,7 +32,7 @@ DIR_TO_KIND = {
     "characters": "character",
     "timelines": "timeline",
 }
-RESERVED_NON_NOTE_DIRS = frozenset({"templates", "schemas", "exports", "projects"})
+RESERVED_NON_NOTE_DIRS = frozenset({"templates", "schemas", "exports", "projects", "themes"})
 RESERVED_TEMPLATE_NAMES = {
     "templates",
     "entries",
@@ -45,6 +42,7 @@ RESERVED_TEMPLATE_NAMES = {
     "draft",
     "exports",
     "schemas",
+    "themes",
 }
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
@@ -236,10 +234,7 @@ def create_papyrus_type_files(
                 "widget": "text",
                 "label": key.replace("_", " ").replace("-", " ").title(),
             }
-        if yaml is not None:
-            schema_text = yaml.safe_dump(schema_data, sort_keys=False, allow_unicode=True)
-        else:
-            schema_text = f"title: {pretty_kind} Properties\nfields: {{}}\n"
+        schema_text = yaml.safe_dump(schema_data, sort_keys=False, allow_unicode=True)
         atomic_write_text(schema_path, schema_text)
 
     return tpl_path, schema_path

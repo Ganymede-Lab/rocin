@@ -54,7 +54,7 @@ Issues = "https://github.com/Ganymede-Lab/rocin/issues"
 Changelog = "https://github.com/Ganymede-Lab/rocin/blob/main/CHANGELOG.md"
 
 [project.scripts]
-rocin = "rocin.tui.app:main"
+rocin = "rocin.tui.launcher:main"
 scribe = "rocin.cli:main"
 
 [tool.setuptools.dynamic]

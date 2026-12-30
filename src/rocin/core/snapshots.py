@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from rocin.core.io_utils import atomic_create_unique_text
 from rocin.core.workspace import (
     Workspace,
     atomic_write_text,
@@ -33,7 +35,14 @@ class Snapshot:
 def _scene_snapshot_dir(workspace: Workspace, note_path: Path) -> tuple[str, Path]:
     ensure_no_symlink_components(workspace.snapshots_dir, workspace.base_dir, allow_root=False)
     rel = note_path.resolve().relative_to(workspace.base_dir.resolve()).as_posix()
-    key = slugify(rel.removesuffix(".md").replace("/", "__"))
+    raw_key = rel.removesuffix(".md").replace("/", "__")
+    base_slug = slugify(raw_key)
+    # Disambiguate long nested paths so 80-char slug truncation never collides across notes.
+    if len(raw_key) > 64:
+        digest = hashlib.sha256(rel.encode("utf-8")).hexdigest()[:12]
+        key = f"{base_slug[:64]}-{digest}"
+    else:
+        key = base_slug
     snap_dir = workspace.snapshots_dir / key
     ensure_no_symlink_components(snap_dir, workspace.snapshots_dir, allow_root=False)
     return key, snap_dir
@@ -52,14 +61,8 @@ def create_snapshot(workspace: Workspace, note_path: Path, label: str = "") -> S
     clean_label = slugify(label) if label.strip() else ""
     stem = f"{ts}-{clean_label}" if clean_label else ts
 
-    candidate = snap_dir / f"{stem}.md"
-    counter = 2
-    while candidate.exists():
-        candidate = snap_dir / f"{stem}-{counter}.md"
-        counter += 1
-
     content = resolved.read_text(encoding="utf-8", errors="replace")
-    atomic_write_text(candidate, content)
+    candidate = atomic_create_unique_text(snap_dir, stem, ".md", content)
 
     return Snapshot(
         path=candidate,

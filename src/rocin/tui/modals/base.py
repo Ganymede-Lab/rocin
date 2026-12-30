@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from textual import events
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import ModalScreen
@@ -16,7 +15,6 @@ from textual.widgets import Input, Label, ListItem, ListView, Static
 
 from rocin.core import Workspace
 from rocin.core.io_utils import friendly_display_path
-from rocin.tui.themes import THEME_ORDER
 
 
 ALLOWED_EXPORT_EXTENSIONS = frozenset({".md", ".html", ".pdf", ".docx", ".epub"})

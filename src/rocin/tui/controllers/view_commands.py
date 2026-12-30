@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from textual.widgets import Tree
 
@@ -25,14 +25,31 @@ from rocin.tui.modals import (
 )
 from rocin.tui.themes import THEME_LABELS, next_theme
 
+if TYPE_CHECKING:
+    from rocin.tui.controllers.protocol import RocinAppProtocol
 
-class ViewCommandsMixin:
+    _MixinBase = RocinAppProtocol
+else:
+    _MixinBase = object
+
+
+class ViewCommandsMixin(_MixinBase):
     """Mixin implementing Ctrl-Q, Ctrl-O, and Ctrl-P navigation, modal, view, and formatting commands."""
+
+    def _exit_zen_if_active(self, *, restore_hud: bool = True) -> None:
+        """Exit Zen Mode cleanly while restoring temporary Zen-hidden help/HUD flags."""
+        if not self.zen_mode:
+            return
+        _, _, _, pre_help, pre_hud = self._pre_zen_state
+        self.help_level = pre_help
+        if restore_hud:
+            self.show_papyrus_hud = pre_hud
+        self.zen_mode = False
 
     def cmd_focus_binder(self) -> None:
         if not self.show_binder:
             self.show_binder = True
-            self.zen_mode = False
+            self._exit_zen_if_active()
             self._apply_layout_visibility()
             self._save_preferences()
             self._refresh_chrome()
@@ -47,9 +64,10 @@ class ViewCommandsMixin:
         self._set_message("Editor focused.")
 
     def cmd_focus_reference(self) -> None:
-        if not self.show_reference:
+        if not self.show_reference or self.show_preview:
+            self.show_preview = False
             self.show_reference = True
-            self.zen_mode = False
+            self._exit_zen_if_active()
             ref = self.query_one("#reference-editor", RocinEditor)
             if ref.file_path is None and (
                 self.workspace.scratchpad.exists()
@@ -71,11 +89,8 @@ class ViewCommandsMixin:
             if not result:
                 return
             edited_paths: list[Path] = result.get("edited") or []
-            for p in edited_paths:
-                self._reload_if_open(p)
             if edited_paths:
-                self._rebuild_binder_tree()
-                self._refresh_chrome()
+                self._sync_after_disk_change(edited_paths, rebuild_binder=True)
 
             action = result.get("action")
             target_path = result.get("path")
@@ -93,7 +108,8 @@ class ViewCommandsMixin:
         )
 
     def cmd_dataview_dialog(self) -> None:
-        self._autosave_tick()
+        if not self._flush_dirty_editors():
+            return
         main_ed = self.query_one("#main-editor", RocinEditor)
         context_note = None
         note_blocks: list[LedgerBlock] = []
@@ -181,10 +197,7 @@ class ViewCommandsMixin:
             except (RuntimeError, ValueError, OSError) as exc:
                 self._set_message(f"Quick capture failed: {exc}")
                 return
-            for ed in editors:
-                if ed.file_path and ed.file_path.resolve() == scratch_resolved:
-                    ed.reload_preserving_cursor()
-            self._refresh_chrome()
+            self._sync_after_disk_change([self.workspace.scratchpad], rebuild_binder=False, refresh_words=False)
             self._set_message("Logged quick note to scratchpad.md")
 
         self.push_screen(
@@ -201,25 +214,21 @@ class ViewCommandsMixin:
         if ed.file_path is None or not ed.file_path.exists():
             self._set_message("No active file for Papyrus Deck.")
             return
-        self._save_editor(ed, force=False)
+        if ed.dirty and not self._save_editor(ed, force=False):
+            return
         note = self.workspace.load_note(ed.file_path)
 
         def on_done(outcome: ActionOutcome | None) -> None:
             if outcome is None:
                 return
             if outcome.meta_changed and ed.file_path is not None:
-                ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
-                self._refresh_active_schema()
-                self._rebuild_binder_tree()
-                self._refresh_chrome()
+                self._sync_after_disk_change([ed.file_path], rebuild_binder=True)
             if outcome.customize_window and ed.file_path is not None:
                 fresh_note = self.workspace.load_note(ed.file_path)
 
                 def on_built(saved: bool | None) -> None:
                     if saved and ed.file_path is not None:
-                        ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
-                        self._refresh_active_schema()
-                        self._refresh_chrome()
+                        self._sync_after_disk_change([ed.file_path], rebuild_binder=False, refresh_words=False)
                         self._set_message(f"Saved custom Papyrus Deck to {ed.file_path.name}")
                     self.cmd_papyrus_deck(window_index=outcome.window_index)
 
@@ -261,7 +270,7 @@ class ViewCommandsMixin:
 
     def cmd_toggle_binder(self) -> None:
         self.show_binder = not self.show_binder
-        self.zen_mode = False
+        self._exit_zen_if_active()
         self._apply_layout_visibility()
         self._save_preferences()
         self._refresh_chrome()
@@ -279,7 +288,7 @@ class ViewCommandsMixin:
         self.show_reference = not self.show_reference
         if self.show_reference:
             self.show_preview = False
-        self.zen_mode = False
+        self._exit_zen_if_active()
         ref = self.query_one("#reference-editor", RocinEditor)
         if self.show_reference and ref.file_path is None:
             if self._ensure_local_file(self.workspace.scratchpad) and self.workspace.scratchpad.exists():
@@ -298,7 +307,7 @@ class ViewCommandsMixin:
         self.show_preview = not self.show_preview
         if self.show_preview:
             self.show_reference = False
-            self.zen_mode = False
+            self._exit_zen_if_active()
         self._apply_layout_visibility()
         self._refresh_chrome()
         if self.show_preview:
@@ -309,7 +318,8 @@ class ViewCommandsMixin:
         self.query_one("#main-editor", RocinEditor).focus()
 
     def cmd_project_replace(self) -> None:
-        self._autosave_tick()
+        if not self._flush_dirty_editors():
+            return
 
         def on_done(result: dict[str, Any] | None) -> None:
             if not result:
@@ -323,16 +333,10 @@ class ViewCommandsMixin:
             if action == "replaced":
                 summary = result.get("summary")
                 if summary is not None:
-                    for mod_path in summary.modified_paths:
-                        self._reload_if_open(mod_path)
-                    self._rebuild_binder_tree()
-                    self._recompute_draft_words()
-                    self._refresh_active_schema()
-                    self._refresh_chrome()
-                    self._refresh_preview_pane()
+                    self._sync_after_disk_change(summary.modified_paths, rebuild_binder=True)
                     err_suffix = (
                         f" · {len(summary.errors)} skipped (read-only/error)"
-                        if getattr(summary, "errors", None)
+                        if summary.errors
                         else ""
                     )
                     self._set_message(
@@ -394,7 +398,7 @@ class ViewCommandsMixin:
     def cmd_toggle_papyrus_hud(self) -> None:
         self.show_papyrus_hud = not self.show_papyrus_hud
         if self.show_papyrus_hud:
-            self.zen_mode = False
+            self._exit_zen_if_active(restore_hud=False)
             self._refresh_active_schema()
         self._apply_layout_visibility()
         self._save_preferences()
@@ -406,6 +410,7 @@ class ViewCommandsMixin:
             self._pre_zen_state = (
                 self.show_binder,
                 self.show_reference,
+                self.show_preview,
                 self.help_level,
                 self.show_papyrus_hud,
             )
@@ -420,10 +425,13 @@ class ViewCommandsMixin:
             (
                 self.show_binder,
                 self.show_reference,
+                self.show_preview,
                 self.help_level,
                 self.show_papyrus_hud,
             ) = self._pre_zen_state
             self.zen_mode = False
+            if self.show_preview:
+                self._refresh_preview_pane()
             self._set_message("Zen Mode OFF")
         self._apply_layout_visibility()
         self._refresh_chrome()

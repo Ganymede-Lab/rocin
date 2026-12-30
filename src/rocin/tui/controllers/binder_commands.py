@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from rocin.core import (
     build_papyrus_preset,
@@ -26,8 +26,15 @@ from rocin.tui.modals import (
     TrashModal,
 )
 
+if TYPE_CHECKING:
+    from rocin.tui.controllers.protocol import RocinAppProtocol
 
-class BinderCommandsMixin:
+    _MixinBase = RocinAppProtocol
+else:
+    _MixinBase = object
+
+
+class BinderCommandsMixin(_MixinBase):
     """Mixin implementing Ctrl-K file, Binder, Trash, Snapshot, YAML, Links, and Compile commands."""
 
     def cmd_save_active(self) -> None:
@@ -44,14 +51,44 @@ class BinderCommandsMixin:
                 self._set_message(f"Saved {ed.file_path.name if ed.file_path else ''}")
 
     def cmd_save_and_quit(self) -> None:
-        self._autosave_tick()
-        self._save_preferences()
-        self.exit()
+        if self._flush_dirty_editors():
+            self._save_preferences()
+            self.exit()
+            return
+
+        def on_confirm(confirmed: bool | None) -> None:
+            if confirmed:
+                self._save_preferences()
+                self.exit()
+
+        self.push_screen(
+            ConfirmModal(
+                "Unsaved Changes",
+                "Could not save active edits (external conflict or write error).\n\n"
+                "Quit anyway and discard unsaved changes?",
+            ),
+            on_confirm,
+        )
 
     def cmd_quit_app(self) -> None:
-        self._autosave_tick()
-        self._save_preferences()
-        self.exit()
+        if not self._has_dirty_editors():
+            self._save_preferences()
+            self.exit()
+            return
+
+        def on_confirm(confirmed: bool | None) -> None:
+            if confirmed:
+                self._save_preferences()
+                self.exit()
+
+        self.push_screen(
+            ConfirmModal(
+                "Quit Without Saving?",
+                "You have unsaved edits in an open pane.\n\n"
+                "Quit and discard unsaved changes? (Use Ctrl-K D to save and quit.)",
+            ),
+            on_confirm,
+        )
 
     def cmd_new_note(self, initial_title: str = "", open_in_reference: bool = False) -> None:
         templates = sorted(self.workspace.discover_templates().keys())
@@ -108,10 +145,8 @@ class BinderCommandsMixin:
             if window_preset == "custom":
                 def on_built(saved: bool | None) -> None:
                     if saved:
-                        target_ed.load_file(note.path, show_frontmatter=target_ed.show_frontmatter)
+                        self._sync_after_disk_change([note.path], rebuild_binder=False, refresh_words=False)
                         target_ed.move_cursor_to_body()
-                        self._refresh_active_schema()
-                        self._refresh_chrome()
                         self._set_message(f"Created {note.rel_path} with custom Papyrus Deck (Ctrl-O P)")
                     else:
                         self._set_message(f"Created {note.rel_path}")
@@ -178,17 +213,14 @@ class BinderCommandsMixin:
             try:
                 if node is not None:
                     self.binder.rename_node(node.id, new_title)
-                    if node.node_type == "file" and node.path:
-                        self._reload_if_open(self.workspace.base_dir / node.path)
-                    self._rebuild_binder_tree(select_node_id=node.id)
+                    paths = [self.workspace.base_dir / node.path] if (node.node_type == "file" and node.path) else []
+                    self._sync_after_disk_change(paths, rebuild_binder=True, select_node_id=node.id)
                 elif ref_path is not None:
                     self.workspace.rename_note_title(ref_path, new_title)
-                    self._reload_if_open(ref_path)
-                    self._rebuild_binder_tree()
+                    self._sync_after_disk_change([ref_path], rebuild_binder=True)
             except (ValueError, RuntimeError, OSError) as exc:
                 self._set_message(f"Rename failed: {exc}")
                 return
-            self._refresh_chrome()
             self._set_message(f"Renamed to '{new_title}'")
 
         self.push_screen(
@@ -258,11 +290,9 @@ class BinderCommandsMixin:
                         self._set_message(f"Trash failed: {exc}")
                         return
                     self.binder.remove_node(node.id)
-                    self._reload_if_open(full)
-                    self._rebuild_binder_tree()
+                    self._sync_after_disk_change([full], rebuild_binder=True)
                     if self.query_one("#main-editor", RocinEditor).file_path is None:
                         self._open_initial_document()
-                    self._refresh_chrome()
                     self._set_message(f"Archived to .trash/{archived.name} (Ctrl-K T to restore)")
 
             self.push_screen(ConfirmModal("Trash / Remove Binder Item", msg), on_confirm)
@@ -287,11 +317,9 @@ class BinderCommandsMixin:
                 except (ValueError, FileNotFoundError) as exc:
                     self._set_message(f"Trash failed: {exc}")
                     return
-                self._reload_if_open(ref_path)
-                self._rebuild_binder_tree()
+                self._sync_after_disk_change([ref_path], rebuild_binder=True)
                 if self.query_one("#main-editor", RocinEditor).file_path is None:
                     self._open_initial_document()
-                self._refresh_chrome()
                 self._set_message(f"Archived to .trash/{archived.name} (Ctrl-K T to restore)")
 
             self.push_screen(
@@ -359,7 +387,8 @@ class BinderCommandsMixin:
         if ed.file_path is None:
             self._set_message("No active file to snapshot.")
             return
-        self._save_editor(ed)
+        if ed.dirty and not self._save_editor(ed, force=False):
+            return
 
         def on_done(label: str | None) -> None:
             if label is None:
@@ -387,14 +416,12 @@ class BinderCommandsMixin:
         if ed.file_path is None:
             self._set_message("No active file.")
             return
-        self._save_editor(ed)
+        if ed.dirty and not self._save_editor(ed, force=False):
+            return
 
         def on_done(msg: str | None) -> None:
             if msg and ed.file_path is not None:
-                self._reload_if_open(ed.file_path)
-                self._recompute_draft_words()
-                self._refresh_chrome()
-                self._refresh_preview_pane()
+                self._sync_after_disk_change([ed.file_path], rebuild_binder=False, refresh_words=True)
                 self._set_message(msg)
 
         self.push_screen(SnapshotModal(self.workspace, ed.file_path), on_done)
@@ -404,15 +431,13 @@ class BinderCommandsMixin:
         if ed.file_path is None or not ed.file_path.exists():
             self._set_message("No active file for YAML properties.")
             return
-        self._save_editor(ed, force=False)
+        if ed.dirty and not self._save_editor(ed, force=False):
+            return
         note = self.workspace.load_note(ed.file_path)
 
         def on_done(changed: bool | None) -> None:
             if changed and ed.file_path is not None:
-                ed.load_file(ed.file_path, show_frontmatter=ed.show_frontmatter)
-                self._refresh_active_schema()
-                self._rebuild_binder_tree()
-                self._refresh_chrome()
+                self._sync_after_disk_change([ed.file_path], rebuild_binder=True)
                 self._set_message(f"Updated YAML properties on {ed.file_path.name}")
 
         self.push_screen(PropertiesModal(self.workspace, note), on_done)

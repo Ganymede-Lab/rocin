@@ -71,9 +71,9 @@ class PropertiesModal(_ThemedModal):
                 markup=False,
             )
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._apply_active_theme()
-        self._render_rows(select_idx=0)
+        await self._render_rows(select_idx=0)
         self.query_one("#prop-list", ListView).focus()
 
     def _format_row(self, spec: FieldSpec, name_w: int) -> str:
@@ -81,25 +81,24 @@ class PropertiesModal(_ThemedModal):
         rendered = format_widget_value(spec, val, word_count=self._note.word_count)
         return f"{spec.display_label():{name_w}}  {rendered}"
 
-    def _render_rows(self, select_idx: int | None = None) -> None:
+    async def _render_rows(self, select_idx: int | None = None) -> None:
         lv = self.query_one("#prop-list", ListView)
         cur_idx = select_idx if select_idx is not None else (lv.index or 0)
         if not self._specs:
-            lv.clear()
+            await lv.clear()
             self.query_one("#prop-detail", Static).update("No fields yet. Press [A] to add a YAML key.")
             return
         name_w = max(12, max(len(s.display_label()) for s in self._specs))
-        # Update existing rows in-place and append only newly added rows (avoids async lv.clear() highlight race)
         existing_count = len(lv.children)
         if existing_count <= len(self._specs):
             for idx in range(existing_count):
                 lv.children[idx].query_one(Label).update(self._format_row(self._specs[idx], name_w))
             for idx in range(existing_count, len(self._specs)):
-                lv.append(ListItem(Label(self._format_row(self._specs[idx], name_w), markup=False)))
+                await lv.append(ListItem(Label(self._format_row(self._specs[idx], name_w), markup=False)))
         else:
-            lv.clear()
+            await lv.clear()
             for spec in self._specs:
-                lv.append(ListItem(Label(self._format_row(spec, name_w), markup=False)))
+                await lv.append(ListItem(Label(self._format_row(spec, name_w), markup=False)))
         clamped = max(0, min(cur_idx, len(self._specs) - 1))
         lv.index = clamped
         self._update_detail(clamped)
@@ -131,7 +130,7 @@ class PropertiesModal(_ThemedModal):
             return None
         return lv.index, self._specs[lv.index]
 
-    def _step_current(self, delta: int) -> None:
+    async def _step_current(self, delta: int) -> None:
         item = self._current_spec()
         if item is None:
             return
@@ -142,7 +141,7 @@ class PropertiesModal(_ThemedModal):
         new_val = cycle_widget_value(spec, self._meta.get(spec.name), delta, self._ws)
         self._meta[spec.name] = new_val
         self._changed = True
-        self._render_rows(select_idx=idx)
+        await self._render_rows(select_idx=idx)
 
     def _edit_current(self) -> None:
         item = self._current_spec()
@@ -152,7 +151,7 @@ class PropertiesModal(_ThemedModal):
         cur_val = self._meta.get(spec.name)
         initial = ", ".join(str(x) for x in cur_val) if isinstance(cur_val, list) else ("" if cur_val is None else str(cur_val))
 
-        def on_done(raw: str | None) -> None:
+        async def on_done(raw: str | None) -> None:
             if raw is None:
                 return
             if raw == "":
@@ -175,7 +174,7 @@ class PropertiesModal(_ThemedModal):
             else:
                 self._meta[spec.name] = _coerce_yaml_input(raw)
             self._changed = True
-            self._render_rows(select_idx=idx)
+            await self._render_rows(select_idx=idx)
             self.query_one("#prop-list", ListView).focus()
 
         self.app.push_screen(
@@ -188,7 +187,7 @@ class PropertiesModal(_ThemedModal):
         )
 
     def _add_custom_field(self) -> None:
-        def on_done(raw: str | None) -> None:
+        async def on_done(raw: str | None) -> None:
             if not raw or "=" not in raw:
                 return
             k, v = raw.split("=", 1)
@@ -198,7 +197,7 @@ class PropertiesModal(_ThemedModal):
             self._meta[k] = _coerce_yaml_input(v.strip())
             self._changed = True
             self._rebuild_specs()
-            self._render_rows(select_idx=len(self._specs) - 1)
+            await self._render_rows(select_idx=len(self._specs) - 1)
             self.query_one("#prop-list", ListView).focus()
 
         self.app.push_screen(
@@ -213,14 +212,14 @@ class PropertiesModal(_ThemedModal):
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         self._edit_current()
 
-    def on_key(self, event: events.Key) -> None:
+    async def on_key(self, event: events.Key) -> None:
         key = event.key.lower()
         if key in ("right", "space"):
-            self._step_current(1)
+            await self._step_current(1)
             event.prevent_default()
             event.stop()
         elif key == "left":
-            self._step_current(-1)
+            await self._step_current(-1)
             event.prevent_default()
             event.stop()
         elif key == "e":
@@ -238,7 +237,7 @@ class PropertiesModal(_ThemedModal):
                 if spec.name in self._meta:
                     self._meta.pop(spec.name, None)
                     self._changed = True
-                    self._render_rows(select_idx=idx)
+                    await self._render_rows(select_idx=idx)
             event.prevent_default()
             event.stop()
         elif key == "s":

@@ -7,10 +7,12 @@ from typing import Any
 
 from textual import events
 from textual.widgets import TextArea
+from textual.widgets.text_area import Edit, EditResult, Selection
 
-from rocin.core.frontmatter import dump_document, extract_title, parse_document
+from rocin.core.frontmatter import dump_document, extract_title, parse_document, split_frontmatter
 from rocin.core.workspace import count_words
 from rocin.tui.themes import (
+    THEME_ORDER,
     ThemePalette,
     build_editor_theme_from_palette,
     build_editor_themes,
@@ -37,25 +39,56 @@ class RocinEditor(TextArea):
         self.has_frontmatter: bool = False
         self.show_frontmatter: bool = False
         self.typewriter_scroll: bool = False
-        self._baseline_text: str | None = ""
+        self._content_version: int = 0
+        self._saved_version: int = 0
+        self._saved_canonical: str = ""
+        self._dirty_cache_key: tuple[int, bool, Path | None] | None = None
+        self._cached_dirty: bool = False
         self.loaded_mtime_ns: int | None = None
         self.conflict_mtime_ns: int | None = None
-        self._metrics_cache_key: tuple[str, bool, Path | None] | None = None
+        self._conflict_backup_ok: bool = True
+        self._metrics_cache_key: tuple[int, bool, Path | None] | None = None
         self._cached_doc_title: str = "(No Document)"
         self._cached_word_count: int = 0
+
+    def edit(self, edit: Edit) -> EditResult:
+        result = super().edit(edit)
+        self._content_version += 1
+        return result
+
+    def load_text(self, text: str) -> None:
+        super().load_text(text)
+        self._content_version += 1
+
+    def undo(self) -> None:
+        super().undo()
+        self._content_version += 1
+
+    def redo(self) -> None:
+        super().redo()
+        self._content_version += 1
 
     @property
     def dirty(self) -> bool:
         if self.file_path is None:
             return False
-        if self._baseline_text is None:
-            return True
-        return self.text != self._baseline_text
+        if self._content_version == self._saved_version:
+            return False
+        key = (self._content_version, self.show_frontmatter, self.file_path)
+        if self._dirty_cache_key == key:
+            return self._cached_dirty
+        self._cached_dirty = self.serialize_full_text() != self._saved_canonical
+        self._dirty_cache_key = key
+        return self._cached_dirty
 
     def apply_rocin_theme(self, theme_name: str, palette: ThemePalette | None = None) -> None:
-        if palette is not None and palette.name not in ("paper", "sepia-night", "dark-mono", "amber-crt", "phosphor-green", "wordstar-blue"):
+        if palette is not None and palette.name not in THEME_ORDER:
+            target = f"rocin-{palette.name}"
             self.register_theme(build_editor_theme_from_palette(palette))
-            self.theme = f"rocin-{palette.name}"
+            if self.theme == target:
+                self._set_theme(target)
+            else:
+                self.theme = target
             return
         resolved = resolve_theme_name(theme_name)
         self.theme = f"rocin-{resolved}"
@@ -73,15 +106,18 @@ class RocinEditor(TextArea):
         self.meta = meta
         self.has_frontmatter = has_fm
         self.show_frontmatter = show_frontmatter
-        self._metrics_cache_key = None
         displayed = raw if show_frontmatter else (body.lstrip("\n") if has_fm else raw)
-        self._baseline_text = displayed
         self.load_text(displayed)
+        self._saved_canonical = self.serialize_full_text()
+        self._saved_version = self._content_version
+        self._dirty_cache_key = None
+        self._metrics_cache_key = None
         try:
             self.loaded_mtime_ns = path.stat().st_mtime_ns
         except OSError:
             self.loaded_mtime_ns = None
         self.conflict_mtime_ns = None
+        self._conflict_backup_ok = True
 
     def reload_preserving_cursor(self) -> None:
         if self.file_path is None or not self.file_path.exists():
@@ -93,14 +129,34 @@ class RocinEditor(TextArea):
         col = min(prev_col, len(self.document.get_line(row)))
         self.move_cursor((row, col))
 
-    def mark_saved(self) -> None:
-        self._baseline_text = self.text
+    def sync_meta_from_raw(self) -> None:
+        """Explicitly refresh parsed metadata from raw YAML when in raw-frontmatter mode."""
+        if not self.show_frontmatter:
+            return
+        meta, _, has_fm = parse_document(self.text)
+        self.meta = meta
+        self.has_frontmatter = has_fm
+        self._metrics_cache_key = None
+
+    def mark_saved(self, mtime_ns: int | None = None) -> None:
+        if self.show_frontmatter:
+            self.sync_meta_from_raw()
+        self._saved_canonical = self.serialize_full_text()
+        self._saved_version = self._content_version
+        self._dirty_cache_key = None
         self.conflict_mtime_ns = None
+        self._conflict_backup_ok = True
+        if mtime_ns is not None:
+            self.loaded_mtime_ns = mtime_ns
+            return
         if self.file_path is not None and self.file_path.exists():
             try:
                 self.loaded_mtime_ns = self.file_path.stat().st_mtime_ns
             except OSError:
-                pass
+                # Clear rather than keeping stale pre-save mtime (which would cause a false conflict)
+                self.loaded_mtime_ns = None
+        else:
+            self.loaded_mtime_ns = None
 
     def disk_mtime_ns(self) -> int | None:
         if self.file_path is None or not self.file_path.exists():
@@ -120,18 +176,18 @@ class RocinEditor(TextArea):
         self.file_path = None
         self.meta = {}
         self.has_frontmatter = False
-        self._baseline_text = ""
         self.load_text("")
+        self._saved_canonical = ""
+        self._saved_version = self._content_version
+        self._dirty_cache_key = None
+        self._metrics_cache_key = None
         self.loaded_mtime_ns = None
         self.conflict_mtime_ns = None
+        self._conflict_backup_ok = True
 
     def serialize_full_text(self) -> str:
-        """Produce complete Markdown + YAML frontmatter preserving all custom keys."""
+        """Purely produce complete Markdown + YAML frontmatter without mutating editor state."""
         if self.show_frontmatter:
-            # Refresh parsed metadata from edited raw YAML while keeping verbatim text
-            meta, _, has_fm = parse_document(self.text)
-            self.meta = meta
-            self.has_frontmatter = has_fm
             text = self.text
             return text if text.endswith("\n") else text + "\n"
 
@@ -146,27 +202,46 @@ class RocinEditor(TextArea):
         if visible == self.show_frontmatter or self.file_path is None:
             self.show_frontmatter = visible
             return
+        prev_row, prev_col = self.cursor_location
         was_dirty = self.dirty
         full_text = self.serialize_full_text()
+        fm_match, _ = split_frontmatter(full_text)
+        fm_lines = full_text[: fm_match.end()].count("\n") if fm_match is not None else 0
+        # Account for the blank separator line stripped in Clean Prose view
+        if fm_match is not None:
+            after_fm = full_text[fm_match.end() :]
+            fm_lines += len(after_fm) - len(after_fm.lstrip("\n"))
+
         meta, body, has_fm = parse_document(full_text)
         self.meta = meta
         self.has_frontmatter = has_fm
         self.show_frontmatter = visible
         displayed = full_text if visible else (body.lstrip("\n") if has_fm else full_text)
-        self._baseline_text = None if was_dirty else displayed
         self.load_text(displayed)
+        if not was_dirty:
+            self._saved_canonical = self.serialize_full_text()
+            self._saved_version = self._content_version
+        self._dirty_cache_key = None
+        self._metrics_cache_key = None
+
+        target_row = (prev_row + fm_lines) if visible else max(0, prev_row - fm_lines)
+        max_row = max(0, self.document.line_count - 1)
+        row = max(0, min(target_row, max_row))
+        col = min(prev_col, len(self.document.get_line(row)))
+        self.move_cursor((row, col))
 
     def _ensure_metrics_cache(self) -> None:
-        raw = self.text
-        key = (raw, self.show_frontmatter, self.file_path)
+        key = (self._content_version, self.show_frontmatter, self.file_path)
         if self._metrics_cache_key == key:
             return
+        raw = self.text
         if self.file_path is None:
             self._cached_doc_title = "(No Document)"
             self._cached_word_count = count_words(raw)
         elif self.show_frontmatter:
-            _, body, _ = parse_document(raw)
-            self._cached_doc_title = extract_title(self.meta, body, self.file_path.stem)
+            parsed_meta, body, _ = parse_document(raw)
+            effective_meta = parsed_meta if parsed_meta else self.meta
+            self._cached_doc_title = extract_title(effective_meta, body, self.file_path.stem)
             self._cached_word_count = count_words(body)
         else:
             self._cached_doc_title = extract_title(self.meta, raw, self.file_path.stem)
@@ -240,46 +315,84 @@ class RocinEditor(TextArea):
         self.move_cursor((last_row, last_col))
 
     def move_cursor_to_body(self) -> None:
-        """Position cursor on the prose line below a leading # Title heading."""
-        lines = self.text.splitlines()
-        if not lines:
+        """Position cursor on the prose line below frontmatter and any leading # Title heading."""
+        line_count = self.document.line_count
+        if line_count <= 0:
             self.move_cursor((0, 0))
             return
-        if len(lines) == 1 and lines[0].lstrip().startswith("#"):
-            self.insert("\n\n", location=(0, len(lines[0])))
-            self._baseline_text = self.text
-            self.move_cursor((2, 0))
-            return
-        # Jump to the first empty/prose line after the heading block
-        target_row = len(lines) - 1
-        for idx, line in enumerate(lines):
-            if idx == 0 and line.lstrip().startswith("#"):
-                continue
-            if idx > 0 and not line.strip():
-                target_row = min(idx + 1, self.document.line_count - 1)
-                break
+
+        start_row = 0
+        if self.show_frontmatter and self.document.get_line(0).strip() == "---":
+            for r in range(1, line_count):
+                if self.document.get_line(r).strip() == "---":
+                    start_row = min(r + 1, line_count - 1)
+                    break
+
+        # Skip leading blank lines after frontmatter
+        while start_row < line_count - 1 and not self.document.get_line(start_row).strip():
+            start_row += 1
+
+        target_row = line_count - 1
+        if self.document.get_line(start_row).lstrip().startswith("#"):
+            # Advance to the first blank/prose line below the leading H1
+            for r in range(start_row + 1, line_count):
+                if not self.document.get_line(r).strip():
+                    target_row = min(r + 1, line_count - 1)
+                    break
+            else:
+                target_row = min(start_row + 1, line_count - 1)
+        else:
+            target_row = start_row
+
         target_col = len(self.document.get_line(target_row))
         self.move_cursor((target_row, target_col))
 
     def find_next(self, needle: str) -> bool:
-        if not needle:
+        """Find next case-insensitive single-line match directly over TextArea document lines."""
+        if not needle or "\n" in needle or "\r" in needle:
             return False
-        text_low = self.text.lower()
+        line_count = self.document.line_count
+        if line_count <= 0:
+            return False
+
         needle_low = needle.lower()
         row, col = self.cursor_location
-        lines = self.text.splitlines(keepends=True)
-        offset = sum(len(lines[i]) for i in range(min(row, len(lines)))) + col
-        pos = text_low.find(needle_low, offset + 1)
-        if pos == -1:
-            pos = text_low.find(needle_low, 0)
-        if pos == -1:
-            return False
-        # Convert character offset back to (row, col)
-        acc = 0
-        for r, line_text in enumerate(lines):
-            if acc + len(line_text) > pos:
-                c = pos - acc
-                self.selection = ((r, c), (r, c + len(needle)))
+        row = max(0, min(row, line_count - 1))
+        # If the current selection already matches the needle, advance past its start;
+        # otherwise allow matching right at the current cursor (including offset 0).
+        if self.selected_text.lower() == needle_low:
+            start_col = min(self.selection.start[1], self.selection.end[1]) + 1
+        else:
+            start_col = col
+
+        def _find_in_line(line_text: str, from_col: int) -> tuple[int, int] | None:
+            # Map lowercase search safely back to original line character columns.
+            low_line = line_text.lower()
+            if len(low_line) == len(line_text):
+                idx = low_line.find(needle_low, from_col)
+                if idx != -1:
+                    return idx, idx + len(needle)
+                return None
+            # Unicode case-folding length shift fallback (e.g. 'İ')
+            n_len = len(needle)
+            for c_idx in range(from_col, max(from_col, len(line_text) - n_len + 1)):
+                if line_text[c_idx : c_idx + n_len].lower() == needle_low:
+                    return c_idx, c_idx + n_len
+            return None
+
+        # Scan from current (row, start_col) to EOF, then wrap from (0, 0) through row.
+        for r in range(row, line_count):
+            hit = _find_in_line(self.document.get_line(r), start_col if r == row else 0)
+            if hit is not None:
+                self.selection = Selection((r, hit[0]), (r, hit[1]))
+                self.scroll_cursor_visible()
                 return True
-            acc += len(line_text)
+
+        for r in range(0, row + 1):
+            line = self.document.get_line(r)
+            hit = _find_in_line(line, 0)
+            if hit is not None:
+                self.selection = Selection((r, hit[0]), (r, hit[1]))
+                self.scroll_cursor_visible()
+                return True
         return False

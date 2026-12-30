@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+from textual.css.query import NoMatches
 
 from rocin.core import (
     Binder,
@@ -22,8 +24,15 @@ from rocin.core import (
 from rocin.tui.editor import RocinEditor
 from rocin.tui.modals import ConfirmModal, ProjectModal, PromptModal, StorageModal, WelcomeModal
 
+if TYPE_CHECKING:
+    from rocin.tui.controllers.protocol import RocinAppProtocol
 
-class ProjectControllerMixin:
+    _MixinBase = RocinAppProtocol
+else:
+    _MixinBase = object
+
+
+class ProjectControllerMixin(_MixinBase):
     """Mixin managing workspace switching, onboarding welcome flow, and storage root selection."""
 
     def _should_show_welcome(self) -> bool:
@@ -45,22 +54,20 @@ class ProjectControllerMixin:
         message: str | None = None,
         base_dir: Path | None = None,
         root_dir: Path | None = None,
+        force: bool = False,
     ) -> None:
         # Flush dirty editors against the *current* workspace before switching roots,
-        # and clear stale paths so neither pane can cross-save into the new project.
-        if getattr(self, "_preview_timer", None) is not None:
-            try:
-                self._preview_timer.stop()
-            except Exception:
-                pass
-            self._preview_timer = None
+        # aborting if any dirty buffer has an unresolved conflict or save error.
+        if self.is_mounted and not force and not self._flush_dirty_editors():
+            return
+        self._stop_preview_timer()
         if self.is_mounted:
-            self._autosave_tick()
             for ed_id in ("#main-editor", "#reference-editor"):
                 try:
                     self.query_one(ed_id, RocinEditor).clear_document()
-                except Exception:
+                except NoMatches:
                     pass
+            self._update_scratchpad_cache(None)
         self._selected_binder_node_id = None
         self._selected_binder_path = None
 

@@ -53,8 +53,16 @@ def _collect_long_flags(parser: argparse.ArgumentParser) -> set[str]:
 
 def normalize_argv(argv: list[str], known_long_flags: set[str] | None = None) -> list[str]:
     flags = known_long_flags if known_long_flags is not None else _collect_long_flags(build_parser())
-    normalized = []
+    normalized: list[str] = []
+    after_double_dash = False
     for arg in argv:
+        if after_double_dash:
+            normalized.append(arg)
+            continue
+        if arg == "--":
+            after_double_dash = True
+            normalized.append(arg)
+            continue
         if arg.startswith("—"):
             flag_name = arg[1:].split("=", 1)[0]
             if flag_name in flags:
@@ -281,16 +289,19 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _reorder_new_subcommand_args(argv: list[str]) -> list[str]:
-    """Allow intermixed flags and positional tags in 'scribe new' on Python 3.11."""
+    """Allow intermixed flags and positional tags in 'scribe new' on Python 3.11+."""
     idx = 0
     while idx < len(argv):
         tok = argv[idx]
+        if tok == "--":
+            return argv
         if tok in ("-p", "--project", "-C", "--dir"):
             idx += 2
             continue
         if (
             tok.startswith("--project=")
             or tok.startswith("--dir=")
+            or (tok.startswith("-p") and len(tok) > 2)
             or (tok.startswith("-C") and len(tok) > 2)
             or tok in ("-h", "--help", "--version")
         ):

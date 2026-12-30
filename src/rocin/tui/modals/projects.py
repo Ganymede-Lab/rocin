@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Literal
 
 from textual import events
 from textual.app import ComposeResult
@@ -13,8 +14,6 @@ from textual.widgets import Input, Label, ListItem, ListView, Static
 
 from rocin.core.io_utils import short_home_path as _short_home_path
 from rocin.core.workspace import (
-    DEFAULT_ROOT_DIR,
-    LOCAL_FALLBACK_ROOT_DIR,
     create_project,
     describe_storage_root,
     list_linked_projects,
@@ -24,6 +23,15 @@ from rocin.core.workspace import (
     unlink_external_project,
 )
 from rocin.tui.modals.base import _ThemedModal
+
+
+@dataclass(frozen=True)
+class _ProjectEntry:
+    kind: Literal["global", "project", "external"]
+    label: str
+    project_name: str | None = None
+    ext_path: Path | None = None
+    is_active: bool = False
 
 
 class ProjectModal(_ThemedModal):
@@ -41,24 +49,39 @@ class ProjectModal(_ThemedModal):
         self._active = active_project
         self._active_ext = active_external_dir.resolve() if active_external_dir is not None else None
         self._root_dir = root_dir
-        self._entries: list[tuple[str, str, Path | None]] = []  # (kind, label, ext_path)
+        self._entries: list[_ProjectEntry] = []
 
-    def _build_entries(self) -> list[tuple[str, str, Path | None]]:
-        entries: list[tuple[str, str, Path | None]] = []
+    def _build_entries(self) -> list[_ProjectEntry]:
+        entries: list[_ProjectEntry] = []
         is_global = self._active is None and self._active_ext is None
-        entries.append(("global", f"global{'  (active)' if is_global else ''}", None))
+        entries.append(
+            _ProjectEntry(
+                kind="global",
+                label=f"global{'  (active)' if is_global else ''}",
+                project_name=None,
+                is_active=is_global,
+            )
+        )
         for name in list_projects(self._root_dir):
             is_cur = self._active_ext is None and name == self._active
-            entries.append(("project", f"{name}{'  (active)' if is_cur else ''}", None))
+            entries.append(
+                _ProjectEntry(
+                    kind="project",
+                    label=f"{name}{'  (active)' if is_cur else ''}",
+                    project_name=name,
+                    is_active=is_cur,
+                )
+            )
         for ext_path in list_linked_projects(self._root_dir):
             is_cur = self._active_ext is not None and ext_path == self._active_ext
             git_tag = " · git" if (ext_path / ".git").exists() else ""
             marker = "  (active)" if is_cur else ""
             entries.append(
-                (
-                    "external",
-                    f"{ext_path.name}  [{_short_home_path(ext_path)}{git_tag}]{marker}",
-                    ext_path,
+                _ProjectEntry(
+                    kind="external",
+                    label=f"{ext_path.name}  [{_short_home_path(ext_path)}{git_tag}]{marker}",
+                    ext_path=ext_path,
+                    is_active=is_cur,
                 )
             )
         return entries
@@ -83,24 +106,24 @@ class ProjectModal(_ThemedModal):
                 markup=False,
             )
 
-    def _refresh_list(self) -> None:
+    async def _refresh_list(self) -> None:
         self._entries = self._build_entries()
         lv = self.query_one("#proj-list", ListView)
-        lv.clear()
+        await lv.clear()
         active_idx = 0
-        for idx, (_, label, _) in enumerate(self._entries):
-            lv.append(ListItem(Label(label, markup=False)))
-            if "(active)" in label:
+        for idx, entry in enumerate(self._entries):
+            await lv.append(ListItem(Label(entry.label, markup=False)))
+            if entry.is_active:
                 active_idx = idx
         if self._entries:
             lv.index = active_idx
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._apply_active_theme()
-        self._refresh_list()
+        await self._refresh_list()
         self.query_one("#proj-list", ListView).focus()
 
-    def on_key(self, event: events.Key) -> None:
+    async def on_key(self, event: events.Key) -> None:
         inp = self.query_one("#proj-new", Input)
         if inp.has_focus:
             return
@@ -118,12 +141,12 @@ class ProjectModal(_ThemedModal):
         if key == "u":
             lv = self.query_one("#proj-list", ListView)
             if lv.index is not None and 0 <= lv.index < len(self._entries):
-                kind, _, ext_path = self._entries[lv.index]
-                if kind == "external" and ext_path is not None:
-                    unlink_external_project(ext_path, root_dir=self._root_dir)
-                    self._refresh_list()
+                entry = self._entries[lv.index]
+                if entry.kind == "external" and entry.ext_path is not None:
+                    unlink_external_project(entry.ext_path, root_dir=self._root_dir)
+                    await self._refresh_list()
                     err = self.query_one("#proj-error", Static)
-                    err.update(f"Unlinked '{ext_path.name}' (files on disk kept untouched).")
+                    err.update(f"Unlinked '{entry.ext_path.name}' (files on disk kept untouched).")
                     err.remove_class("hidden")
             event.prevent_default()
             event.stop()
@@ -131,14 +154,13 @@ class ProjectModal(_ThemedModal):
     def on_list_view_selected(self, event: ListView.Selected) -> None:
         lv = self.query_one("#proj-list", ListView)
         if lv.index is not None and 0 <= lv.index < len(self._entries):
-            kind, label, ext_path = self._entries[lv.index]
-            if kind == "global":
+            entry = self._entries[lv.index]
+            if entry.kind == "global":
                 self.dismiss({"action": "switch_managed", "project": None})
-            elif kind == "project":
-                clean = label.replace("  (active)", "")
-                self.dismiss({"action": "switch_managed", "project": clean})
-            elif kind == "external" and ext_path is not None:
-                self.dismiss({"action": "open_folder", "path": str(ext_path)})
+            elif entry.kind == "project":
+                self.dismiss({"action": "switch_managed", "project": entry.project_name})
+            elif entry.kind == "external" and entry.ext_path is not None:
+                self.dismiss({"action": "open_folder", "path": str(entry.ext_path)})
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         raw = event.value.strip()
@@ -195,13 +217,13 @@ class StorageModal(_ThemedModal):
                 markup=False,
             )
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._apply_active_theme()
         cur_mode = load_local_settings().get("storage_mode", "auto")
         lv = self.query_one("#storage-list", ListView)
         sel_idx = 0
         for idx, (mode, label) in enumerate(self._OPTIONS):
-            lv.append(ListItem(Label(label, markup=False)))
+            await lv.append(ListItem(Label(label, markup=False)))
             if mode == cur_mode:
                 sel_idx = idx
         lv.index = sel_idx
@@ -261,11 +283,11 @@ class WelcomeModal(_ThemedModal):
                 markup=False,
             )
 
-    def on_mount(self) -> None:
+    async def on_mount(self) -> None:
         self._apply_active_theme()
         lv = self.query_one("#welcome-list", ListView)
         for _, label in self._CHOICES:
-            lv.append(ListItem(Label(label, markup=False)))
+            await lv.append(ListItem(Label(label, markup=False)))
         lv.index = 0
         lv.focus()
 

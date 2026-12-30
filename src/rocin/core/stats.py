@@ -9,7 +9,7 @@ from typing import Any
 
 from rocin.core.binder import Binder, BinderNode
 from rocin.core.frontmatter import sanitize_terminal_text
-from rocin.core.schemas import _safe_int
+from rocin.core.io_utils import format_progress_bar, safe_int
 from rocin.core.workspace import Note, Workspace
 
 
@@ -27,12 +27,7 @@ class ManuscriptStats:
 
 
 def _progress_bar(current: int, goal: int, width: int = 10) -> str:
-    if goal <= 0:
-        return ""
-    pct = min(100, int((current / goal) * 100))
-    filled = round((pct / 100) * width)
-    bar = "█" * filled + "░" * (width - filled)
-    return f"[{bar}] {pct:3d}% ({current:,}/{goal:,}w)"
+    return format_progress_bar(current, goal, width=width)
 
 
 def compute_workspace_stats(
@@ -48,14 +43,14 @@ def compute_workspace_stats(
     draft_scenes = 0
 
     def _load_scene_metrics(rel_path: str) -> tuple[int, int, str, str] | None:
-        full = b._resolve_safe_node_path(rel_path)
+        full = b.resolve_node_path(rel_path)
         if full is None or not full.exists() or not full.is_file():
             return None
         note = workspace.load_note(full)
         if note.evicted:
             return None
         words = note.word_count
-        goal = max(0, _safe_int(note.meta.get("word_goal"), 0))
+        goal = max(0, safe_int(note.meta.get("word_goal"), 0))
         raw_status = str(note.meta.get("status") or "(unset)").strip() or "(unset)"
         raw_pov = str(note.meta.get("pov") or "(unset)").strip() or "(unset)"
         return words, goal, raw_status, raw_pov

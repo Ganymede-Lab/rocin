@@ -21,6 +21,7 @@ from rocin.core import (
     list_snapshots,
     restore_snapshot,
 )
+from rocin.core.io_utils import format_bytes
 from rocin.tui.modals.base import (
     ConfirmModal,
     _ThemedModal,
@@ -168,7 +169,9 @@ class CompileModal(_ThemedModal):
         self.query_one("#cmp-fmt", Input).focus()
 
     def _dismiss_compiled(self, msg: str | None = None) -> None:
-        assert self._compiled_path is not None
+        if self._compiled_path is None:
+            self.dismiss(None)
+            return
         display = friendly_display_path(self._compiled_path)
         self.dismiss(
             {
@@ -242,16 +245,10 @@ class CompileModal(_ThemedModal):
         else:
             self.dismiss(None)
 
-def _format_size(num_bytes: int) -> str:
-    if num_bytes < 1024:
-        return f"{num_bytes}B"
-    if num_bytes < 1024 * 1024:
-        return f"{num_bytes / 1024:.1f}KB"
-    return f"{num_bytes / (1024 * 1024):.1f}MB"
-
-
 class TrashModal(_ThemedModal):
     """Browse, restore, permanently delete, or empty archived notes in .trash/."""
+
+    BINDINGS = [("escape", "cancel", "Close")]
 
     def __init__(self, workspace: Workspace) -> None:
         super().__init__()
@@ -288,13 +285,13 @@ class TrashModal(_ThemedModal):
         else:
             old_note = f" · {old_count} older than 30d" if old_count else ""
             summary.update(
-                f"{len(self._items)} archived note(s) · {_format_size(total_bytes)}{old_note}"
+                f"{len(self._items)} archived note(s) · {format_bytes(total_bytes)}{old_note}"
             )
             for item in self._items:
                 stamp = item.trashed_at[:16].replace("T", " ")
                 label = (
                     f"{stamp}  [{item.kind:9}]  {item.title}  "
-                    f"({_format_size(item.size_bytes)})"
+                    f"({format_bytes(item.size_bytes)})"
                 )
                 await lv.append(ListItem(Label(label, markup=False)))
             lv.index = 0
@@ -305,10 +302,9 @@ class TrashModal(_ThemedModal):
         if not self._items:
             return None
         lv = self.query_one("#trash-list", ListView)
-        idx = lv.index or 0
-        if 0 <= idx < len(self._items):
-            return self._items[idx]
-        return None
+        if lv.index is None or not (0 <= lv.index < len(self._items)):
+            return None
+        return self._items[lv.index]
 
     def _update_detail(self, idx: int) -> None:
         detail = self.query_one("#trash-detail", Static)
@@ -330,11 +326,10 @@ class TrashModal(_ThemedModal):
         if item is not None:
             self.dismiss(("restore", item.trashed_name))
 
+    def action_cancel(self) -> None:
+        self.dismiss(None)
+
     def on_key(self, event: events.Key) -> None:
-        if event.key == "escape":
-            event.stop()
-            self.dismiss(None)
-            return
         if event.key in ("r", "R"):
             item = self._selected()
             if item is not None:
@@ -354,7 +349,7 @@ class TrashModal(_ThemedModal):
             self.app.push_screen(
                 ConfirmModal(
                     "Permanently Delete Archived Note",
-                    f"Permanently delete '{item.title}' ({_format_size(item.size_bytes)}) from .trash/?\n"
+                    f"Permanently delete '{item.title}' ({format_bytes(item.size_bytes)}) from .trash/?\n"
                     "This cannot be undone.",
                 ),
                 on_confirm_del,
@@ -374,7 +369,7 @@ class TrashModal(_ThemedModal):
             self.app.push_screen(
                 ConfirmModal(
                     "Empty Trash Permanently",
-                    f"Permanently delete all {count} archived note(s) ({_format_size(total_bytes)}) from .trash/?\n"
+                    f"Permanently delete all {count} archived note(s) ({format_bytes(total_bytes)}) from .trash/?\n"
                     "This cannot be undone.",
                 ),
                 on_confirm_empty,

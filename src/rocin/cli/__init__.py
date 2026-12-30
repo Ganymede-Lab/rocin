@@ -19,7 +19,11 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(
         _reorder_new_subcommand_args(normalize_argv(raw_argv, known_long_flags))
     )
-    args.func(args)
+    try:
+        args.func(args)
+    except (ValueError, OSError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 __all__ = ["build_parser", "main", "normalize_argv"]

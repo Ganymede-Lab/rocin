@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
-import math
+import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from rocin.core.frontmatter import safe_load_yaml
 from rocin.core.icloud import exists_or_evicted, is_icloud_evicted, materialize_icloud_file
+from rocin.core.io_utils import safe_int
 from rocin.core.workspace import (
     Note,
     Workspace,
@@ -18,24 +21,8 @@ from rocin.core.workspace import (
     validate_template_name,
 )
 
-
-def _safe_int(value: Any, default: int) -> int:
-    if value is None or isinstance(value, bool):
-        return default
-    if isinstance(value, float) and not math.isfinite(value):
-        return default
-    try:
-        num = float(value)
-        if not math.isfinite(num):
-            return default
-        return int(num)
-    except (TypeError, ValueError, OverflowError):
-        return default
-
-try:
-    import yaml  # type: ignore
-except ImportError:  # pragma: no cover
-    yaml = None
+# Compatibility alias preserved for existing callers
+_safe_int = safe_int
 
 ALLOWED_WIDGET_TYPES = {
     "text",
@@ -262,7 +249,7 @@ def _load_yaml_file(path: Path) -> dict[str, Any] | None:
         return None
     if is_icloud_evicted(path) and not materialize_icloud_file(path, timeout=2.0):
         return None
-    if not path.exists() or yaml is None:
+    if not path.exists():
         return None
     try:
         loaded = safe_load_yaml(path.read_text(encoding="utf-8", errors="replace"))
@@ -279,11 +266,8 @@ def project_schemas_dir(workspace: Workspace) -> Path:
     return workspace.base_dir / "schemas"
 
 
-_SCHEMA_CACHE: dict[tuple[Path, Path], tuple[tuple[tuple[str, int, int], ...], dict[str, NoteSchema]]] = {}
-
-
 def discover_schemas(workspace: Workspace) -> dict[str, NoteSchema]:
-    """Discover schemas from built-ins, global schemas/, and project schemas/ overrides (mtime-cached)."""
+    """Discover schemas from built-ins, global schemas/, and project schemas/ overrides (workspace-cached)."""
     layers: list[tuple[str, Path, Path]] = [("global", global_schemas_dir(workspace), workspace.root_dir)]
     if workspace.is_project:
         layers.append(("project", project_schemas_dir(workspace), workspace.base_dir))
@@ -308,29 +292,31 @@ def discover_schemas(workspace: Workspace) -> dict[str, NoteSchema]:
                 except OSError:
                     continue
 
-    cache_key = (workspace.root_dir.resolve(), workspace.base_dir.resolve())
     sig = tuple(signature_parts)
-    cached = _SCHEMA_CACHE.get(cache_key)
+    cached = getattr(workspace, "_schema_cache", None)
     if cached is not None and cached[0] == sig:
-        return dict(cached[1])
+        return copy.deepcopy(cached[1])
 
     schemas: dict[str, NoteSchema] = {
         kind: _parse_schema_dict(kind, data, origin="built-in", path=None)
         for kind, data in BUILTIN_SCHEMAS.items()
     }
+    transient_failure = False
     for origin, path in valid_files:
         kind = normalize_template_name(path.stem)
+        if is_icloud_evicted(path) and not materialize_icloud_file(path, timeout=2.0):
+            transient_failure = True
+            continue
         data = _load_yaml_file(path)
         if data is not None:
             schemas[kind] = _parse_schema_dict(kind, data, origin=origin, path=path)
 
-    _SCHEMA_CACHE[cache_key] = (sig, schemas)
-    return dict(schemas)
+    if not transient_failure:
+        workspace._schema_cache = (sig, schemas)
+    return copy.deepcopy(schemas)
 
 
-def resolve_schema_for_note(workspace: Workspace, note: Note) -> NoteSchema:
-    """Resolve the active NoteSchema for a given note based on meta['type'] or note.kind."""
-    schemas = discover_schemas(workspace)
+def _resolve_schema_from_map(schemas: dict[str, NoteSchema], note: Note) -> NoteSchema:
     explicit_type = note.meta.get("type")
     if isinstance(explicit_type, str) and explicit_type.strip():
         key = normalize_template_name(explicit_type)
@@ -345,6 +331,11 @@ def resolve_schema_for_note(workspace: Workspace, note: Note) -> NoteSchema:
         fields=[],
         origin="auto",
     )
+
+
+def resolve_schema_for_note(workspace: Workspace, note: Note) -> NoteSchema:
+    """Resolve the active NoteSchema for a given note based on meta['type'] or note.kind."""
+    return _resolve_schema_from_map(discover_schemas(workspace), note)
 
 
 def resolve_link_options(workspace: Workspace, source: str | None) -> list[str]:
@@ -375,9 +366,7 @@ def default_schema_yaml(kind: str) -> str:
             },
         },
     }
-    if yaml is not None:
-        return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
-    return f"title: {kind.title()} Properties\nfields: {{}}\n"
+    return yaml.safe_dump(data, sort_keys=False, allow_unicode=True)
 
 
 def create_schema_file(workspace: Workspace, raw_kind: str, overwrite: bool = False) -> Path:
@@ -510,11 +499,12 @@ def validate_workspace_schemas(
     issues: list[ValidationIssue] = []
     link_cache: dict[str, set[str]] = {}
     filter_norm = normalize_template_name(kind_filter) if kind_filter else None
+    schemas = discover_schemas(workspace)
 
     for note in workspace.iter_notes():
         if note.evicted:
             continue
-        schema = resolve_schema_for_note(workspace, note)
+        schema = _resolve_schema_from_map(schemas, note)
         if filter_norm and schema.kind != filter_norm and note.kind.lower() != filter_norm:
             continue
         for spec in schema.fields:

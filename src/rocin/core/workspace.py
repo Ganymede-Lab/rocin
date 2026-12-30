@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import os
 from dataclasses import dataclass
 from datetime import datetime
@@ -9,6 +10,22 @@ from pathlib import Path
 from typing import Any
 
 from rocin.core import trash as _trash
+from rocin.core.config import (
+    DEFAULT_CONFIG,
+    DEFAULT_ROOT_DIR,
+    ICLOUD_DOCS_DIR,
+    LOCAL_FALLBACK_ROOT_DIR,
+    LOCAL_SETTINGS_PATH,
+    STORAGE_MODES,
+    describe_storage_root,
+    get_root_dir,
+    get_settings_path,
+    load_config,
+    load_local_settings,
+    save_config,
+    save_local_settings,
+    set_storage_root,
+)
 from rocin.core.frontmatter import (
     dump_document,
     extract_tags,
@@ -65,165 +82,7 @@ from rocin.core.templates import (
 )
 from rocin.core.trash import TrashedNote
 
-try:
-    import yaml  # type: ignore
-except ImportError:  # pragma: no cover
-    yaml = None
-
-ICLOUD_DOCS_DIR = (
-    Path.home() / "Library" / "Mobile Documents" / "com~apple~CloudDocs"
-)
-DEFAULT_ROOT_DIR = ICLOUD_DOCS_DIR / "Scribe"
-LOCAL_FALLBACK_ROOT_DIR = Path.home() / "Rocin"
-LOCAL_SETTINGS_PATH = Path.home() / ".config" / "rocin" / "settings.yaml"
-STORAGE_MODES = ("auto", "icloud", "local", "custom")
 MAX_NOTE_BYTES = 5 * 1024 * 1024
-
-DEFAULT_CONFIG: dict[str, Any] = {
-    "active_project": None,
-    "active_external_dir": None,
-    "linked_projects": [],
-    "theme": "paper",
-    "help_level": 1,
-    "column_width": 78,
-    "typewriter_scroll": False,
-    "show_frontmatter": False,
-    "show_papyrus_hud": True,
-    "show_binder": True,
-    "show_reference": False,
-    "trash_retention_days": 0,
-    "session_word_goal": 0,
-    "onboarded": False,
-}
-
-
-def get_settings_path() -> Path:
-    env_settings = os.environ.get("ROCIN_SETTINGS_FILE")
-    if env_settings:
-        return Path(env_settings).expanduser()
-    return LOCAL_SETTINGS_PATH
-
-
-def load_local_settings() -> dict[str, Any]:
-    """Load machine-local storage preferences from ~/.config/rocin/settings.yaml."""
-    settings: dict[str, Any] = {"storage_mode": "auto", "custom_root": None}
-    path = get_settings_path()
-    if path.is_symlink() or not path.exists() or yaml is None:
-        return settings
-    try:
-        loaded = safe_load_yaml(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
-        return settings
-    if isinstance(loaded, dict):
-        mode = str(loaded.get("storage_mode") or "auto").strip().lower()
-        if mode in STORAGE_MODES:
-            settings["storage_mode"] = mode
-        custom = loaded.get("custom_root")
-        if isinstance(custom, str) and custom.strip():
-            settings["custom_root"] = custom.strip()
-    return settings
-
-
-def save_local_settings(settings: dict[str, Any]) -> Path:
-    """Persist machine-local storage preferences safely to ~/.config/rocin/settings.yaml."""
-    path = get_settings_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "storage_mode": str(settings.get("storage_mode") or "auto").strip().lower(),
-        "custom_root": settings.get("custom_root") or None,
-    }
-    if yaml is not None:
-        dumped = yaml.safe_dump(payload, sort_keys=False, allow_unicode=True)
-    else:
-        dumped = f"storage_mode: {payload['storage_mode']}\n"
-    atomic_write_text(path, dumped)
-    return path
-
-
-def set_storage_root(mode: str, custom_path: str | Path | None = None) -> Path:
-    """Configure default workspace storage mode ('auto', 'icloud', 'local', or 'custom')."""
-    clean_mode = mode.strip().lower()
-    if clean_mode not in STORAGE_MODES:
-        raise ValueError(f"Invalid storage mode '{mode}'. Choose from: {', '.join(STORAGE_MODES)}.")
-    custom_str: str | None = None
-    if clean_mode == "custom":
-        if not custom_path or not str(custom_path).strip():
-            raise ValueError("Custom storage mode requires a directory path.")
-        candidate = Path(str(custom_path)).expanduser()
-        if candidate.is_symlink():
-            raise ValueError(f"Refusing symlink as custom storage root: {candidate}")
-        custom_str = str(candidate.resolve())
-    save_local_settings({"storage_mode": clean_mode, "custom_root": custom_str})
-    return get_root_dir()
-
-
-def get_root_dir() -> Path:
-    env_dir = os.environ.get("ROCIN_DIR") or os.environ.get("SCRIBE_DIR")
-    if env_dir:
-        return Path(env_dir).expanduser()
-    settings = load_local_settings()
-    mode = settings.get("storage_mode", "auto")
-    if mode == "local":
-        return LOCAL_FALLBACK_ROOT_DIR
-    if mode == "icloud":
-        return DEFAULT_ROOT_DIR
-    if mode == "custom" and settings.get("custom_root"):
-        return Path(str(settings["custom_root"])).expanduser()
-    if DEFAULT_ROOT_DIR.exists() or ICLOUD_DOCS_DIR.is_dir():
-        return DEFAULT_ROOT_DIR
-    return LOCAL_FALLBACK_ROOT_DIR
-
-
-def describe_storage_root(root_dir: Path | None = None) -> str:
-    """Return a friendly human-readable label for the active default storage root."""
-    root = (root_dir or get_root_dir()).expanduser()
-    label = friendly_display_path(root)
-    if os.environ.get("ROCIN_DIR") or os.environ.get("SCRIBE_DIR"):
-        return f"{label} (ROCIN_DIR)"
-    mode = load_local_settings().get("storage_mode", "auto")
-    if mode == "local":
-        return f"{label} (local)"
-    if mode == "custom":
-        return f"{label} (custom)"
-    return label
-
-
-def load_config(root_dir: Path | None = None) -> dict[str, Any]:
-    root = root_dir or get_root_dir()
-    cfg_path = root / "config.yaml"
-    config = dict(DEFAULT_CONFIG)
-    if cfg_path.is_symlink():
-        return config
-    if is_icloud_evicted(cfg_path) and not materialize_icloud_file(cfg_path, timeout=2.0):
-        return config
-    if not cfg_path.exists():
-        return config
-    try:
-        raw = cfg_path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return config
-    if yaml is not None:
-        try:
-            loaded = safe_load_yaml(raw)
-            if isinstance(loaded, dict):
-                config.update(loaded)
-        except (yaml.YAMLError, ValueError, TypeError, RecursionError):
-            pass
-    return config
-
-
-def save_config(config: dict[str, Any], root_dir: Path | None = None) -> Path:
-    root = root_dir or get_root_dir()
-    root.mkdir(parents=True, exist_ok=True)
-    cfg_path = root / "config.yaml"
-    if is_icloud_evicted(cfg_path) and not materialize_icloud_file(cfg_path, timeout=2.0):
-        return cfg_path
-    if yaml is not None:
-        dumped = yaml.safe_dump(config, sort_keys=False, allow_unicode=True)
-    else:
-        dumped = "\n".join(f"{k}: {v}" for k, v in config.items()) + "\n"
-    atomic_write_text(cfg_path, dumped)
-    return cfg_path
 
 
 @dataclass
@@ -239,6 +98,7 @@ class Note:
     mtime: float
     word_count: int
     evicted: bool = False
+    load_error: str | None = None
 
 
 class Workspace:
@@ -252,6 +112,7 @@ class Workspace:
     ) -> None:
         self.root_dir = (root_dir or get_root_dir()).expanduser()
         self._note_cache: dict[Path, tuple[int, int, str, Note]] = {}
+        self._schema_cache: tuple[tuple[tuple[str, int, int], ...], dict[str, Any]] | None = None
         self._cache_hits: int = 0
         self._cache_misses: int = 0
         self.is_external: bool = False
@@ -324,11 +185,16 @@ class Workspace:
         return self.base_dir / ("draft" if self.is_project else "entries")
 
     def invalidate_cache(self, path: Path | None = None) -> None:
-        """Invalidate one cached note or the entire note parse cache."""
+        """Invalidate one cached note or the entire note & schema caches."""
         if path is None:
             self._note_cache.clear()
+            self._schema_cache = None
             return
         self._note_cache.pop(path.resolve(), None)
+
+    def invalidate_schema_cache(self) -> None:
+        """Invalidate workspace-scoped schema discovery cache."""
+        self._schema_cache = None
 
     def init(self) -> None:
         """Ensure root templates and workspace directories exist without clobbering .icloud stubs or symlinks."""
@@ -410,12 +276,11 @@ class Workspace:
     def iter_note_dirs(self) -> list[tuple[str, Path]]:
         if not self.base_dir.exists():
             return []
-        skip = {"templates", "projects", "exports", "schemas", "themes"}
         found: list[tuple[str, Path]] = []
         for entry in sorted(self.base_dir.iterdir(), key=lambda p: p.name.lower()):
             if entry.is_symlink() or not entry.is_dir():
                 continue
-            if entry.name.startswith(".") or entry.name in skip:
+            if entry.name.startswith(".") or entry.name in RESERVED_NON_NOTE_DIRS:
                 continue
             kind = DIR_TO_KIND.get(entry.name, entry.name)
             found.append((kind, entry))
@@ -466,12 +331,13 @@ class Workspace:
                     rel_path=c_note.rel_path,
                     title=c_note.title,
                     tags=list(c_note.tags),
-                    meta=dict(c_note.meta),
+                    meta=copy.deepcopy(c_note.meta),
                     body=c_note.body,
                     content=c_note.content,
                     mtime=c_note.mtime,
                     word_count=c_note.word_count,
                     evicted=False,
+                    load_error=None,
                 )
 
         self._cache_misses += 1
@@ -489,10 +355,11 @@ class Workspace:
                 mtime=st.st_mtime,
                 word_count=0,
                 evicted=True,
+                load_error=f"oversized ({st.st_size} bytes > {MAX_NOTE_BYTES})",
             )
         try:
             content = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        except OSError as exc:
             self._note_cache.pop(resolved, None)
             return Note(
                 kind=resolved_kind,
@@ -506,6 +373,7 @@ class Workspace:
                 mtime=st.st_mtime,
                 word_count=0,
                 evicted=True,
+                load_error=f"unreadable: {exc}",
             )
         meta, body, _ = parse_document(content)
         tags = extract_tags(content, meta=meta)
@@ -522,6 +390,7 @@ class Workspace:
             mtime=st.st_mtime,
             word_count=count_words(body),
             evicted=False,
+            load_error=None,
         )
         self._note_cache[resolved] = (st.st_mtime_ns, st.st_size, resolved_kind, note)
         return Note(
@@ -530,12 +399,13 @@ class Workspace:
             rel_path=note.rel_path,
             title=note.title,
             tags=list(note.tags),
-            meta=dict(note.meta),
+            meta=copy.deepcopy(note.meta),
             body=note.body,
             content=note.content,
             mtime=note.mtime,
             word_count=note.word_count,
             evicted=False,
+            load_error=None,
         )
 
     def iter_notes(self) -> list[Note]:
@@ -647,7 +517,7 @@ class Workspace:
             raise RuntimeError(f"'{resolved.name}' is offloaded in iCloud and cannot be renamed offline.")
 
         raw = resolved.read_text(encoding="utf-8", errors="replace")
-        meta, body, has_fm = parse_document(raw)
+        meta, body, _ = parse_document(raw, strict=True)
         old_title = extract_title(meta, body, resolved.stem)
 
         if "name" in meta and "title" not in meta:
@@ -665,7 +535,7 @@ class Workspace:
             break
         new_body = "".join(lines)
 
-        updated = dump_document(meta, new_body, include_empty_frontmatter=has_fm or True)
+        updated = dump_document(meta, new_body, include_empty_frontmatter=True)
         atomic_write_text(resolved, updated)
         self.invalidate_cache(resolved)
         return self.load_note(resolved)
@@ -679,7 +549,7 @@ class Workspace:
             raise RuntimeError(f"'{resolved.name}' is offloaded in iCloud and cannot be edited offline.")
 
         raw = resolved.read_text(encoding="utf-8", errors="replace")
-        meta, body, has_fm = parse_document(raw)
+        meta, body, has_fm = parse_document(raw, strict=True)
         for key, value in updates.items():
             clean_key = key.strip()
             if not clean_key:

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal
 
-from rocin.core.frontmatter import sanitize_tag, sanitize_terminal_text
+from rocin.core.frontmatter import lookup_nested, sanitize_tag, sanitize_terminal_text
 from rocin.core.workspace import Note, Workspace
 
 LEDGER_BLOCK_RE = re.compile(
@@ -149,16 +149,6 @@ def extract_ledger_blocks(markdown_text: str) -> list[str]:
     return [b.query for b in extract_ledger_blocks_with_titles(markdown_text)]
 
 
-def _lookup_nested(mapping: dict[str, Any], key_path: str) -> tuple[bool, Any]:
-    current: Any = mapping
-    for part in key_path.split("."):
-        if isinstance(current, dict) and part in current:
-            current = current[part]
-        else:
-            return False, None
-    return True, current
-
-
 def get_note_field(note: Note, field: str) -> Any:
     """Resolve a built-in virtual field or arbitrary (possibly nested) YAML frontmatter field."""
     key = field.strip()
@@ -180,7 +170,7 @@ def get_note_field(note: Note, field: str) -> Any:
     if low == "evicted":
         return note.evicted
 
-    found, val = _lookup_nested(note.meta, key)
+    found, val = lookup_nested(note.meta, key)
     if found:
         return val
     # Case-insensitive fallback on top-level frontmatter keys
@@ -262,7 +252,7 @@ def _split_top_level_commas(text: str) -> list[str]:
 def _unquote(text: str) -> str:
     s = text.strip()
     if len(s) >= 2 and s[0] == s[-1] and s[0] in ('"', "'"):
-        return s[1:-1].replace('\\"', '"').replace("\\'", "'").replace("\\\\", "\\")
+        return re.sub(r"\\(.)", r"\1", s[1:-1])
     return s
 
 
@@ -473,10 +463,11 @@ def _eval_comparison(actual: Any, op: str, expected: Any) -> bool:
 
 
 class _WhereParser:
-    def __init__(self, tokens: list[tuple[str, str]], note: Note) -> None:
+    """Compile WHERE tokens once into a reusable Note predicate (validates syntax even on 0 notes)."""
+
+    def __init__(self, tokens: list[tuple[str, str]]) -> None:
         self.tokens = tokens
         self.pos = 0
-        self.note = note
         self._depth = 0
 
     def _enter(self) -> None:
@@ -499,34 +490,37 @@ class _WhereParser:
         self.pos += 1
         return tok
 
-    def parse(self) -> bool:
-        result = self.parse_or()
+    def compile(self) -> Any:
+        pred = self.parse_or()
         if self.peek() is not None:
             raise LedgerSyntaxError(f"Unexpected token '{self.peek()[1]}' in WHERE clause.")
-        return result
+        return pred
 
-    def parse_or(self) -> bool:
-        val = self.parse_and()
+    def parse_or(self) -> Any:
+        left = self.parse_and()
         while self.peek() and self.peek()[0] == "OR":
             self.consume("OR")
-            rhs = self.parse_and()
-            val = val or rhs
-        return val
+            right = self.parse_and()
+            prev, nxt = left, right
+            left = lambda note, _a=prev, _b=nxt: _a(note) or _b(note)
+        return left
 
-    def parse_and(self) -> bool:
-        val = self.parse_not()
+    def parse_and(self) -> Any:
+        left = self.parse_not()
         while self.peek() and self.peek()[0] == "AND":
             self.consume("AND")
-            rhs = self.parse_not()
-            val = val and rhs
-        return val
+            right = self.parse_not()
+            prev, nxt = left, right
+            left = lambda note, _a=prev, _b=nxt: _a(note) and _b(note)
+        return left
 
-    def parse_not(self) -> bool:
+    def parse_not(self) -> Any:
         if self.peek() and self.peek()[0] == "NOT":
             self._enter()
             try:
                 self.consume("NOT")
-                return not self.parse_not()
+                inner = self.parse_not()
+                return lambda note, _fn=inner: not _fn(note)
             finally:
                 self._leave()
         return self.parse_primary()
@@ -549,7 +543,7 @@ class _WhereParser:
             return raw
         raise LedgerSyntaxError(f"Expected value, got '{raw}'.")
 
-    def parse_primary(self) -> bool:
+    def parse_primary(self) -> Any:
         tok = self.peek()
         if tok is None:
             raise LedgerSyntaxError("Unexpected end of WHERE expression.")
@@ -557,29 +551,35 @@ class _WhereParser:
             self._enter()
             try:
                 self.consume("LPAREN")
-                val = self.parse_or()
+                inner = self.parse_or()
                 self.consume("RPAREN")
-                return val
+                return inner
             finally:
                 self._leave()
 
         field_tok = self.consume("IDENT")
         field_name = field_tok[1]
-        actual = get_note_field(self.note, field_name)
 
         nxt = self.peek()
         if nxt is None or nxt[0] in ("AND", "OR", "RPAREN"):
-            return bool(actual)
+            return lambda note, _f=field_name: bool(get_note_field(note, _f))
         if nxt[0] == "EXISTS":
             self.consume("EXISTS")
-            return actual is not None and actual != "" and actual != []
+            return lambda note, _f=field_name: (
+                (v := get_note_field(note, _f)) is not None and v != "" and v != []
+            )
         if nxt[0] == "!EXISTS":
             self.consume("!EXISTS")
-            return actual is None or actual == "" or actual == []
+            return lambda note, _f=field_name: (
+                (v := get_note_field(note, _f)) is None or v == "" or v == []
+            )
         if nxt[0] in ("OP", "CONTAINS", "!CONTAINS"):
             op_tok = self.consume()
             expected = self._parse_value()
-            return _eval_comparison(actual, op_tok[1], expected)
+            op_str = op_tok[1]
+            return lambda note, _f=field_name, _op=op_str, _exp=expected: _eval_comparison(
+                get_note_field(note, _f), _op, _exp
+            )
         raise LedgerSyntaxError(f"Expected operator after '{field_name}', got '{nxt[1]}'.")
 
 
@@ -633,16 +633,17 @@ def run_ledger_query(
 
     if parsed.where_expr:
         tokens = _tokenize_where(parsed.where_expr)
-        filtered: list[Note] = []
-        for note in notes:
-            if _WhereParser(tokens, note).parse():
-                filtered.append(note)
-        notes = filtered
+        predicate = _WhereParser(tokens).compile()
+        notes = [note for note in notes if predicate(note)]
 
     if parsed.sort_specs:
-        # Apply Python's stable sort in reverse priority order
+        # Apply Python's stable sort in reverse priority order, keeping blanks/nulls last
+        # for both ASC and DESC directions.
         for field, descending in reversed(parsed.sort_specs):
-            notes.sort(key=lambda n, f=field: _sort_key(n, f), reverse=descending)
+            present = [n for n in notes if (v := get_note_field(n, field)) is not None and v != ""]
+            missing = [n for n in notes if (v := get_note_field(n, field)) is None or v == ""]
+            present.sort(key=lambda n, f=field: _sort_key(n, f), reverse=descending)
+            notes = present + missing
     else:
         notes.sort(key=lambda n: n.mtime, reverse=True)
 
@@ -676,8 +677,11 @@ def format_result_text(result: LedgerResult) -> str:
             lines.append(f"- {val}  ({rel})")
         return "\n".join(lines)
 
-    headers = [sanitize_terminal_text(col.label) for col in result.columns]
-    clean_rows = [[sanitize_terminal_text(val) for val in row.values] for row in result.rows]
+    def clean_cell(text: str) -> str:
+        return " ".join(sanitize_terminal_text(text).replace("\t", " ").splitlines())
+
+    headers = [clean_cell(col.label) for col in result.columns]
+    clean_rows = [[clean_cell(val) for val in row.values] for row in result.rows]
     widths = [len(h) for h in headers]
     for row_vals in clean_rows:
         for idx, val in enumerate(row_vals):

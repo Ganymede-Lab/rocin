@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 from textual import events
 from textual.app import ComposeResult
@@ -12,7 +11,7 @@ from textual.containers import Vertical
 from textual.widgets import Label, ListItem, ListView, Static
 
 from rocin.core.binder import Binder, BinderNode
-from rocin.core.schemas import _safe_int
+from rocin.core.io_utils import format_progress_bar, safe_int
 from rocin.core.workspace import Workspace
 from rocin.tui.modals.base import _ThemedModal
 
@@ -33,12 +32,7 @@ class _OutlinerRow:
 
 
 def _goal_bar(words: int, goal: int, width: int = 8) -> str:
-    if goal <= 0:
-        return f"{words:,}w"
-    pct = min(100, int((words / goal) * 100))
-    filled = round((pct / 100) * width)
-    bar = "█" * filled + "░" * (width - filled)
-    return f"[{bar}] {pct:3d}% ({words:,}/{goal:,}w)"
+    return format_progress_bar(words, goal, width=width, fallback=f"{words:,}w")
 
 
 class OutlinerModal(_ThemedModal):
@@ -73,53 +67,38 @@ class OutlinerModal(_ThemedModal):
 
     def _collect_rows(self) -> tuple[list[_OutlinerRow], int, int, int]:
         rows: list[_OutlinerRow] = []
-        total_words = 0
-        total_goal = 0
-        total_scenes = 0
 
-        def folder_totals(node: BinderNode) -> tuple[int, int, int]:
-            sc = 0
-            wd = 0
-            gl = 0
-            for ch in node.children:
-                if ch.node_type == "folder":
-                    cs, cw, cg = folder_totals(ch)
-                    sc += cs
-                    wd += cw
-                    gl += cg
-                elif ch.path:
-                    full = self._binder._resolve_safe_node_path(ch.path)
-                    if full is not None and full.exists() and full.is_file():
-                        note = self._ws.load_note(full)
-                        if not note.evicted:
-                            sc += 1
-                            wd += note.word_count
-                            gl += max(0, _safe_int(note.meta.get("word_goal"), 0))
-            return sc, wd, gl
-
-        def walk(nodes: list[BinderNode], depth: int) -> None:
-            nonlocal total_words, total_goal, total_scenes
+        def walk(nodes: list[BinderNode], depth: int) -> tuple[int, int, int]:
+            """Single bottom-up pass loading each scene once and aggregating folder totals."""
+            scenes_acc = 0
+            words_acc = 0
+            goal_acc = 0
             for node in nodes:
                 if node.node_type == "folder":
-                    sc, wd, gl = folder_totals(node)
-                    rows.append(
-                        _OutlinerRow(
-                            node_id=node.id,
-                            node_type="folder",
-                            title=node.title,
-                            depth=depth,
-                            path=None,
-                            status="",
-                            pov="",
-                            words=wd,
-                            goal=gl,
-                            synopsis=f"Chapter / folder with {sc} scene(s)",
-                            scene_count=sc,
-                        )
+                    folder_row = _OutlinerRow(
+                        node_id=node.id,
+                        node_type="folder",
+                        title=node.title,
+                        depth=depth,
+                        path=None,
+                        status="",
+                        pov="",
+                        words=0,
+                        goal=0,
+                        synopsis="",
+                        scene_count=0,
                     )
-                    walk(node.children, depth + 1)
+                    rows.append(folder_row)
+                    sc, wd, gl = walk(node.children, depth + 1)
+                    folder_row.scene_count = sc
+                    folder_row.words = wd
+                    folder_row.goal = gl
+                    folder_row.synopsis = f"Chapter / folder with {sc} scene(s)"
+                    scenes_acc += sc
+                    words_acc += wd
+                    goal_acc += gl
                 elif node.path:
-                    full = self._binder._resolve_safe_node_path(node.path)
+                    full = self._binder.resolve_node_path(node.path)
                     status = ""
                     pov = ""
                     words = 0
@@ -131,11 +110,11 @@ class OutlinerModal(_ThemedModal):
                             status = str(note.meta.get("status") or "").strip()
                             pov = str(note.meta.get("pov") or "").strip()
                             words = note.word_count
-                            goal = max(0, _safe_int(note.meta.get("word_goal"), 0))
+                            goal = max(0, safe_int(note.meta.get("word_goal"), 0))
                             synopsis = str(note.meta.get("synopsis") or "").strip()
-                            total_words += words
-                            total_goal += goal
-                            total_scenes += 1
+                            scenes_acc += 1
+                            words_acc += words
+                            goal_acc += goal
                     rows.append(
                         _OutlinerRow(
                             node_id=node.id,
@@ -150,8 +129,9 @@ class OutlinerModal(_ThemedModal):
                             synopsis=synopsis,
                         )
                     )
+            return scenes_acc, words_acc, goal_acc
 
-        walk(self._binder.draft, 0)
+        total_scenes, total_words, total_goal = walk(self._binder.draft, 0)
         return rows, total_scenes, total_words, total_goal
 
     def _format_row(self, row: _OutlinerRow) -> str:

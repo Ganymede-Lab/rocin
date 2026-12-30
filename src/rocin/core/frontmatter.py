@@ -5,12 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
-try:
-    import yaml  # type: ignore
-except ImportError:  # pragma: no cover - fallback when PyYAML is unavailable
-    yaml = None
+import yaml
 
 FRONTMATTER_RE = re.compile(r"\A(---\r?\n)((?:.*?\r?\n)?)(---(?:\r?\n|\Z))", re.DOTALL)
+_YAML_KEY_LINE_RE = re.compile(r"^[ \t]*[A-Za-z_][A-Za-z0-9_.-]*[ \t]*:", re.MULTILINE)
 INLINE_TAG_RE = re.compile(r"(?<!\w):[a-zA-Z][a-zA-Z0-9_-]*")
 
 MAX_YAML_BYTES = 512_000
@@ -30,24 +28,22 @@ def sanitize_terminal_text(text: str) -> str:
     return _CTRL_CHARS_RE.sub("", cleaned)
 
 
-if yaml is not None:
+class _NoAliasSafeLoader(yaml.SafeLoader):
+    """YAML SafeLoader that rejects aliases (anti-billion-laughs) and caps total nodes."""
 
-    class _NoAliasSafeLoader(yaml.SafeLoader):  # type: ignore[misc]
-        """YAML SafeLoader that rejects aliases (anti-billion-laughs) and caps total nodes."""
+    max_nodes: int = MAX_YAML_NODES
 
-        max_nodes: int = MAX_YAML_NODES
+    def __init__(self, stream: Any) -> None:
+        super().__init__(stream)
+        self._node_count = 0
 
-        def __init__(self, stream: Any) -> None:
-            super().__init__(stream)
-            self._node_count = 0
-
-        def compose_node(self, parent: Any, index: Any) -> Any:
-            if self.check_event(yaml.AliasEvent):
-                raise yaml.YAMLError("YAML aliases are disallowed for security.")
-            self._node_count += 1
-            if self._node_count > self.max_nodes:
-                raise yaml.YAMLError(f"YAML document exceeds node limit ({self.max_nodes}).")
-            return super().compose_node(parent, index)
+    def compose_node(self, parent: Any, index: Any) -> Any:
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("YAML aliases are disallowed for security.")
+        self._node_count += 1
+        if self._node_count > self.max_nodes:
+            raise yaml.YAMLError(f"YAML document exceeds node limit ({self.max_nodes}).")
+        return super().compose_node(parent, index)
 
 
 def safe_load_yaml(
@@ -57,8 +53,6 @@ def safe_load_yaml(
     max_nodes: int = MAX_YAML_NODES,
 ) -> Any:
     """Safely parse YAML with byte-size limit, alias rejection, node cap, and recursion guard."""
-    if yaml is None:
-        return None
     if len(raw.encode("utf-8", errors="ignore")) > max_bytes:
         raise ValueError(f"YAML input exceeds size limit ({max_bytes} bytes).")
 
@@ -85,31 +79,12 @@ def split_frontmatter(content: str) -> tuple[re.Match[str] | None, str]:
     return match, cleaned[match.end() :]
 
 
-def _unescape_scalar(raw: str) -> str:
-    value = raw.strip()
-    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
-        return re.sub(r'\\(["\\])', r"\1", value[1:-1])
-    if len(value) >= 2 and value[0] == "'" and value[-1] == "'":
-        return value[1:-1].replace("''", "'")
-    return value
+def parse_document(content: str, *, strict: bool = False) -> tuple[dict[str, Any], str, bool]:
+    """Parse a Markdown document into (frontmatter_dict, body, has_frontmatter).
 
-
-def _fallback_parse_yaml(raw_yaml: str) -> dict[str, Any]:
-    """Minimal key: value fallback if PyYAML is not installed."""
-    meta: dict[str, Any] = {}
-    for line in raw_yaml.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#") or ":" not in stripped:
-            continue
-        key, val = stripped.split(":", 1)
-        key = key.strip()
-        if key:
-            meta[key] = _unescape_scalar(val)
-    return meta
-
-
-def parse_document(content: str) -> tuple[dict[str, Any], str, bool]:
-    """Parse a Markdown document into (frontmatter_dict, body, has_frontmatter)."""
+    When ``strict=True``, malformed YAML frontmatter raises ``ValueError`` instead of
+    silently degrading to ``{}`` so write paths never clobber broken frontmatter.
+    """
     cleaned = content.lstrip("\ufeff") if content.startswith("\ufeff") else content
     fm_match, body = split_frontmatter(cleaned)
     if fm_match is None:
@@ -119,25 +94,26 @@ def parse_document(content: str) -> tuple[dict[str, Any], str, bool]:
     if not raw_yaml.strip():
         return {}, body, True
 
-    if yaml is not None:
-        try:
-            loaded = safe_load_yaml(raw_yaml)
-            if isinstance(loaded, dict):
-                return dict(loaded), body, True
-            if loaded is None:
-                # Comments-only frontmatter block
-                return {}, body, True
-            # Non-mapping scalar/list between `---` lines is a Markdown horizontal rule,
-            # not YAML frontmatter — preserve the full document so prose is never swallowed.
-            return {}, cleaned, False
-        except (yaml.YAMLError, ValueError, TypeError, RecursionError):
-            fallback = _fallback_parse_yaml(raw_yaml)
-            if fallback:
-                return fallback, body, True
-            return {}, cleaned, False
-    fallback = _fallback_parse_yaml(raw_yaml)
-    if fallback:
-        return fallback, body, True
+    try:
+        loaded = safe_load_yaml(raw_yaml)
+    except (yaml.YAMLError, ValueError, TypeError, RecursionError) as exc:
+        looks_like_yaml = bool(_YAML_KEY_LINE_RE.search(raw_yaml))
+        if strict and (looks_like_yaml or isinstance(exc, ValueError)):
+            raise ValueError(
+                f"Malformed YAML frontmatter ({exc}). Fix it in Raw YAML mode (Ctrl-O F) before updating fields."
+            ) from exc
+        if looks_like_yaml or isinstance(exc, ValueError):
+            # Preserve prose readability without bypassing safe_load_yaml limits or mangling nested YAML.
+            return {}, body, True
+        return {}, cleaned, False
+
+    if isinstance(loaded, dict):
+        return dict(loaded), body, True
+    if loaded is None:
+        # Comments-only frontmatter block
+        return {}, body, True
+    # Non-mapping scalar/list between `---` lines is a Markdown horizontal rule,
+    # not YAML frontmatter — preserve the full document so prose is never swallowed.
     return {}, cleaned, False
 
 
@@ -145,30 +121,13 @@ def dump_frontmatter(meta: dict[str, Any]) -> str:
     """Serialize frontmatter dict to YAML while preserving key order."""
     if not meta:
         return ""
-    if yaml is not None:
-        dumped = yaml.safe_dump(
-            meta,
-            sort_keys=False,
-            allow_unicode=True,
-            default_flow_style=False,
-        )
-        return dumped if dumped.endswith("\n") else dumped + "\n"
-
-    lines: list[str] = []
-    for key, value in meta.items():
-        if isinstance(value, str):
-            if any(ch in value for ch in (":", "#", '"', "'", "\n")):
-                escaped = value.replace("\\", "\\\\").replace('"', '\\"')
-                lines.append(f'{key}: "{escaped}"')
-            else:
-                lines.append(f"{key}: {value}")
-        elif isinstance(value, list):
-            lines.append(f"{key}:")
-            for item in value:
-                lines.append(f"  - {item}")
-        else:
-            lines.append(f"{key}: {value}")
-    return "\n".join(lines) + "\n"
+    dumped = yaml.safe_dump(
+        meta,
+        sort_keys=False,
+        allow_unicode=True,
+        default_flow_style=False,
+    )
+    return dumped if dumped.endswith("\n") else dumped + "\n"
 
 
 def dump_document(meta: dict[str, Any], body: str, include_empty_frontmatter: bool = False) -> str:
@@ -257,7 +216,21 @@ def inject_tags_into_rendered(rendered: str, extra_tags: list[str]) -> str:
     fm_match, body = split_frontmatter(rendered)
     if fm_match is not None:
         frontmatter = fm_match.group(2)
-        if tag_re.search(frontmatter):
+        tag_m = tag_re.search(frontmatter)
+        if tag_m:
+            # Handle YAML block-list `tags:\n  - :scene` or flow-list `tags: [:scene]` safely
+            # via PyYAML merge instead of regex-corrupting valid YAML lists.
+            inline_val = tag_m.group(2).strip()
+            after_tag = frontmatter[tag_m.end() :]
+            is_block_list = not inline_val and bool(
+                re.match(r"^\r?\n[ \t]+-[ \t]+", after_tag)
+            )
+            is_flow_list = inline_val.startswith("[") and inline_val.endswith("]")
+            if is_block_list or is_flow_list:
+                meta, parsed_body, has_fm = parse_document(rendered)
+                if has_fm:
+                    merged_meta = merge_tags_into_meta(meta, clean_extra)
+                    return dump_document(merged_meta, parsed_body, include_empty_frontmatter=True)
             new_fm = tag_re.sub(
                 lambda m: f"{m.group(1)} {merge_line(m.group(2))}",
                 frontmatter,
@@ -321,7 +294,8 @@ def render_template(
     return pattern.sub(lambda m: tokens[m.group(0)], template_text)
 
 
-def _lookup_nested(meta: dict[str, Any], key_path: str) -> tuple[bool, Any]:
+def lookup_nested(meta: dict[str, Any], key_path: str) -> tuple[bool, Any]:
+    """Traverse dot-separated keys inside a nested frontmatter dictionary."""
     current: Any = meta
     for part in key_path.split("."):
         if isinstance(current, dict) and part in current:
@@ -329,6 +303,9 @@ def _lookup_nested(meta: dict[str, Any], key_path: str) -> tuple[bool, Any]:
         else:
             return False, None
     return True, current
+
+
+_lookup_nested = lookup_nested
 
 
 def parse_where_clauses(clauses: list[str]) -> list[tuple[str, str]]:

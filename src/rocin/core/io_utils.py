@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
+import math
 import os
 import re
+import stat
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
 
 
 def ensure_no_symlink_components(
@@ -17,12 +28,17 @@ def ensure_no_symlink_components(
     if path.is_symlink():
         raise ValueError(f"Refusing to access symlink: {path}")
 
+    # Normalize relative paths and `.` / `..` WITHOUT dereferencing symlinks so the
+    # component walk always runs even when `path` is relative or unnormalized.
+    norm_path = Path(os.path.abspath(str(path)))
+    norm_root = Path(os.path.abspath(str(root)))
     root_resolved = root.resolve()
+
     rel: Path | None = None
-    walk_base = root
-    for base in (root, root_resolved):
+    walk_base = norm_root
+    for base in (norm_root, root_resolved):
         try:
-            rel = path.relative_to(base)
+            rel = norm_path.relative_to(base)
             walk_base = base
             break
         except ValueError:
@@ -44,9 +60,17 @@ def ensure_no_symlink_components(
 
 
 def atomic_write_text(path: Path, content: str) -> None:
-    """Crash-safe atomic write inside the target directory, refusing symlinks."""
+    """Crash-safe atomic write inside the target directory, refusing symlinks and preserving mode."""
     if path.is_symlink():
         raise ValueError(f"Refusing to write through symlink: {path}")
+    existing_mode: int | None = None
+    try:
+        st = path.lstat()
+        if stat.S_ISREG(st.st_mode):
+            existing_mode = stat.S_IMODE(st.st_mode)
+    except OSError:
+        existing_mode = None
+
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     tmp_path = Path(tmp_name)
@@ -55,6 +79,11 @@ def atomic_write_text(path: Path, content: str) -> None:
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
+        target_mode = existing_mode if existing_mode is not None else 0o644
+        try:
+            os.chmod(tmp_path, target_mode)
+        except OSError:
+            pass
         os.replace(tmp_path, path)
     except Exception:
         try:
@@ -64,6 +93,62 @@ def atomic_write_text(path: Path, content: str) -> None:
         raise
 
 
+@contextmanager
+def file_lock(target_path: Path) -> Iterator[None]:
+    """Advisory cross-process file lock stored in system temp dir (zero repo/iCloud clutter)."""
+    if fcntl is None:
+        yield
+        return
+    try:
+        key = hashlib.sha256(os.path.abspath(str(target_path)).encode("utf-8")).hexdigest()[:32]
+        lock_dir = Path(tempfile.gettempdir()) / "rocin-locks"
+        lock_dir.mkdir(parents=True, exist_ok=True)
+        lock_path = lock_dir / f"{key}.lock"
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError:
+        yield
+        return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_UN)
+        except OSError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def atomic_create_unique_text(directory: Path, stem: str, suffix: str, content: str) -> Path:
+    """Atomically create a uniquely named file with O_CREAT|O_EXCL so concurrent calls never overwrite."""
+    directory.mkdir(parents=True, exist_ok=True)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    counter = 1
+    while True:
+        name = f"{stem}{suffix}" if counter == 1 else f"{stem}-{counter}{suffix}"
+        candidate = directory / name
+        try:
+            fd = os.open(candidate, flags, 0o644)
+        except FileExistsError:
+            counter += 1
+            continue
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except Exception:
+            try:
+                candidate.unlink(missing_ok=True)
+            except OSError:
+                pass
+            raise
+        return candidate
+
+
 def slugify(text: str) -> str:
     slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", text.strip().lower()).strip("-")
     return slug[:80] or "untitled"
@@ -71,6 +156,37 @@ def slugify(text: str) -> str:
 
 def count_words(text: str) -> int:
     return len(re.findall(r"\b\w+(?:['’-]\w+)*\b", text))
+
+
+def safe_int(value: Any, default: int = 0) -> int:
+    """Parse finite integer-like values safely, rejecting bools and NaN/Inf."""
+    if value is None or isinstance(value, bool):
+        return default
+    if isinstance(value, float) and not math.isfinite(value):
+        return default
+    try:
+        num = float(value)
+        if not math.isfinite(num):
+            return default
+        return int(num)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def format_progress_bar(
+    current: int,
+    goal: int,
+    *,
+    width: int = 10,
+    fallback: str = "",
+) -> str:
+    """Format a compact Unicode word-goal progress meter."""
+    if goal <= 0:
+        return fallback
+    pct = min(100, int((current / goal) * 100))
+    filled = round((pct / 100) * width)
+    bar = "█" * filled + "░" * (width - filled)
+    return f"[{bar}] {pct:3d}% ({current:,}/{goal:,}w)"
 
 
 def format_bytes(num_bytes: int) -> str:

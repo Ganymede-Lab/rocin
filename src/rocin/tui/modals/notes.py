@@ -14,18 +14,14 @@ from textual.suggester import SuggestFromList
 from textual.widgets import Input, Label, ListItem, ListView, Static
 
 from rocin.core import (
-    PAPYRUS_WINDOW_PRESET_HINTS,
-    PAPYRUS_WINDOW_PRESET_NAMES,
-    FieldSpec,
+    PAPYRUS_DECK_PRESET_HINTS,
     Note,
     Workspace,
-    cycle_widget_value,
-    format_widget_value,
     matches_where,
-    resolve_schema_for_note,
 )
 from rocin.core.frontmatter import parse_where_clauses
-from rocin.tui.modals.base import PromptModal, _ThemedModal, _coerce_yaml_input
+from rocin.core.papyrus import list_papyrus_presets
+from rocin.tui.modals.base import _ThemedModal, _coerce_yaml_input
 
 
 class NewPapyrusTypeModal(_ThemedModal):
@@ -140,9 +136,9 @@ class NewNoteModal(_ThemedModal):
         self._default_template = default_template
         self._initial_title = initial_title.strip()
         self._suggested_template: str | None = None
-        from rocin.core.papyrus import list_papyrus_presets
         self._window_presets = list_papyrus_presets(workspace)
         self._suggested_window: str | None = None
+        self._error_field: str | None = None
 
     def compose(self) -> ComposeResult:
         tpl_list = ", ".join(self._templates)
@@ -208,7 +204,8 @@ class NewNoteModal(_ThemedModal):
         else:
             self.query_one("#nn-title", Input).focus()
 
-    def _set_error(self, message: str) -> None:
+    def _set_error(self, message: str, field: str | None = None) -> None:
+        self._error_field = field if message else None
         err = self.query_one("#nn-error", Static)
         err.update(message)
         err.set_class(not bool(message), "hidden")
@@ -231,7 +228,7 @@ class NewNoteModal(_ThemedModal):
         cleaned = raw.strip().lower() or "default"
         exact = next((p for p in self._window_presets if p == cleaned), None)
         chips = [f"[{p}]" if exact and p == exact else p for p in self._window_presets]
-        hint = PAPYRUS_WINDOW_PRESET_HINTS.get(exact or "", "")
+        hint = PAPYRUS_DECK_PRESET_HINTS.get(exact or "", "")
         line = "Decks:  " + "  ".join(chips)
         if hint:
             line += f"\n{hint}"
@@ -322,10 +319,9 @@ class NewNoteModal(_ThemedModal):
         prefill = "" if matched is not None else raw_tpl
 
         def on_created(new_name: str | None) -> None:
-            if not new_name:
+            if not new_name or self._ws is None:
                 self.query_one("#nn-template", Input).focus()
                 return
-            assert self._ws is not None
             self._templates = sorted(self._ws.discover_templates().keys())
             tpl_inp = self.query_one("#nn-template", Input)
             tpl_inp.suggester = SuggestFromList(self._templates, case_sensitive=False)
@@ -369,14 +365,13 @@ class NewNoteModal(_ThemedModal):
                 self._suggested_window = None
                 self._set_error("")
         elif event.input.id == "nn-title" and event.value.strip():
-            err = self.query_one("#nn-error", Static)
-            if "title" in str(err.render()).lower():
+            if self._error_field == "title":
                 self._set_error("")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
         title = self.query_one("#nn-title", Input).value.strip()
         if not title:
-            self._set_error("Please enter a title before creating.")
+            self._set_error("Please enter a title before creating.", field="title")
             self.query_one("#nn-title", Input).focus()
             return
         raw_template = self.query_one("#nn-template", Input).value.strip()
@@ -387,12 +382,14 @@ class NewNoteModal(_ThemedModal):
             if suggestion:
                 self._set_error(
                     f"Unknown Note Type '{raw_template}' — did you mean '{suggestion}'? "
-                    f"(↑/↓ accept{new_hint})"
+                    f"(↑/↓ accept{new_hint})",
+                    field="template",
                 )
             else:
                 self._set_error(
                     f"Note Type '{raw_template}' doesn't exist yet — "
-                    f"press Ctrl-N to create it or ↑/↓ to pick an existing type."
+                    f"press Ctrl-N to create it or ↑/↓ to pick an existing type.",
+                    field="template",
                 )
             self.query_one("#nn-template", Input).focus()
             return
@@ -403,11 +400,13 @@ class NewNoteModal(_ThemedModal):
             self._suggested_window = win_sugg
             if win_sugg:
                 self._set_error(
-                    f"Unknown Papyrus Deck '{raw_window}' — did you mean '{win_sugg}'? (↑/↓ accept)"
+                    f"Unknown Papyrus Deck '{raw_window}' — did you mean '{win_sugg}'? (↑/↓ accept)",
+                    field="window",
                 )
             else:
                 self._set_error(
-                    f"Unknown Papyrus Deck '{raw_window}'. Choose: {', '.join(self._window_presets)}."
+                    f"Unknown Papyrus Deck '{raw_window}'. Choose: {', '.join(self._window_presets)}.",
+                    field="window",
                 )
             self.query_one("#nn-window", Input).focus()
             return
@@ -424,7 +423,7 @@ class NewNoteModal(_ThemedModal):
                 if "=" in token:
                     k, v = token.split("=", 1)
                     if k.strip():
-                        extra_meta[k.strip()] = v.strip()
+                        extra_meta[k.strip()] = _coerce_yaml_input(v.strip())
         self.dismiss(
             {
                 "title": title,

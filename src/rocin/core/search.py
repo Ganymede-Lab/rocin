@@ -53,7 +53,10 @@ def _searchable_segment(content: str, include_frontmatter: bool) -> tuple[str, s
     fm_match, body = split_frontmatter(content)
     if fm_match is None:
         return "", content, 0
-    prefix = content[: fm_match.end()]
+    # Slice by remaining body length rather than fm_match.end() so leading UTF-8 BOM
+    # stripped by split_frontmatter() never causes an off-by-one frontmatter truncation.
+    prefix_len = len(content) - len(body)
+    prefix = content[:prefix_len]
     line_offset = prefix.count("\n")
     return prefix, body, line_offset
 

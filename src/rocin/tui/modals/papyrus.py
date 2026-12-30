@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import re
-from pathlib import Path
+from dataclasses import replace
 from typing import Any
 
 from rich.text import Text
@@ -16,20 +15,16 @@ from textual.widgets import DataTable, Input, Label, ListItem, ListView, Static
 from rocin.core import (
     PAPYRUS_ACTION_PRESETS,
     ActionOutcome,
-    FieldSpec,
     LedgerResult,
     LedgerSyntaxError,
     Note,
     PapyrusDeckSpec,
     Workspace,
-    build_papyrus_preset,
     cycle_widget_value,
     execute_papyrus_action,
     format_widget_value,
     parse_query,
-    resolve_papyrus_deck,
     resolve_papyrus_decks,
-    resolve_schema_for_note,
     run_ledger_query,
 )
 from rocin.tui.modals.base import PromptModal, _ThemedModal, _coerce_yaml_input
@@ -325,21 +320,9 @@ class PapyrusDeckModal(_ThemedModal):
             self.query_one("#deck-table", DataTable).focus()
 
     def _effective_note(self) -> Note:
-        return Note(
-            kind=self._note.kind,
-            path=self._note.path,
-            rel_path=self._note.rel_path,
-            title=self._note.title,
-            tags=self._note.tags,
-            meta=self._meta,
-            body=self._note.body,
-            content=self._note.content,
-            mtime=self._note.mtime,
-            word_count=self._note.word_count,
-            evicted=self._note.evicted,
-        )
+        return replace(self._note, meta=self._meta)
 
-    def _render_widgets(self, select_idx: int | None = None) -> None:
+    async def _render_widgets(self, select_idx: int | None = None) -> None:
         if not self._deck.widgets:
             return
         lv = self.query_one("#deck-widgets", ListView)
@@ -350,10 +333,10 @@ class PapyrusDeckModal(_ThemedModal):
                 rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
                 lv.children[idx].query_one(Label).update(f"{spec.display_label():{w}}  {rendered}")
         else:
-            lv.clear()
+            await lv.clear()
             for spec in self._deck.widgets:
                 rendered = format_widget_value(spec, self._meta.get(spec.name), word_count=self._note.word_count)
-                lv.append(ListItem(Label(f"{spec.display_label():{w}}  {rendered}", markup=False)))
+                await lv.append(ListItem(Label(f"{spec.display_label():{w}}  {rendered}", markup=False)))
         lv.index = max(0, min(cur, len(self._deck.widgets) - 1))
 
     def _render_table(self) -> None:
@@ -401,7 +384,7 @@ class PapyrusDeckModal(_ThemedModal):
             return True
         return False
 
-    def _step_widget(self, delta: int) -> None:
+    async def _step_widget(self, delta: int) -> None:
         if not self._deck.widgets:
             return
         lv = self.query_one("#deck-widgets", ListView)
@@ -414,7 +397,7 @@ class PapyrusDeckModal(_ThemedModal):
             return
         self._meta[spec.name] = cycle_widget_value(spec, self._meta.get(spec.name), delta, self._ws)
         self._changed = True
-        self._render_widgets(select_idx=idx)
+        await self._render_widgets(select_idx=idx)
         if self._deck.tables:
             self._render_table()
 
@@ -423,7 +406,7 @@ class PapyrusDeckModal(_ThemedModal):
         cur_val = self._meta.get(spec.name)
         initial = ", ".join(str(x) for x in cur_val) if isinstance(cur_val, list) else ("" if cur_val is None else str(cur_val))
 
-        def on_done(raw: str | None) -> None:
+        async def on_done(raw: str | None) -> None:
             if raw is None:
                 return
             if raw == "":
@@ -446,7 +429,7 @@ class PapyrusDeckModal(_ThemedModal):
             else:
                 self._meta[spec.name] = _coerce_yaml_input(raw)
             self._changed = True
-            self._render_widgets(select_idx=idx)
+            await self._render_widgets(select_idx=idx)
             if self._deck.tables:
                 self._render_table()
             self.query_one("#deck-widgets", ListView).focus()
@@ -493,7 +476,7 @@ class PapyrusDeckModal(_ThemedModal):
             outcome.message = f"Opened '{note.title}' in Papyrus"
         self.dismiss(outcome)
 
-    def _trigger_action_key(self, key: str) -> bool:
+    async def _trigger_action_key(self, key: str) -> bool:
         match = next((a for a in self._deck.actions if a.key.lower() == key), None)
         if match is None:
             return False
@@ -510,7 +493,7 @@ class PapyrusDeckModal(_ThemedModal):
             self._changed = True
             self._persist_meta_if_changed()
             self._any_persisted = True
-            self._render_widgets()
+            await self._render_widgets()
             if self._deck.tables:
                 self._render_table()
         outcome.meta_changed = outcome.meta_changed or saved_before or self._any_persisted
@@ -524,7 +507,7 @@ class PapyrusDeckModal(_ThemedModal):
         key = event.key.lower()
 
         # 1-9 declarative action hotkeys work from either panel
-        if len(key) == 1 and key in "123456789" and self._trigger_action_key(key):
+        if len(key) == 1 and key in "123456789" and await self._trigger_action_key(key):
             event.prevent_default()
             event.stop()
             return
@@ -566,12 +549,12 @@ class PapyrusDeckModal(_ThemedModal):
         # Panel-specific shortcuts
         if self._deck.widgets and self.query_one("#deck-widgets", ListView).has_focus:
             if key in ("right", "space"):
-                self._step_widget(1)
+                await self._step_widget(1)
                 event.prevent_default()
                 event.stop()
                 return
             if key == "left":
-                self._step_widget(-1)
+                await self._step_widget(-1)
                 event.prevent_default()
                 event.stop()
                 return

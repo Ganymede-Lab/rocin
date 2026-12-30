@@ -11,6 +11,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import yaml
+
 from rocin.core.frontmatter import safe_load_yaml
 from rocin.core.icloud import is_icloud_evicted, materialize_icloud_file
 from rocin.core.workspace import (
@@ -85,9 +87,7 @@ def _load_safe_yaml_file(path: Path, root: Path) -> Any:
     try:
         raw = path.read_text(encoding="utf-8", errors="replace")
         return safe_load_yaml(raw)
-    except (OSError, ValueError, TypeError, RecursionError):
-        return None
-    except Exception:
+    except (OSError, yaml.YAMLError, ValueError, TypeError, RecursionError):
         return None
 
 
